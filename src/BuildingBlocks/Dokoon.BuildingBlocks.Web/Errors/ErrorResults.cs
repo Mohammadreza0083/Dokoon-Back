@@ -1,0 +1,83 @@
+using System.Diagnostics;
+using Dokoon.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Dokoon.BuildingBlocks.Web.Errors;
+
+public static class ErrorHttpMapping
+{
+    public static int StatusCode(Error error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        if (error.Code == CommonErrors.BadRequest.Code)
+        {
+            return StatusCodes.Status400BadRequest;
+        }
+
+        return error.Kind switch
+        {
+            ErrorKind.Validation => StatusCodes.Status422UnprocessableEntity,
+            ErrorKind.NotFound => StatusCodes.Status404NotFound,
+            ErrorKind.Conflict => StatusCodes.Status409Conflict,
+            ErrorKind.Unauthorized => StatusCodes.Status401Unauthorized,
+            ErrorKind.Forbidden => StatusCodes.Status403Forbidden,
+            ErrorKind.RateLimited => StatusCodes.Status429TooManyRequests,
+            _ => StatusCodes.Status500InternalServerError,
+        };
+    }
+}
+
+public static class ResultHttpExtensions
+{
+    public static IResult ToProblem(this Error error)
+    {
+        var extensions = new Dictionary<string, object?> { ["code"] = error.Code, ["message"] = error.Message };
+        if (error.Details is not null)
+        {
+            extensions["details"] = error.Details;
+        }
+
+        return Results.Problem(statusCode: ErrorHttpMapping.StatusCode(error), extensions: extensions);
+    }
+
+    public static IResult ToHttpResult<T>(this Result<T> result, Func<T, IResult> onSuccess)
+    {
+        ArgumentNullException.ThrowIfNull(onSuccess);
+        return result.IsSuccess ? onSuccess(result.Value) : result.Error.ToProblem();
+    }
+}
+
+/// <summary>Gives every ProblemDetails the contract's {code, message} and strips internals.</summary>
+public static class DokoonProblemDetails
+{
+    public static void Configure(ProblemDetailsOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.CustomizeProblemDetails = context => Apply(context.ProblemDetails, context.HttpContext);
+    }
+
+    private static void Apply(ProblemDetails problem, HttpContext http)
+    {
+        if (!problem.Extensions.ContainsKey("code"))
+        {
+            var fallback = ForStatus(problem.Status ?? http.Response.StatusCode);
+            problem.Extensions["code"] = fallback.Code;
+            problem.Extensions["message"] = fallback.Message;
+            problem.Detail = null;
+        }
+
+        problem.Extensions["traceId"] = Activity.Current?.Id ?? http.TraceIdentifier;
+    }
+
+    private static Error ForStatus(int status) => status switch
+    {
+        StatusCodes.Status401Unauthorized => CommonErrors.Unauthorized,
+        StatusCodes.Status403Forbidden => CommonErrors.Forbidden,
+        StatusCodes.Status404NotFound => CommonErrors.NotFound,
+        StatusCodes.Status409Conflict => CommonErrors.Conflict,
+        StatusCodes.Status429TooManyRequests => CommonErrors.RateLimited,
+        >= 500 => CommonErrors.Server,
+        _ => CommonErrors.BadRequest,
+    };
+}
