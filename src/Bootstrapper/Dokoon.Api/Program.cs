@@ -3,6 +3,7 @@ using Dokoon.Api.Options;
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Observability;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
@@ -28,6 +29,7 @@ builder.Services.AddAuthorization(o =>
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication();
 builder.Services.AddDokoonSettings();
+builder.Services.AddDokoonSerilog();
 builder.Services.AddDokoonHealthChecks();
 
 foreach (var module in modules)
@@ -38,11 +40,13 @@ foreach (var module in modules)
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
 });
 app.UseStatusCodePages();
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 

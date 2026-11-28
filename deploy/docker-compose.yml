@@ -94,7 +94,9 @@ services:
 
   loki:
     image: grafana/loki:3.5.0
+    command: ["-config.file=/etc/loki/dokoon.yml"]
     volumes:
+      - ./loki/loki.yml:/etc/loki/dokoon.yml:ro
       - lokidata:/loki
     restart: unless-stopped
 
@@ -112,6 +114,8 @@ services:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     volumes:
       - grafanadata:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - loki
     healthcheck:
