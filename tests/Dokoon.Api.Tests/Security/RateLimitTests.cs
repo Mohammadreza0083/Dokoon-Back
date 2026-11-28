@@ -52,7 +52,7 @@ public sealed class RateLimitTests
         using var f = new DokoonApiFactory("Production", new Dictionary<string, string?> { ["RateLimiting:Budgets:General"] = "1" });
         var c = f.Https();
         HttpRequestMessage Req(string xff) => new(HttpMethod.Get, "/v1/__test/ok")
-            { Headers = { { "X-Test-Remote-IP", "203.0.113.9" }, { "X-Forwarded-For", xff } } };
+        { Headers = { { "X-Test-Remote-IP", "203.0.113.9" }, { "X-Forwarded-For", xff } } };
 
         (await c.SendAsync(Req("198.51.100.1"), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await c.SendAsync(Req("198.51.100.2"), Ct)).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
@@ -68,7 +68,7 @@ public sealed class RateLimitTests
         });
         var c = f.Https();
         HttpRequestMessage Req(string peer, string xff) => new(HttpMethod.Get, "/v1/__test/ok")
-            { Headers = { { "X-Test-Remote-IP", peer }, { "X-Forwarded-For", xff } } };
+        { Headers = { { "X-Test-Remote-IP", peer }, { "X-Forwarded-For", xff } } };
 
         // Behind the trusted proxy: two real clients get separate budgets.
         (await c.SendAsync(Req("10.0.0.1", "198.51.100.1"), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);

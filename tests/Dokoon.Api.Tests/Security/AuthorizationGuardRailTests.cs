@@ -1,7 +1,7 @@
 using System.Net;
 using Dokoon.Api.Tests.Infrastructure;
-using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,7 +1,7 @@
 using System.Net;
 using Dokoon.Api.Tests.Infrastructure;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 
 namespace Dokoon.Api.Tests;
