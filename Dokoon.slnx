@@ -13,6 +13,7 @@
     <Project Path="tests/Dokoon.Api.Tests/Dokoon.Api.Tests.csproj" />
     <Project Path="tests/Dokoon.ArchitectureTests/Dokoon.ArchitectureTests.csproj" />
     <Project Path="tests/Dokoon.BuildingBlocks.Application.Tests/Dokoon.BuildingBlocks.Application.Tests.csproj" />
+    <Project Path="tests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests.csproj" />
     <Project Path="tests/Dokoon.BuildingBlocks.Web.Tests/Dokoon.BuildingBlocks.Web.Tests.csproj" />
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
   </Folder>
