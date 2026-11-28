@@ -32,6 +32,8 @@
 8. build بدون هشدار؛ CI سبز (شامل gitleaks و اسکن پکیج).
 9. اگر رفتار یا قرارداد عوض شد: PR روی قرارداد در مخزن فرانت + به‌روزرسانی سند.
 
+10. CQRS با mediator و endpoint لاغر: endpoint فقط DTO را می‌گیرد، یک command/query می‌فرستد و `Result` را به HTTP نگاشت می‌کند؛ منطق فقط در handler.
+
 ---
 
 ## E0 — پایه (Foundation)
@@ -41,7 +43,7 @@
 | B-02 | اسکلت Solution: Bootstrapper، BuildingBlocks (SharedKernel: Entity/AggregateRoot/ValueObject/DomainEvent/Result/Error، Money، PhoneNumber)، قالب ماژول، پروژه‌های تست، تست‌های معماری مرز ماژول | B-01 |
 | B-03 | Pipeline اپلیکیشن: Mediator، رفتارهای validation/logging/transaction، نگاشت Result ← ProblemDetails با بدنه‌ی `{code,message,details}`، صفحه‌بندی cursor، تست «هر request validator دارد» | B-02 |
 | B-04 | زیرساخت داده: EF Core 10 + Npgsql + NetTopologySuite، DbContext هر ماژول با schema جدا، قراردادهای نام‌گذاری/UTC/ULID، Outbox/Inbox، جدول Idempotency-Key، EF migration bundle، roleهای مالک و اپ | B-02 |
-| B-05 | Docker: Dockerfile چندمرحله‌ای غیر root، `docker-compose` (api, postgis, redis, minio, loki, grafana)، اعتبارسنجی تنظیمات در شروع (fail-closed)، health checks | B-02 |
+| B-05 | Docker: Dockerfile چندمرحله‌ای غیر root، `docker-compose` (api, postgis, redis, storage=SeaweedFS, loki, grafana)، اعتبارسنجی تنظیمات در شروع (fail-closed)، health checks | B-02 |
 | B-06 | مشاهده‌پذیری: Serilog + Loki + Grafana، CorrelationId، ماسک داده‌ی شخصی، داشبورد پایه | B-05 |
 | B-07 | مستندات API: OpenAPI + Scalar، XML comments، مثال‌ها، Scalar پشت ادمین در production، `oasdiff` با قراردادهای فرانت | B-03 |
 | B-08 | امنیت پایه: HTTPS/HSTS، هدرهای امنیتی، CORS allow-list، policyهای rate-limit، forwarded headers، antiforgery برای کوکی، تست‌های guard-rail | B-03 |
@@ -58,7 +60,7 @@
 ## E2 — جغرافیا، محتوا و رسانه (Geo, Content, Media)
 | B-16 | شهرها و محدوده‌ی سرویس (PostGIS)، `GET /cities`، `POST /geo/zone-check`، خطای `OUT_OF_ZONE` | E0 |
 | B-17 | `GET /app/config`، `GET /content/{key}`، `GET /support/info`، فهرست‌های data-driven (`/r/doc-types`، `/c/doc-types`، `/r/reject-reasons`) | E0 |
-| B-18 | Media: `POST /uploads`، ذخیره‌ی S3-سازگار (MinIO)، نوع/اندازه ≤۵MB، بازپردازش و حذف EXIF، URL امضاشده | E0 |
+| B-18 | Media: `POST /uploads`، ذخیره‌ی S3-سازگار (SeaweedFS)، نوع/اندازه ≤۵MB، بازپردازش و حذف EXIF، URL امضاشده | E0 |
 
 ## E3 — مشتری (Customers)
 | B-19 | `/me` (GET/PATCH/DELETE)، `/me/settings`، `/me/devices`، `/me/invite`؛ حذف حساب = غیرفعال‌سازی فوری | B-13 |

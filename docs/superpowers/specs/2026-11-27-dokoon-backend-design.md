@@ -163,7 +163,7 @@ Serilog با message template، enricherهای CorrelationId/RequestId/Module/Us
 - مخزن جدا: `Dokoon App/backend`. برانچ اصلی `main` محافظت‌شده. هر تسک: برانچ `feature/KAN-xxx-short-name` در worktree جدا (`.worktrees/`، در gitignore)، PR جدا، توقف برای بازبینی مالک (مثل D-105).
 - Conventional Commits: `feat(ordering): add cash order placement (KAN-xxx)`.
 - قرارداد: مخزن فرانت منبع حقیقت است؛ CI بک‌اند فایل‌های قرارداد را از commit مشخص فرانت می‌گیرد (پیشنهاد؛ جایگزین: submodule).
-- Docker: Dockerfile چندمرحله‌ای، ایمیج chiseled، کاربر غیر root، بدون راز در لایه‌ها. `docker-compose`: api, postgis, redis, minio, loki, grafana؛ پورت DB منتشر نمی‌شود. `.dockerignore` و `.gitignore`.
+- Docker: Dockerfile چندمرحله‌ای، ایمیج chiseled، کاربر غیر root، بدون راز در لایه‌ها. `docker-compose`: api, postgis, redis, storage (SeaweedFS، S3-سازگار؛ جایگزین MinIO به تصمیم مالک ۲۰۲۶-۱۱-۲۸), loki, grafana؛ پورت DB منتشر نمی‌شود. `.dockerignore` و `.gitignore`.
 - GitHub Actions: restore/build/format check، تست واحد/یکپارچه/معماری/قرارداد، gitleaks (کل تاریخچه)، اسکن پکیج، build و push ایمیج؛ merge به `main` ← staging؛ production با تأیید دستی. deploy روی سرور ایرانی با self-hosted runner داخل ایران (ریسک تحریم GitHub).
 
 ## ۱۶. تصمیم‌های باز (بک‌اند فقط interface/placeholder می‌سازد)
