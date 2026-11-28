@@ -1,0 +1,10 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Dokoon",
+  "classifications": ["Dokoon", "Module"],
+  "identity": "Dokoon.Module.Template",
+  "name": "Dokoon module (Domain, Application, Infrastructure, Endpoints, Contracts)",
+  "shortName": "dokoon-module",
+  "sourceName": "ModuleName",
+  "preferNameDirectory": false
+}

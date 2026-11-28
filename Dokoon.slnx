@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Bootstrapper/">
+    <Project Path="src/Bootstrapper/Dokoon.Api/Dokoon.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/Dokoon.BuildingBlocks.Application/Dokoon.BuildingBlocks.Application.csproj" />
+    <Project Path="src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />
+    <Project Path="src/BuildingBlocks/Dokoon.BuildingBlocks.Web/Dokoon.BuildingBlocks.Web.csproj" />
+    <Project Path="src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Dokoon.ArchitectureTests/Dokoon.ArchitectureTests.csproj" />
+    <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Fixtures/" />
+  <Folder Name="/tests/Fixtures/Sample/">
+    <Project Path="tests/Fixtures/Sample/Dokoon.Modules.Sample.Application/Dokoon.Modules.Sample.Application.csproj" />
+    <Project Path="tests/Fixtures/Sample/Dokoon.Modules.Sample.Contracts/Dokoon.Modules.Sample.Contracts.csproj" />
+    <Project Path="tests/Fixtures/Sample/Dokoon.Modules.Sample.Domain/Dokoon.Modules.Sample.Domain.csproj" />
+    <Project Path="tests/Fixtures/Sample/Dokoon.Modules.Sample.Endpoints/Dokoon.Modules.Sample.Endpoints.csproj" />
+    <Project Path="tests/Fixtures/Sample/Dokoon.Modules.Sample.Infrastructure/Dokoon.Modules.Sample.Infrastructure.csproj" />
+  </Folder>
+</Solution>

@@ -10,6 +10,11 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-27-dokoon-backend-design.md` + جدول E0 در `docs/TASKS-BACKEND.md` + baseline امنیتی مالک (اسکیل `dotnet-security`، قانون‌های ۱..۲۰).
 
+## اصلاحیه (۲۰۲۶-۱۱-۲۸) — بر همه‌ی متن زیر مقدم است
+- **دستور مالک:** در کد هیچ حرف فارسی نباشد (کامنت، پیام خطا، رشته، تست). ارقام فارسی/عربی تست‌ها به شکل `۰` نوشته می‌شوند. `scripts/verify-repo.sh` این را بررسی می‌کند.
+- پیام‌های `CommonErrors` و `PHONE_INVALID` انگلیسی‌اند (به‌جای جدول «پیام‌های فارسی ثابت»).
+- **باز:** قرارداد OpenAPI می‌گوید `message` متن فارسی برای کاربر است؛ منبع متن فارسی تصمیم مالک می‌خواهد.
+
 ## Global Constraints
 
 - هر تسک = یک برانچ `feature/KAN-<n>-<short-name>` در worktree جدا زیر `.worktrees/` + یک PR؛ بعد از هر PR توقف برای بازبینی مالک. نگاشت: B-01=KAN-17 … B-10=KAN-26.
