@@ -67,7 +67,7 @@ public static partial class RateLimitingSetup
 
             // Global, so a new endpoint is covered without anyone remembering. Health probes are exempt.
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase)
+                ProbeRoutes.Matches(context.Request.Path)
                     ? RateLimitPartition.GetNoLimiter("health")
                     : PerClient(context, RateLimitPolicies.General, b => b.General));
 

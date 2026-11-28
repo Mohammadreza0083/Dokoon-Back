@@ -35,6 +35,18 @@ public sealed class RateLimitTests
         for (var i = 0; i < 5; i++) (await c.GetAsync("/health/live", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Theory]
+    [InlineData("/health/anything")]
+    [InlineData("/health")]
+    [InlineData("/health/live/extra")]
+    public async Task Only_the_real_probe_routes_are_exempt_from_limits(string path)
+    {
+        using var f = new DokoonApiFactory("Production", new Dictionary<string, string?> { ["RateLimiting:Budgets:General"] = "1" });
+        var c = f.Https();
+        await c.GetAsync(path, Ct);
+        (await c.GetAsync(path, Ct)).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
     [Fact]
     public async Task Named_policy_applies_on_top_of_global()
     {

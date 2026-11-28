@@ -1,4 +1,5 @@
 using Dokoon.Api.Options;
+using Dokoon.BuildingBlocks.Web;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -80,8 +81,8 @@ internal static class HealthSetup
     /// <summary>The default response is only the status word: no dependency details leak.</summary>
     public static void MapDokoonHealthChecks(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
-        endpoints.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(Ready) })
+        endpoints.MapHealthChecks(ProbeRoutes.Live, new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+        endpoints.MapHealthChecks(ProbeRoutes.Ready, new HealthCheckOptions { Predicate = c => c.Tags.Contains(Ready) })
             .AllowAnonymous();
     }
 }
