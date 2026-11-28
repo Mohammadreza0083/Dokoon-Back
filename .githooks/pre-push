@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Scan every commit about to be pushed for secrets. Fails closed.
+set -euo pipefail
+
+GITLEAKS_IMAGE="zricethezav/gitleaks:v8.28.0"
+ZERO="0000000000000000000000000000000000000000"
+root="$(git rev-parse --show-toplevel)"
+
+scan() {
+  local range="$1"
+  if command -v gitleaks >/dev/null 2>&1; then
+    gitleaks git --redact --config "$root/.gitleaks.toml" --log-opts="$range" "$root"
+  elif command -v docker >/dev/null 2>&1; then
+    local mount="$root"
+    command -v cygpath >/dev/null 2>&1 && mount="$(cygpath -w "$root")"
+    MSYS_NO_PATHCONV=1 docker run --rm -v "$mount:/repo" "$GITLEAKS_IMAGE" \
+      git --redact --config /repo/.gitleaks.toml --log-opts="$range" /repo
+  else
+    echo "pre-push: neither gitleaks nor docker is available; refusing to push." >&2
+    exit 1
+  fi
+}
+
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$ZERO" ] && continue
+  if [ "$remote_sha" = "$ZERO" ]; then
+    scan "$local_sha"
+  else
+    scan "$remote_sha..$local_sha"
+  fi
+done

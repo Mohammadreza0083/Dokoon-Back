@@ -1,0 +1,10 @@
+.env
+.git
+**/bin
+**/obj
+tests
+.worktrees
+.superpowers
+perf
+docs
+*.md
