@@ -62,7 +62,11 @@ foreach (var module in app.Services.GetServices<IModule>())
 // Without this, the fallback policy would answer 401 for routes that do not exist.
 app.MapFallback("{*path}", () => CommonErrors.NotFound.ToProblem()).AllowAnonymous().ExcludeFromDescription();
 
-await app.RunAsync();
+// Not RunAsync: it disposes the host when start-up validation fails, which races with test hosts
+// that are still reading app.Services and hides the real error. A failed start still ends the process.
+await app.StartAsync();
+await app.WaitForShutdownAsync();
+await app.DisposeAsync();
 return 0;
 
 /// <summary>Entry point, public so the HTTP tests can host the application.</summary>
