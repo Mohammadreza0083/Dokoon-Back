@@ -15,6 +15,7 @@
     <Project Path="tests/Dokoon.BuildingBlocks.Application.Tests/Dokoon.BuildingBlocks.Application.Tests.csproj" />
     <Project Path="tests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests.csproj" />
     <Project Path="tests/Dokoon.BuildingBlocks.Web.Tests/Dokoon.BuildingBlocks.Web.Tests.csproj" />
+    <Project Path="tests/Dokoon.ContractTests/Dokoon.ContractTests.csproj" />
     <Project Path="tests/Dokoon.RepoTests/Dokoon.RepoTests.csproj" />
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
   </Folder>
