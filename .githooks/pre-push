@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Scan every commit about to be pushed for secrets. Fails closed.
+set -euo pipefail
+
+GITLEAKS_IMAGE="zricethezav/gitleaks:v8.28.0"
+ZERO="0000000000000000000000000000000000000000"
+root="$(git rev-parse --show-toplevel)"
+
+hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+
+scan() {
+  local range="$1" out status=0
+  # Mount the *common* git directory: in a linked worktree ".git" is a file that points at a
+  # host path the container cannot see, which would make gitleaks scan nothing and pass.
+  local gitdir
+  gitdir="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+  if command -v gitleaks >/dev/null 2>&1; then
+    out="$(gitleaks git --redact --config "$root/.gitleaks.toml" --log-opts="$range" "$gitdir" 2>&1)" || status=$?
+  elif command -v docker >/dev/null 2>&1; then
+    out="$(MSYS_NO_PATHCONV=1 docker run --rm       -v "$(hostpath "$gitdir"):/repo.git:ro"       -v "$(hostpath "$root/.gitleaks.toml"):/gitleaks.toml:ro"       "$GITLEAKS_IMAGE" git --redact --no-color --config /gitleaks.toml --log-opts="$range" /repo.git 2>&1)" || status=$?
+  else
+    echo "pre-push: neither gitleaks nor docker is available; refusing to push." >&2
+    exit 1
+  fi
+  printf '%s
+' "$out" >&2
+  [ "$status" -eq 0 ] || exit "$status"
+  # Fail closed: gitleaks exits 0 when git itself fails.
+  if printf '%s' "$out" | grep -qE 'stderr is not empty|fatal:'; then
+    echo "pre-push: the secret scan did not run correctly; refusing to push." >&2
+    exit 1
+  fi
+}
+
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$ZERO" ] && continue
+  if [ "$remote_sha" = "$ZERO" ]; then
+    scan "$local_sha"
+  else
+    scan "$remote_sha..$local_sha"
+  fi
+done
