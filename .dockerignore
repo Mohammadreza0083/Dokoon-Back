@@ -1,4 +1,5 @@
 .env
+.env.*
 .git
 **/bin
 **/obj
@@ -8,3 +9,23 @@ tests
 perf
 docs
 *.md
+
+# The image is built from src and the root build files only (see Dockerfile).
+.github
+.githooks
+.vs
+.vscode
+.idea
+.claude
+deploy
+scripts
+templates
+contracts
+graphify-out
+**/TestResults
+**/*.user
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/appsettings.*.local.json
