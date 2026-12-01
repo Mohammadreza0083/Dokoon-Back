@@ -9,6 +9,7 @@ CI روی runnerهای GitHub اجرا می‌شود؛ **deploy** روی runner 
 4. ابزارهای لازم: Docker و Compose نسخه‌ی ۲.۲۴ به بالا (برای `!reset`)، git.
 5. فایل راز هر محیط: `/etc/dokoon/staging.env` یا `/etc/dokoon/production.env`، مالک `root:dokoon-runner`، مجوز `640`. ساختارش همان `.env.example` است؛ `ASPNETCORE_ENVIRONMENT` را `Staging` یا `Production` و `ForwardedHeaders__KnownProxies__0` را IP پروکسی TLS بگذارید (بدون آن همه‌ی درخواست‌ها مدام redirect می‌شوند).
 6. TLS جلوی API با reverse proxy (مثلاً Caddy یا nginx). پورت API فقط روی `127.0.0.1` است.
+7. reverse proxy نباید `/health/ready` را روی اینترنت منتشر کند: بدون احراز هویت و rate limit است و به دیتابیس، Redis و ذخیره‌ساز وصل می‌شود.
 
 ## تنظیمات GitHub (کار مالک)
 - محافظت برانچ `main`: PR اجباری و سبز بودن همه‌ی jobهای `ci`.

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Writes a throw-away .env with random secrets for CI. Refuses to overwrite an existing file.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+[ ! -e .env ] || { echo "ci-env: .env already exists, refusing to overwrite" >&2; exit 1; }
+
+rand() { openssl rand -hex 16; }
+postgres="$(rand)" owner="$(rand)" app="$(rand)" redis="$(rand)" s3_access="$(rand)" s3_secret="$(rand)" grafana="$(rand)"
+db="Host=postgis;Port=5432;Database=dokoon"
+
+umask 077
+awk -v FS='=' -v OFS='=' \
+  -v pg="$postgres" -v ow="$owner" -v ap="$app" -v rd="$redis" -v sa="$s3_access" -v ss="$s3_secret" -v gf="$grafana" -v db="$db" '
+  BEGIN {
+    v["POSTGRES_PASSWORD"] = pg; v["DOKOON_OWNER_PASSWORD"] = ow; v["DOKOON_APP_PASSWORD"] = ap
+    v["REDIS_PASSWORD"] = rd; v["Storage__AccessKey"] = sa; v["Storage__SecretKey"] = ss
+    v["GRAFANA_ADMIN_PASSWORD"] = gf
+    v["Database__ConnectionString"] = db ";Username=dokoon_app;Password=" ap
+    v["Database__MigrationConnectionString"] = db ";Username=dokoon_owner;Password=" ow
+    v["Redis__ConnectionString"] = "redis:6379,password=" rd ",abortConnect=false"
+  }
+  /^[A-Za-z]/ && ($1 in v) { print $1, v[$1]; next }
+  { print }
+' .env.example > .env
+
+! grep -q '=CHANGE_ME$' .env || { echo "ci-env: some placeholders were not filled" >&2; exit 1; }

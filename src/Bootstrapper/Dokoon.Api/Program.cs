@@ -52,7 +52,7 @@ app.UseMiddleware<SecurityHeadersMiddleware>(); // before the redirect, so even 
 if (!app.Environment.IsDevelopment())
 {
     // Container health probes speak plain HTTP.
-    app.UseWhen(c => !c.Request.Path.StartsWithSegments("/health"), branch => branch.UseHttpsRedirection());
+    app.UseWhen(c => !ProbeRoutes.Matches(c.Request.Path), branch => branch.UseHttpsRedirection());
 }
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
