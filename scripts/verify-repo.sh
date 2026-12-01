@@ -41,7 +41,7 @@ check ".env.example has placeholders only" \
 for k in Database__ConnectionString Database__MigrationConnectionString Redis__ConnectionString Storage__Endpoint \
          Storage__AccessKey Storage__SecretKey Storage__Bucket POSTGRES_PASSWORD DOKOON_OWNER_PASSWORD \
          DOKOON_APP_PASSWORD REDIS_PASSWORD GRAFANA_ADMIN_PASSWORD Serilog__LokiUrl \
-         Identity__FixedOtpCode Identity__SmsProvider; do
+         Identity__FixedOtpCode Identity__SmsProvider Identity__TokenHashKey; do
   check ".env.example declares $k"      "grep -q '^$k=' .env.example"
 done
 

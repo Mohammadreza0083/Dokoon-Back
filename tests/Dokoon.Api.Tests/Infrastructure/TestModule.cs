@@ -26,6 +26,13 @@ internal sealed class TestModule : IModule
         g.MapGet("/log-phone", (ILogger<TestModule> log) => { log.LogInformation("Login attempt for {Phone}", "09123456789"); return Results.Ok(); }).AllowAnonymous();
         g.MapPost("/state", () => Results.Ok()).AllowAnonymous();
         g.MapGet("/csrf", (IAntiforgery antiforgery, HttpContext context) => Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken })).AllowAnonymous();
+        g.MapGet("/whoami", (System.Security.Claims.ClaimsPrincipal user) => Results.Ok(new
+        {
+            sub = user.FindFirst("sub")?.Value,
+            audience = user.FindFirst(AuthorizationPolicies.AudienceClaim)?.Value,
+            sid = user.FindFirst("sid")?.Value,
+        }));
+        g.MapGet("/admin-only", () => Results.Ok()).RequireAuthorization(AuthorizationPolicies.Admin);
         g.MapGet("/otp", () => Results.Ok()).RequireRateLimiting(RateLimitPolicies.Otp).AllowAnonymous();
     }
 }

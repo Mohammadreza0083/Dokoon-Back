@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.BuildingBlocks.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -22,6 +23,9 @@ public sealed class DokoonApiFactory : WebApplicationFactory<Program>
 
     public CollectingSink Logs { get; } = new();
 
+    /// <summary>Tokens the fake validator accepts. Replaces the module's real validator in tests.</summary>
+    public FakeAccessTokenValidator Tokens { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
@@ -33,6 +37,7 @@ public sealed class DokoonApiFactory : WebApplicationFactory<Program>
         {
             s.AddSingleton<IModule, TestModule>();
             s.AddSingleton<ILogEventSink>(Logs);
+            s.AddSingleton<IAccessTokenValidator>(Tokens);
             s.AddSingleton<IStartupFilter, TestRemoteIpStartupFilter>();
         });
     }
@@ -57,6 +62,7 @@ public static class TestSettings
         ["Storage:Bucket"] = "dokoon-test",
         // The only provider that is valid in every environment (Fake is refused in Production).
         ["Identity:SmsProvider"] = "Kavenegar",
+        ["Identity:TokenHashKey"] = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray()), // synthetic
         ["HttpsRedirection:HttpsPort"] = "443",
         ["RateLimiting:Budgets:General"] = "1000",
         ["RateLimiting:Budgets:Otp"] = "1000",

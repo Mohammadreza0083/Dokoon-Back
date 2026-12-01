@@ -90,6 +90,8 @@ jobs:
           Storage__Bucket: unused
         run: |
           set -euo pipefail
+          Identity__TokenHashKey="$(openssl rand -base64 32)"
+          export Identity__TokenHashKey
           dotnet run --project src/Bootstrapper/Dokoon.Api -c Release --no-launch-profile > api.log 2>&1 &
           curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors -o openapi.json http://127.0.0.1:5080/openapi/v1.json
           kill %1
