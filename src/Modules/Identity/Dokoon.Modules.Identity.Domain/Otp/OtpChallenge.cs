@@ -20,13 +20,56 @@ public sealed class OtpChallenge : AggregateRoot<Guid>
     public DateTimeOffset? ConsumedAt { get; private set; }
 
     public static OtpChallenge Issue(PhoneNumber phone, string codeHash, string? clientIp, string? deviceId, DateTimeOffset now)
-        => throw new NotImplementedException("B-11");
+    {
+        ArgumentNullException.ThrowIfNull(phone);
+        ArgumentException.ThrowIfNullOrEmpty(codeHash);
+
+        return new OtpChallenge
+        {
+            Id = Ids.New(),
+            Phone = phone.Value,
+            CodeHash = codeHash,
+            ClientIp = clientIp,
+            DeviceId = deviceId,
+            CreatedAt = now,
+            ExpiresAt = now + OtpPolicy.Lifetime,
+        };
+    }
 
     /// <summary>Whether a code may still be tried: not consumed, not expired, attempts left.</summary>
-    public Result EnsureCanBeTried(DateTimeOffset now) => throw new NotImplementedException("B-11");
+    public Result EnsureCanBeTried(DateTimeOffset now)
+    {
+        var usable = EnsureUsable(now);
+        if (usable.IsFailure)
+        {
+            return usable;
+        }
+
+        return Attempts >= OtpPolicy.MaxAttempts ? OtpErrors.TooManyAttempts : Result.Success();
+    }
 
     /// <summary>Marks the challenge as used, so the same code never signs in twice.</summary>
-    public Result Consume(DateTimeOffset now) => throw new NotImplementedException("B-11");
+    public Result Consume(DateTimeOffset now)
+    {
+        var usable = EnsureUsable(now);
+        if (usable.IsFailure)
+        {
+            return usable;
+        }
 
-    public bool CanResend(DateTimeOffset now) => throw new NotImplementedException("B-11");
+        ConsumedAt = now;
+        return Result.Success();
+    }
+
+    public bool CanResend(DateTimeOffset now) => now >= CreatedAt + OtpPolicy.ResendAfter;
+
+    private Result EnsureUsable(DateTimeOffset now)
+    {
+        if (ConsumedAt is not null)
+        {
+            return OtpErrors.Invalid;
+        }
+
+        return now >= ExpiresAt ? OtpErrors.Expired : Result.Success();
+    }
 }

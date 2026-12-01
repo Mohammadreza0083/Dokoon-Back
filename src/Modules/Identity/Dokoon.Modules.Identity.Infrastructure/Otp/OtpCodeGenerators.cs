@@ -1,17 +1,27 @@
-// B-11 stub: delete this pragma together with the NotImplementedException bodies.
-#pragma warning disable CS9113
+using System.Security.Cryptography;
+using System.Text;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Domain.Otp;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Otp;
 
 /// <summary>Uniform digits from RandomNumberGenerator, OtpPolicy.CodeLength long, leading zeros kept.</summary>
 public sealed class RandomOtpCodeGenerator : IOtpCodeGenerator
 {
-    public string Next() => throw new NotImplementedException("B-11");
+    public string Next()
+    {
+        var code = new StringBuilder(OtpPolicy.CodeLength);
+        for (var i = 0; i < OtpPolicy.CodeLength; i++)
+        {
+            code.Append((char)('0' + RandomNumberGenerator.GetInt32(0, 10)));
+        }
+
+        return code.ToString();
+    }
 }
 
 /// <summary>Always the configured code (for example 1234). Registered only in Development and Staging.</summary>
 public sealed class FixedOtpCodeGenerator(string code) : IOtpCodeGenerator
 {
-    public string Next() => throw new NotImplementedException("B-11");
+    public string Next() => code;
 }

@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Web/Dokoon.BuildingBlocks.Web.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Identity/Dokoon.Modules.Identity.Endpoints/Dokoon.Modules.Identity.Endpoints.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" />

@@ -12,14 +12,14 @@ ARG TARGETARCH
 RUN dotnet tool restore \
  && dotnet ef migrations bundle --self-contained -r linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64) \
       -p src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure -s src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure \
-      -c PlatformDbContext -o /out/efbundle-platform
+      -c PlatformDbContext -o /out/efbundle-platform  && dotnet ef migrations bundle --self-contained -r linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)       -p src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure -s src/Bootstrapper/Dokoon.Api       -c IdentityDbContext -o /out/efbundle-identity
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS migrations
 WORKDIR /app
-COPY --from=bundle /out/efbundle-platform .
+COPY --from=bundle /out/efbundle-platform /out/efbundle-identity ./
 USER $APP_UID
-# Reads Database__MigrationConnectionString from the environment.
-ENTRYPOINT ["/app/efbundle-platform"]
+# One bundle per module context, platform first. Reads Database__MigrationConnectionString from the environment.
+ENTRYPOINT ["sh", "-c", "/app/efbundle-platform && /app/efbundle-identity"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 WORKDIR /app

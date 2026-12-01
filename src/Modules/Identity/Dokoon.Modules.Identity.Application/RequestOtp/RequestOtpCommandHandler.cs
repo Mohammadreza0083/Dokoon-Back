@@ -1,5 +1,3 @@
-// B-11 stub: delete this pragma together with the NotImplementedException bodies.
-#pragma warning disable CS9113
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.SharedKernel;
@@ -14,6 +12,51 @@ public sealed class RequestOtpCommandHandler(
     ISmsSender sms,
     TimeProvider clock) : ICommandHandler<RequestOtpCommand, Result<OtpRequested>>
 {
-    public ValueTask<Result<OtpRequested>> Handle(RequestOtpCommand command, CancellationToken cancellationToken)
-        => throw new NotImplementedException("B-11");
+    public async ValueTask<Result<OtpRequested>> Handle(RequestOtpCommand command, CancellationToken cancellationToken)
+    {
+        var phone = PhoneNumber.Create(command.Phone);
+        if (phone.IsFailure)
+        {
+            return phone.Error;
+        }
+
+        var now = clock.GetUtcNow();
+        var since = now - OtpPolicy.ThrottleWindow;
+
+        await challenges.LockPhoneForIssueAsync(phone.Value, cancellationToken);
+
+        var latest = await challenges.GetLatestAsync(phone.Value, cancellationToken);
+        if (latest is not null && !latest.CanResend(now))
+        {
+            return OtpErrors.ResendTooSoon;
+        }
+
+        if (await IsThrottledAsync(command, phone.Value, since, cancellationToken))
+        {
+            return OtpErrors.Throttled;
+        }
+
+        var code = generator.Next();
+        challenges.Add(OtpChallenge.Issue(phone.Value, hasher.Hash(code), command.ClientIp, command.DeviceId, now));
+        await sms.SendOtpAsync(phone.Value, code, cancellationToken);
+
+        return new OtpRequested((int)OtpPolicy.ResendAfter.TotalSeconds, OtpPolicy.CodeLength);
+    }
+
+    private async Task<bool> IsThrottledAsync(RequestOtpCommand command, PhoneNumber phone, DateTimeOffset since, CancellationToken ct)
+    {
+        if (await challenges.CountIssuedSinceAsync(phone, since, ct) >= OtpPolicy.MaxPerPhone)
+        {
+            return true;
+        }
+
+        if (command.ClientIp is not null
+            && await challenges.CountIssuedFromIpSinceAsync(command.ClientIp, since, ct) >= OtpPolicy.MaxPerIp)
+        {
+            return true;
+        }
+
+        return command.DeviceId is not null
+               && await challenges.CountIssuedFromDeviceSinceAsync(command.DeviceId, since, ct) >= OtpPolicy.MaxPerDevice;
+    }
 }

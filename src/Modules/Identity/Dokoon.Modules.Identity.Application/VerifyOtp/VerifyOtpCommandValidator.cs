@@ -1,8 +1,14 @@
+using Dokoon.Modules.Identity.Domain.Otp;
 using FluentValidation;
 
 namespace Dokoon.Modules.Identity.Application.VerifyOtp;
 
 public sealed class VerifyOtpCommandValidator : AbstractValidator<VerifyOtpCommand>
 {
-    // B-11: phone required; code exactly OtpPolicy.CodeLength ASCII or Persian/Arabic digits; device id max 128.
+    public VerifyOtpCommandValidator()
+    {
+        RuleFor(x => x.Phone).NotEmpty().MaximumLength(Dokoon.Modules.Identity.Application.RequestOtp.RequestOtpCommandValidator.MaxPhoneLength);
+        RuleFor(x => x.Code).Must(OtpDigits.IsValidCode).WithMessage($"The code must be exactly {OtpPolicy.CodeLength} digits.");
+        RuleFor(x => x.DeviceId).MaximumLength(Dokoon.Modules.Identity.Application.RequestOtp.RequestOtpCommandValidator.MaxDeviceIdLength);
+    }
 }
