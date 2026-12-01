@@ -4,10 +4,10 @@ using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Observability;
+using Dokoon.BuildingBlocks.Web.OpenApi;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
 
 if (args is [HealthProbe.Argument])
 {
@@ -24,8 +24,8 @@ builder.Services.AddProblemDetails(DokoonProblemDetails.Configure);
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 builder.Services.AddAuthentication(OpaqueTokenDefaults.Scheme)
     .AddScheme<AuthenticationSchemeOptions, OpaqueTokenAuthenticationHandler>(OpaqueTokenDefaults.Scheme, null);
-builder.Services.AddAuthorization(o =>
-    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
+builder.Services.AddDokoonOpenApi();
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication();
 builder.Services.AddDokoonSettings();
@@ -51,6 +51,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapDokoonHealthChecks();
+app.MapDokoonApiDocs();
 
 var v1 = app.MapGroup("/v1");
 foreach (var module in app.Services.GetServices<IModule>())
@@ -59,7 +60,7 @@ foreach (var module in app.Services.GetServices<IModule>())
 }
 
 // Without this, the fallback policy would answer 401 for routes that do not exist.
-app.MapFallback("{*path}", () => CommonErrors.NotFound.ToProblem()).AllowAnonymous();
+app.MapFallback("{*path}", () => CommonErrors.NotFound.ToProblem()).AllowAnonymous().ExcludeFromDescription();
 
 await app.RunAsync();
 return 0;

@@ -1,0 +1,7 @@
+# The frontend repository is the source of truth for the API contracts.
+# Bump "ref" in its own PR whenever the backend adopts a newer contract.
+repo=AmirSalekcode/dokoon-customer
+ref=bae8d87e30198f1c6e9f944904496a7698c4176a
+customer=contract/dokoon-openapi.yaml
+restaurant=restaurant/dokoon-restaurant-openapi.yaml
+courier=courier/dokoon-courier-openapi.yaml

@@ -1,0 +1,90 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Json.Schema;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
+
+namespace Dokoon.ContractTests;
+
+/// <summary>One OpenAPI 3.1 contract; its component schemas are plain JSON Schema 2020-12.</summary>
+public sealed class ContractDocument
+{
+    private const string OpenApiRef = "#/components/schemas/";
+    private readonly JsonObject _schemas;
+
+    private ContractDocument(JsonObject schemas) => _schemas = schemas;
+
+    public static ContractDocument Load(string name)
+    {
+        var path = Path.Combine(RepoRoot(), "contracts", name + ".yaml");
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException($"Contract '{name}' is missing: run scripts/fetch-contracts.sh", path);
+        }
+
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(File.ReadAllText(path)));
+        var document = ToJson(yaml.Documents[0].RootNode)!.AsObject();
+        return new ContractDocument(document["components"]!["schemas"]!.AsObject());
+    }
+
+    public EvaluationResults Validate(string schemaName, JsonNode instance)
+    {
+        if (!_schemas.ContainsKey(schemaName))
+        {
+            throw new ArgumentException($"The contract has no schema '{schemaName}'.", nameof(schemaName));
+        }
+
+        var definitions = _schemas.ToJsonString().Replace(OpenApiRef, "#/$defs/", StringComparison.Ordinal);
+        var wrapper = new JsonObject
+        {
+            ["$id"] = $"https://contracts.dokoon.test/{Guid.NewGuid():N}",
+            ["$ref"] = "#/$defs/" + schemaName,
+            ["$defs"] = JsonNode.Parse(definitions),
+        };
+
+        var schema = JsonSchema.FromText(wrapper.ToJsonString());
+        using var element = JsonDocument.Parse(instance.ToJsonString());
+        return schema.Evaluate(element.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+    }
+
+    private static JsonNode? ToJson(YamlNode node) => node switch
+    {
+        YamlMappingNode map => new JsonObject(map.Children.Select(
+            c => KeyValuePair.Create(((YamlScalarNode)c.Key).Value!, ToJson(c.Value)))),
+        YamlSequenceNode sequence => new JsonArray(sequence.Children.Select(ToJson).ToArray()),
+        YamlScalarNode scalar => Scalar(scalar),
+        _ => throw new NotSupportedException($"Unsupported YAML node {node.NodeType}"),
+    };
+
+    private static JsonNode? Scalar(YamlScalarNode scalar)
+    {
+        var text = scalar.Value ?? string.Empty;
+        if (scalar.Style != ScalarStyle.Plain)
+        {
+            return JsonValue.Create(text);
+        }
+
+        return text switch
+        {
+            "" or "~" or "null" => null,
+            "true" => JsonValue.Create(true),
+            "false" => JsonValue.Create(false),
+            _ when long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var i) => JsonValue.Create(i),
+            _ when decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) => JsonValue.Create(d),
+            _ => JsonValue.Create(text),
+        };
+    }
+
+    private static string RepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Dokoon.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new DirectoryNotFoundException("Dokoon.slnx not found");
+    }
+}
