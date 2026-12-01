@@ -1,0 +1,166 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/verify-repo.sh
+      - run: bash scripts/test-pre-push.sh
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore Dokoon.slnx
+      - run: dotnet format Dokoon.slnx --verify-no-changes --no-restore
+      - run: dotnet build Dokoon.slnx -c Release --no-restore -warnaserror
+
+  test:
+    # Contract tests need the contract files and live in their own job.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Run every test project except the contract tests
+        run: |
+          set -euo pipefail
+          for project in tests/*/*.csproj; do
+            case "$project" in *ContractTests*) continue ;; esac
+            dotnet test --project "$(dirname "$project")" -c Release
+          done
+
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Fetch the pinned contracts
+        env:
+          GH_TOKEN: ${{ secrets.CONTRACTS_READ_TOKEN }}
+        run: bash scripts/fetch-contracts.sh
+      - run: dotnet test --project tests/Dokoon.ContractTests -c Release
+      - name: Export the OpenAPI document of the code
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://127.0.0.1:5080
+          # Placeholders: nothing connects to these at start-up.
+          Database__ConnectionString: Host=unused
+          Redis__ConnectionString: unused:6379
+          Storage__Endpoint: http://unused:8333
+          Storage__AccessKey: unused
+          Storage__SecretKey: unused
+          Storage__Bucket: unused
+        run: |
+          set -euo pipefail
+          dotnet run --project src/Bootstrapper/Dokoon.Api -c Release --no-launch-profile > api.log 2>&1 &
+          curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors -o openapi.json http://127.0.0.1:5080/openapi/v1.json
+          kill %1
+      # Report only until the endpoints exist: most contract operations are still "missing" today.
+      # Remove continue-on-error in the release epic (B-58).
+      - name: Compare with the contracts (oasdiff)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          for name in customer restaurant courier; do
+            echo "== $name"
+            docker run --rm -v "$PWD:/work:ro" tufin/oasdiff:v1.41.0 breaking "/work/contracts/$name.yaml" /work/openapi.json | tee "oasdiff-$name.txt"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: oasdiff
+          path: |
+            openapi.json
+            oasdiff-*.txt
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks over the whole history
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.28.0 git --redact --no-color --config /repo/.gitleaks.toml /repo
+
+  vulnerable-packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: bash scripts/check-vulnerable.sh
+
+  image:
+    needs: [hygiene, build, test, secrets, vulnerable-packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: names
+        run: echo "base=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: final
+          tags: ${{ steps.names.outputs.base }}/api:${{ github.sha }}
+          push: ${{ github.ref == 'refs/heads/main' }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: migrations
+          tags: ${{ steps.names.outputs.base }}/migrations:${{ github.sha }}
+          push: ${{ github.ref == 'refs/heads/main' }}

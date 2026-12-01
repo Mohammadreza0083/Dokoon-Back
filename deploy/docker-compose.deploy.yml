@@ -1,0 +1,5 @@
+# Servers run the image CI built; they never build.
+services:
+  api:
+    image: ${API_IMAGE:?}
+    build: !reset null

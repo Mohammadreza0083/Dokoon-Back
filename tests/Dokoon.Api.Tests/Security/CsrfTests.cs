@@ -17,7 +17,7 @@ public sealed class CsrfTests
     {
         // Cookies are managed by hand so the session cookie and the antiforgery cookie travel together.
         var c = f.CreateClient(new WebApplicationFactoryClientOptions
-            { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = false });
+        { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = false });
         var res = await c.GetAsync("/v1/__test/csrf", Ct);
         var token = (await res.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("token").GetString()!;
         var xsrf = res.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith(SessionCookie.CsrfCookie + "=")).Split(';')[0];

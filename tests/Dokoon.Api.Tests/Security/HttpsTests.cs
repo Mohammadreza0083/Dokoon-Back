@@ -28,7 +28,7 @@ public sealed class HttpsTests
     {
         using var f = new DokoonApiFactory("Production", new() { ["ForwardedHeaders:KnownProxies:0"] = "10.0.0.1" });
         var req = new HttpRequestMessage(HttpMethod.Get, "/v1/__test/ok")
-            { Headers = { { "X-Forwarded-Proto", "https" }, { "X-Test-Remote-IP", "203.0.113.9" } } };
+        { Headers = { { "X-Forwarded-Proto", "https" }, { "X-Test-Remote-IP", "203.0.113.9" } } };
         (await f.Http().SendAsync(req, Ct)).StatusCode.ShouldBe(HttpStatusCode.PermanentRedirect);
     }
 
@@ -37,7 +37,7 @@ public sealed class HttpsTests
     {
         using var f = new DokoonApiFactory("Production", new() { ["ForwardedHeaders:KnownProxies:0"] = "10.0.0.1" });
         var req = new HttpRequestMessage(HttpMethod.Get, "/v1/__test/ok")
-            { Headers = { { "X-Forwarded-Proto", "https" }, { "X-Test-Remote-IP", "10.0.0.1" } } };
+        { Headers = { { "X-Forwarded-Proto", "https" }, { "X-Test-Remote-IP", "10.0.0.1" } } };
         (await f.Http().SendAsync(req, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 }
