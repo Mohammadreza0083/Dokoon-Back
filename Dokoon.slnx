@@ -10,7 +10,10 @@
     <Project Path="src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Dokoon.Api.Tests/Dokoon.Api.Tests.csproj" />
     <Project Path="tests/Dokoon.ArchitectureTests/Dokoon.ArchitectureTests.csproj" />
+    <Project Path="tests/Dokoon.BuildingBlocks.Application.Tests/Dokoon.BuildingBlocks.Application.Tests.csproj" />
+    <Project Path="tests/Dokoon.BuildingBlocks.Web.Tests/Dokoon.BuildingBlocks.Web.Tests.csproj" />
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Fixtures/" />

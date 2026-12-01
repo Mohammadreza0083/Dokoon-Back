@@ -1,0 +1,62 @@
+using Dokoon.BuildingBlocks.Web;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Serilog.Core;
+
+namespace Dokoon.Api.Tests.Infrastructure;
+
+public sealed class DokoonApiFactory : WebApplicationFactory<Program>
+{
+    private readonly string environment;
+    private readonly IDictionary<string, string?>? overrides;
+
+    public DokoonApiFactory() : this("Development") { } // the only public one: xUnit fixtures require it
+
+    internal DokoonApiFactory(string environment, IDictionary<string, string?>? overrides = null)
+    {
+        this.environment = environment;
+        this.overrides = overrides;
+    }
+
+    public CollectingSink Logs { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(environment);
+        var settings = new Dictionary<string, string?>(TestSettings.Valid);
+        foreach (var (k, v) in overrides ?? new Dictionary<string, string?>()) settings[k] = v;
+        foreach (var (k, v) in settings) builder.UseSetting(k, v);
+
+        builder.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<IModule, TestModule>();
+            s.AddSingleton<ILogEventSink>(Logs);
+            s.AddSingleton<IStartupFilter, TestRemoteIpStartupFilter>();
+        });
+    }
+
+    public HttpClient Https(bool redirects = false)
+        => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = redirects });
+
+    public HttpClient Http()
+        => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost"), AllowAutoRedirect = false });
+}
+
+public static class TestSettings
+{
+    // Obviously synthetic values. No connection is opened at startup.
+    public static readonly IReadOnlyDictionary<string, string?> Valid = new Dictionary<string, string?>
+    {
+        ["Database:ConnectionString"] = "Host=localhost;Database=dokoon_test;Username=test;Password=test",
+        ["Redis:ConnectionString"] = "localhost:6379,abortConnect=false",
+        ["Storage:Endpoint"] = "http://localhost:9000",
+        ["Storage:AccessKey"] = "test-access",
+        ["Storage:SecretKey"] = "test-secret",
+        ["Storage:Bucket"] = "dokoon-test",
+        ["HttpsRedirection:HttpsPort"] = "443",
+        ["RateLimiting:Budgets:General"] = "1000",
+        ["RateLimiting:Budgets:Otp"] = "1000",
+    };
+}

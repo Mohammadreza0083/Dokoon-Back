@@ -1,0 +1,27 @@
+using Dokoon.BuildingBlocks.Web;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dokoon.Api.Tests.Infrastructure;
+
+/// <summary>Test-only endpoints, mounted under /v1/__test through the same IModule path as real modules.</summary>
+internal sealed class TestModule : IModule
+{
+    public string Name => "Test";
+    public void AddServices(IServiceCollection services, IConfiguration configuration) { }
+
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        var g = v1.MapGroup("/__test");
+        g.MapGet("/ok", () => Results.Ok(new { ok = true })).AllowAnonymous();
+        g.MapGet("/throw", IResult () => throw new InvalidOperationException("boom-internal-detail")).AllowAnonymous();
+        g.MapPost("/echo", (EchoBody body) => Results.Ok(body)).AllowAnonymous();
+        g.MapGet("/protected", () => Results.Ok()); // no AllowAnonymous: deny-by-default must apply
+        // B-06 / B-08 add endpoints here.
+    }
+}
+
+public sealed record EchoBody(string Name);
