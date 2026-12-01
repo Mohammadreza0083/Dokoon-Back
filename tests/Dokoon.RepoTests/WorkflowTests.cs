@@ -14,6 +14,30 @@ public sealed class WorkflowTests
             .ShouldBe(["hygiene", "build", "test", "contracts", "secrets", "vulnerable-packages", "image"], ignoreOrder: true);
 
     [Fact]
+    public void Ci_finds_test_projects_at_any_depth_so_module_tests_are_not_skipped()
+    {
+        var ci = RepoFiles.Read(".github/workflows/ci.yml");
+        ci.ShouldNotContain("tests/*/*.csproj");
+        ci.ShouldContain("scripts/test-projects.sh");
+
+        var script = RepoFiles.Read("scripts/test-projects.sh");
+        script.ShouldContain("IsTestProject");
+        script.ShouldNotMatch(@"tests/\*");
+
+        // The marker the script looks for is on the module test projects, however deep they are.
+        var marked = Directory.GetFiles(Path.Combine(RepoFiles.Root, "tests"), "*.csproj", SearchOption.AllDirectories)
+            .Where(f => File.ReadAllText(f).Contains("<IsTestProject>true</IsTestProject>", StringComparison.Ordinal))
+            .Select(Path.GetFileName)
+            .ToArray();
+        marked.ShouldContain("Dokoon.Modules.Identity.Tests.csproj");
+        marked.ShouldContain("Dokoon.Modules.Identity.IntegrationTests.csproj");
+    }
+
+    [Fact]
+    public void Ci_fetches_the_public_contracts_with_the_workflow_token_when_no_secret_is_set()
+        => RepoFiles.Read(".github/workflows/ci.yml").ShouldContain("secrets.CONTRACTS_READ_TOKEN || github.token");
+
+    [Fact]
     public void Ci_runs_on_pull_requests_and_main()
     {
         var on = (YamlMappingNode)RepoFiles.Yaml(".github/workflows/ci.yml")["on"];

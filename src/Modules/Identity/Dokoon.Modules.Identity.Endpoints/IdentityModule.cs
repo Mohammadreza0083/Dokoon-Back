@@ -1,7 +1,7 @@
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Identity.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
-using Dokoon.Modules.Identity.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 

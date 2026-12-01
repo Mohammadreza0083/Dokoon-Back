@@ -14,10 +14,11 @@
 - **TDD:** اول تست، دیدن قرمز، بعد کد. تست واحد دامنه + تست handler + تست یکپارچه با Testcontainers + تست HTTP/قرارداد برای endpointها.
 - هر تسک = برانچ `feature/KAN-<n>-<short-name>` در worktree جدا زیر `.worktrees/` + PR جدا؛ توقف برای بازبینی مالک.
 - Conventional Commits به انگلیسی با کلید Jira: `feat(identity): add otp challenge (KAN-27)`.
+- **قبل از باز کردن یا به‌روز کردن هر PR:** `bash scripts/pre-pr.sh` (همان چک‌های CI: بهداشت، format، build با `-warnaserror`، اسکن پکیج، همه‌ی تست‌ها شامل قرارداد؛ با `--image` ساخت ایمیج‌ها هم). بعد از باز کردن PR تا سبز شدنِ `gh pr checks` کار تمام نیست؛ CI قرمز (حتی روی `main`) اول درست می‌شود.
 - build بدون هیچ هشدار (`TreatWarningsAsErrors`)؛ همه‌ی تست‌ها و `scripts/verify-repo.sh` سبز.
 
 ## ممنوع‌ها
-- **هیچ حرف فارسی در کد** (کامنت، رشته، پیام خطا، تست). ارقام فارسی در داده‌ی تست به شکل `۱` نوشته شود. سندهای `.md` فارسی‌اند.
+- **هیچ حرف فارسی در کد** (کامنت، رشته، پیام خطا، تست). ارقام فارسی در داده‌ی تست به شکل escape مثل `\u06F1` نوشته شود. سندهای `.md` فارسی‌اند.
 - هیچ راز، کلید یا رمز در کد، تنظیمات، ایمیج یا لاگ. فقط env؛ `.env.example` فقط `CHANGE_ME`.
 - پکیج‌های پولی: FluentAssertions ← Shouldly، AutoMapper ← Mapperly، MediatR ← Mediator. نسخه‌ی پکیج فقط در `Directory.Packages.props`؛ مجوز MIT/Apache/BSD قبل از افزودن بررسی شود.
 - زمان فقط از `TimeProvider` تزریق‌شده؛ شناسه `Ids.New()` (UUIDv7)؛ هیچ `DateTime.Now`.
