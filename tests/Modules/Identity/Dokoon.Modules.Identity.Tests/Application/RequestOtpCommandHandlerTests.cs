@@ -40,7 +40,7 @@ public sealed class RequestOtpCommandHandlerTests
     [Fact]
     public async Task Normalizes_persian_digits_and_international_prefix()
     {
-        var result = await Handler().Handle(Command("+98 ۹۱۲ 123 4567"), CancellationToken.None);
+        var result = await Handler().Handle(Command("+98 \u06F9\u06F1\u06F2 123 4567"), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         _challenges.Received(1).Add(Arg.Is<OtpChallenge>(c => c.Phone == "09121234567"));

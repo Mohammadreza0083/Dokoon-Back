@@ -19,8 +19,8 @@ public sealed class OtpValidatorTests
 
     [Theory]
     [InlineData("4821", true)]
-    [InlineData("۴۸۲۱", true)]
-    [InlineData("٤٨٢١", true)]
+    [InlineData("\u06F4\u06F8\u06F2\u06F1", true)]
+    [InlineData("\u0664\u0668\u0662\u0661", true)]
     [InlineData("482", false)]
     [InlineData("48210", false)]
     [InlineData("48a1", false)]

@@ -36,7 +36,7 @@ public sealed class VerifyOtpCommandHandlerTests
     [Fact]
     public async Task Persian_digits_in_the_code_are_accepted()
     {
-        var result = await Handler().Handle(new VerifyOtpCommand("09121234567", "۴۸۲۱", null), CancellationToken.None);
+        var result = await Handler().Handle(new VerifyOtpCommand("09121234567", "\u06F4\u06F8\u06F2\u06F1", null), CancellationToken.None);
         result.IsSuccess.ShouldBeTrue();
     }
 
