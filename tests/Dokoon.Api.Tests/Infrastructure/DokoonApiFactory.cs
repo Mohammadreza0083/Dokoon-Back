@@ -10,11 +10,11 @@ namespace Dokoon.Api.Tests.Infrastructure;
 public sealed class DokoonApiFactory : WebApplicationFactory<Program>
 {
     private readonly string environment;
-    private readonly IDictionary<string, string?>? overrides;
+    private readonly Dictionary<string, string?>? overrides;
 
     public DokoonApiFactory() : this("Development") { } // the only public one: xUnit fixtures require it
 
-    internal DokoonApiFactory(string environment, IDictionary<string, string?>? overrides = null)
+    internal DokoonApiFactory(string environment, Dictionary<string, string?>? overrides = null)
     {
         this.environment = environment;
         this.overrides = overrides;

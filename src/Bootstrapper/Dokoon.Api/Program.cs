@@ -26,6 +26,11 @@ builder.Services.AddAuthentication(OpaqueTokenDefaults.Scheme)
     .AddScheme<AuthenticationSchemeOptions, OpaqueTokenAuthenticationHandler>(OpaqueTokenDefaults.Scheme, null);
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 builder.Services.AddDokoonOpenApi();
+builder.Services.AddDokoonTransportSecurity();
+builder.Services.AddDokoonCors();
+builder.Services.AddDokoonRateLimiting();
+builder.Services.AddDokoonAntiforgery();
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication();
 builder.Services.AddDokoonSettings();
@@ -40,13 +45,24 @@ foreach (var module in modules)
 
 var app = builder.Build();
 
+// Order is a security property.
+app.UseForwardedHeaders();
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<SecurityHeadersMiddleware>(); // before the redirect, so even a 308 carries them
+if (!app.Environment.IsDevelopment())
+{
+    // Container health probes speak plain HTTP.
+    app.UseWhen(c => !c.Request.Path.StartsWithSegments("/health"), branch => branch.UseHttpsRedirection());
+}
+
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
 });
 app.UseStatusCodePages();
 app.UseMiddleware<RequestLoggingMiddleware>();
+app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -54,6 +70,7 @@ app.MapDokoonHealthChecks();
 app.MapDokoonApiDocs();
 
 var v1 = app.MapGroup("/v1");
+v1.AddEndpointFilter<CookieCsrfFilter>();
 foreach (var module in app.Services.GetServices<IModule>())
 {
     module.MapEndpoints(v1);
@@ -62,7 +79,11 @@ foreach (var module in app.Services.GetServices<IModule>())
 // Without this, the fallback policy would answer 401 for routes that do not exist.
 app.MapFallback("{*path}", () => CommonErrors.NotFound.ToProblem()).AllowAnonymous().ExcludeFromDescription();
 
-await app.RunAsync();
+// Not RunAsync: it disposes the host when start-up validation fails, which races with test hosts
+// that are still reading app.Services and hides the real error. A failed start still ends the process.
+await app.StartAsync();
+await app.WaitForShutdownAsync();
+await app.DisposeAsync();
 return 0;
 
 /// <summary>Entry point, public so the HTTP tests can host the application.</summary>

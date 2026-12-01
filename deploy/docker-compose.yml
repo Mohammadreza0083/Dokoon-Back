@@ -20,6 +20,8 @@ services:
       Storage__SecretKey: ${Storage__SecretKey:?}
       Storage__Bucket: ${Storage__Bucket:?}
       Serilog__LokiUrl: ${Serilog__LokiUrl:-}
+      # Staging/production sit behind a TLS proxy: set its IP, or every request is redirected forever.
+      ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:

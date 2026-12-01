@@ -1,4 +1,6 @@
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.BuildingBlocks.Web.Security;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -21,7 +23,9 @@ internal sealed class TestModule : IModule
         g.MapPost("/echo", (EchoBody body) => Results.Ok(body)).AllowAnonymous();
         g.MapGet("/protected", () => Results.Ok()); // no AllowAnonymous: deny-by-default must apply
         g.MapGet("/log-phone", (ILogger<TestModule> log) => { log.LogInformation("Login attempt for {Phone}", "09123456789"); return Results.Ok(); }).AllowAnonymous();
-        // B-08 adds endpoints here.
+        g.MapPost("/state", () => Results.Ok()).AllowAnonymous();
+        g.MapGet("/csrf", (IAntiforgery antiforgery, HttpContext context) => Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken })).AllowAnonymous();
+        g.MapGet("/otp", () => Results.Ok()).RequireRateLimiting(RateLimitPolicies.Otp).AllowAnonymous();
     }
 }
 
