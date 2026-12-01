@@ -20,7 +20,8 @@ internal sealed class TestModule : IModule
         g.MapGet("/throw", IResult () => throw new InvalidOperationException("boom-internal-detail")).AllowAnonymous();
         g.MapPost("/echo", (EchoBody body) => Results.Ok(body)).AllowAnonymous();
         g.MapGet("/protected", () => Results.Ok()); // no AllowAnonymous: deny-by-default must apply
-        // B-06 / B-08 add endpoints here.
+        g.MapGet("/log-phone", (ILogger<TestModule> log) => { log.LogInformation("Login attempt for {Phone}", "09123456789"); return Results.Ok(); }).AllowAnonymous();
+        // B-08 adds endpoints here.
     }
 }
 

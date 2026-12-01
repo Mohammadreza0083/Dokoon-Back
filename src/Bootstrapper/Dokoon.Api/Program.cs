@@ -1,10 +1,18 @@
+using Dokoon.Api.Health;
+using Dokoon.Api.Options;
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Observability;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+
+if (args is [HealthProbe.Argument])
+{
+    return await HealthProbe.RunAsync();
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,6 +28,9 @@ builder.Services.AddAuthorization(o =>
     o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication();
+builder.Services.AddDokoonSettings();
+builder.Services.AddDokoonSerilog();
+builder.Services.AddDokoonHealthChecks();
 
 foreach (var module in modules)
 {
@@ -29,13 +40,17 @@ foreach (var module in modules)
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
 });
 app.UseStatusCodePages();
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapDokoonHealthChecks();
 
 var v1 = app.MapGroup("/v1");
 foreach (var module in app.Services.GetServices<IModule>())
@@ -46,7 +61,8 @@ foreach (var module in app.Services.GetServices<IModule>())
 // Without this, the fallback policy would answer 401 for routes that do not exist.
 app.MapFallback("{*path}", () => CommonErrors.NotFound.ToProblem()).AllowAnonymous();
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 /// <summary>Entry point, public so the HTTP tests can host the application.</summary>
 public partial class Program;

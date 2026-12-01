@@ -1,6 +1,6 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
-    <NoWarn>$(NoWarn);CA1859;CA1861</NoWarn>
+    <NoWarn>$(NoWarn);CA1848;CA1859;CA1861;CA1873</NoWarn>
   </PropertyGroup>
 </Project>

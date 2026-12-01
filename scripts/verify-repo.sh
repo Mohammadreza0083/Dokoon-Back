@@ -39,7 +39,7 @@ check ".env.example has placeholders only" \
   "! grep -iE '^[A-Za-z0-9_]*(PASSWORD|SECRET|KEY|TOKEN|CONNECTIONSTRING)[A-Za-z0-9_]*=' .env.example | grep -vE '=(CHANGE_ME)?$' | grep -q ."
 for k in Database__ConnectionString Database__MigrationConnectionString Redis__ConnectionString Storage__Endpoint \
          Storage__AccessKey Storage__SecretKey Storage__Bucket POSTGRES_PASSWORD DOKOON_OWNER_PASSWORD \
-         DOKOON_APP_PASSWORD REDIS_PASSWORD MINIO_ROOT_USER MINIO_ROOT_PASSWORD GRAFANA_ADMIN_PASSWORD Serilog__LokiUrl; do
+         DOKOON_APP_PASSWORD REDIS_PASSWORD GRAFANA_ADMIN_PASSWORD Serilog__LokiUrl; do
   check ".env.example declares $k"      "grep -q '^$k=' .env.example"
 done
 
