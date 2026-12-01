@@ -98,6 +98,7 @@ backend/
 ## ۶. الگوهای داخل ماژول
 - **Domain:** aggregateها با invariant داخلی (مثال: `Order` فقط انتقال‌های مجاز ماشین وضعیت را می‌پذیرد). value objectها: `Money` (long تومان، بدون اعشار)، `PhoneNumber` (نرمال‌سازی ارقام فارسی/عربی)، `Sheba`، `GeoPoint`، `NationalId`. رویداد دامنه برای هر تغییر مهم.
 - **Application:** CQRS سبک با کتابخانه‌ی **Mediator** (source-generated، MIT) — مجوز قبل از نصب بررسی می‌شود. **FluentValidation** برای هر command/query. خطاهای کسب‌وکار با `Result<T>` برمی‌گردند، نه exception.
+- **Endpoint لاغر (دستور مالک ۲۰۲۶-۱۱-۲۸):** endpoint فقط DTO را bind می‌کند، یک command/query را با mediator می‌فرستد و `Result` را به HTTP نگاشت می‌کند؛ منطق، دسترسی داده و اعتبارسنجی فقط در handler/validator. تست معماری آن را اجبار می‌کند.
 - **Endpoints:** Minimal API، گروه‌بندی بر اساس سطح (`/` مشتری، `/r` رستوران، `/c` پیک، `/f` مدیر ناوگان، `/admin`)، با پیشوند و مسیر دقیقاً مطابق قرارداد. هر endpoint: policy صریح، validator، rate-limit policy، `Produces` برای 401/403/429 و خطاها، XML summary و مثال.
 - **DTO:** request/response جدا؛ entity هرگز از لایه‌ی Application بیرون نمی‌رود؛ نگاشت با Mapperly.
 - **خطا:** ProblemDetails با بدنه‌ی سازگار با قرارداد `{code, message(فارسی), details}`؛ کدها: `OTP_INVALID, RATE_LIMITED, OUT_OF_ZONE, RESTAURANT_CLOSED, PRICE_CHANGED, ITEM_UNAVAILABLE, MIN_ORDER, PROMO_INVALID, CANCEL_NOT_ALLOWED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, SERVER_ERROR` و کدهای قرارداد رستوران/پیک.

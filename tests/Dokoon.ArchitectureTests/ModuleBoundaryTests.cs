@@ -47,6 +47,26 @@ public sealed class ModuleBoundaryTests
         }
     }
 
+    /// <summary>
+    /// Thin endpoints (CQRS): an endpoint binds the DTO, sends one command or query through the mediator
+    /// and maps the Result. It never touches the domain model, the database or a validator itself.
+    /// The IModule class is the composition root of the module, so it alone may wire up Infrastructure.
+    /// </summary>
+    [Fact]
+    public void Endpoint_layers_only_talk_to_the_application_layer()
+    {
+        foreach (var asm in ArchitectureScope.ModuleAssemblies().Where(a => a.GetName().Name!.EndsWith(".Endpoints")))
+        {
+            var module = ArchitectureScope.ModuleName(asm);
+            var result = Types.InAssembly(asm).That().DoNotImplementInterface(typeof(Dokoon.BuildingBlocks.Web.IModule))
+                .ShouldNot().HaveDependencyOnAny(
+                [$"Dokoon.Modules.{module}.Domain", $"Dokoon.Modules.{module}.Infrastructure",
+                 "Dokoon.BuildingBlocks.Infrastructure", "FluentValidation",
+                 "Microsoft.EntityFrameworkCore", "Npgsql", "StackExchange.Redis"]).GetResult();
+            result.IsSuccessful.ShouldBeTrue($"{asm.GetName().Name}: {string.Join(", ", result.FailingTypeNames ?? [])}");
+        }
+    }
+
     [Fact]
     public void Modules_reference_only_contracts_of_other_modules()
     {

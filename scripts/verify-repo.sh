@@ -18,8 +18,9 @@ check ".worktrees/ is ignored"          "git check-ignore -q .worktrees/x"
 check "bin/ obj/ ignored"               "git check-ignore -q src/A/bin/x && git check-ignore -q src/A/obj/x"
 check "fetched contracts ignored"       "git check-ignore -q contracts/customer.yaml"
 check "contracts.lock NOT ignored"      "! git check-ignore -q contracts/contracts.lock"
+check "private keys ignored"           "git check-ignore -q x.pem && git check-ignore -q x.key && git check-ignore -q x.pfx"
 
-for p in .env .git '**/bin' '**/obj' tests .worktrees; do
+for p in .env '.env.*' .git '**/bin' '**/obj' tests .worktrees; do
   check ".dockerignore has $p"          "grep -qxF '$p' .dockerignore"
 done
 

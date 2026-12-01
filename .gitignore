@@ -495,3 +495,11 @@ $RECYCLE.BIN/
 contracts/*.yaml
 graphify-out/
 perf/k6/results/
+
+# Keys, certificates and local-only settings never enter the repository.
+*.pem
+*.key
+*.p12
+*.jks
+appsettings.*.local.json
+.claude/settings.local.json
