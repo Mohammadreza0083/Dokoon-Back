@@ -52,5 +52,8 @@ check "PR template: Jira key"           "grep -q 'KAN-' .github/pull_request_tem
 check "PR template: TDD"                "grep -qi 'red.*green\|TDD' .github/pull_request_template.md"
 check "PR template: secrets"            "grep -qi 'gitleaks' .github/pull_request_template.md"
 
+check "no Persian/Arabic characters outside docs" \
+  "! LC_ALL=C.UTF-8 git grep -qP --untracked '[\x{0600}-\x{06FF}]' -- . ':!*.md'"
+
 echo "failures: $fail"
 exit $fail

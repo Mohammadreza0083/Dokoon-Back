@@ -20,3 +20,4 @@ dotnet_sort_system_directives_first = true
 csharp_prefer_braces = when_multiline:suggestion
 dotnet_diagnostic.CA1707.severity = none   # underscores in test names
 dotnet_diagnostic.CA1716.severity = none   # contract names such as "Error"
+dotnet_diagnostic.CA1000.severity = none   # Result<T>.Success is the intended factory shape
