@@ -1,0 +1,118 @@
+using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Application.RequestOtp;
+using Dokoon.Modules.Identity.Domain.Otp;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Dokoon.Modules.Identity.Tests.Application;
+
+public sealed class RequestOtpCommandHandlerTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+    private readonly IOtpChallengeRepository _challenges = Substitute.For<IOtpChallengeRepository>();
+    private readonly IOtpCodeGenerator _generator = Substitute.For<IOtpCodeGenerator>();
+    private readonly IOtpHasher _hasher = Substitute.For<IOtpHasher>();
+    private readonly ISmsSender _sms = Substitute.For<ISmsSender>();
+    private readonly FakeTimeProvider _clock = new(Now);
+
+    public RequestOtpCommandHandlerTests()
+    {
+        _generator.Next().Returns("4821");
+        _hasher.Hash("4821").Returns("hashed-4821");
+    }
+
+    private RequestOtpCommandHandler Handler() => new(_challenges, _generator, _hasher, _sms, _clock);
+
+    private static RequestOtpCommand Command(string phone = "09121234567") => new(phone, "10.0.0.1", "device-1");
+
+    [Fact]
+    public async Task Sends_a_new_code_and_stores_only_its_hash()
+    {
+        var result = await Handler().Handle(Command(), CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.ShouldBe(new OtpRequested((int)OtpPolicy.ResendAfter.TotalSeconds, OtpPolicy.CodeLength));
+        _challenges.Received(1).Add(Arg.Is<OtpChallenge>(c =>
+            c.Phone == "09121234567" && c.CodeHash == "hashed-4821" && c.ClientIp == "10.0.0.1"
+            && c.DeviceId == "device-1" && c.ExpiresAt == Now + OtpPolicy.Lifetime));
+        await _sms.Received(1).SendOtpAsync(Arg.Is<PhoneNumber>(p => p.Value == "09121234567"), "4821", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Normalizes_persian_digits_and_international_prefix()
+    {
+        var result = await Handler().Handle(Command("+98 ۹۱۲ 123 4567"), CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        _challenges.Received(1).Add(Arg.Is<OtpChallenge>(c => c.Phone == "09121234567"));
+    }
+
+    [Fact]
+    public async Task Rejects_an_invalid_phone_without_sending_anything()
+    {
+        var result = await Handler().Handle(Command("12345"), CancellationToken.None);
+
+        result.Error.Code.ShouldBe("PHONE_INVALID");
+        _challenges.DidNotReceive().Add(Arg.Any<OtpChallenge>());
+        await _sms.DidNotReceiveWithAnyArgs().SendOtpAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Refuses_a_resend_inside_the_cooldown()
+    {
+        var phone = PhoneNumber.Create("09121234567").Value;
+        _challenges.GetLatestAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>())
+            .Returns(OtpChallenge.Issue(phone, "h", null, null, Now.AddSeconds(-30)));
+
+        var result = await Handler().Handle(Command(), CancellationToken.None);
+
+        result.Error.ShouldBe(OtpErrors.ResendTooSoon);
+        await _sms.DidNotReceiveWithAnyArgs().SendOtpAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Allows_a_resend_after_the_cooldown()
+    {
+        var phone = PhoneNumber.Create("09121234567").Value;
+        _challenges.GetLatestAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>())
+            .Returns(OtpChallenge.Issue(phone, "h", null, null, Now - OtpPolicy.ResendAfter));
+
+        (await Handler().Handle(Command(), CancellationToken.None)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Throttles_per_phone_within_the_window()
+    {
+        _challenges.CountIssuedSinceAsync(Arg.Any<PhoneNumber>(), Now - OtpPolicy.ThrottleWindow, Arg.Any<CancellationToken>())
+            .Returns(OtpPolicy.MaxPerPhone);
+
+        (await Handler().Handle(Command(), CancellationToken.None)).Error.ShouldBe(OtpErrors.Throttled);
+    }
+
+    [Fact]
+    public async Task Throttles_per_client_address_so_rotating_phones_does_not_help()
+    {
+        _challenges.CountIssuedFromIpSinceAsync("10.0.0.1", Now - OtpPolicy.ThrottleWindow, Arg.Any<CancellationToken>())
+            .Returns(OtpPolicy.MaxPerIp);
+
+        (await Handler().Handle(Command(), CancellationToken.None)).Error.ShouldBe(OtpErrors.Throttled);
+    }
+
+    [Fact]
+    public async Task Throttles_per_device()
+    {
+        _challenges.CountIssuedFromDeviceSinceAsync("device-1", Now - OtpPolicy.ThrottleWindow, Arg.Any<CancellationToken>())
+            .Returns(OtpPolicy.MaxPerDevice);
+
+        (await Handler().Handle(Command(), CancellationToken.None)).Error.ShouldBe(OtpErrors.Throttled);
+    }
+
+    [Fact]
+    public async Task Missing_ip_and_device_skip_only_those_limits()
+    {
+        var result = await Handler().Handle(new RequestOtpCommand("09121234567", null, null), CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        await _challenges.DidNotReceiveWithAnyArgs().CountIssuedFromIpSinceAsync(default!, default, default);
+        await _challenges.DidNotReceiveWithAnyArgs().CountIssuedFromDeviceSinceAsync(default!, default, default);
+    }
+}
