@@ -147,6 +147,9 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
         ServiceURL = endpoint,
         ForcePathStyle = true,
         AuthenticationRegion = "us-east-1",
+        // A hung storage call must not hold a request (and its upload slot) for the SDK default of minutes.
+        Timeout = TimeSpan.FromSeconds(15),
+        MaxErrorRetry = 2,
         // SeaweedFS does not take the SDK's default streaming checksums.
         RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
         ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
@@ -209,7 +212,11 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
 
 public sealed class UploadRepository(MediaDbContext db) : IUploadRepository, IUploadQuery
 {
-    public void Add(Upload upload) => db.Uploads.Add(upload);
+    public async Task AddAsync(Upload upload, CancellationToken ct)
+    {
+        db.Uploads.Add(upload);
+        await db.SaveChangesAsync(ct);
+    }
 
     /// <summary>The owner is part of the query: someone else's id finds nothing (IDOR).</summary>
     public Task<Upload?> GetOwnedAsync(Guid uploadId, Guid ownerId, CancellationToken ct)

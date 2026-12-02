@@ -27,6 +27,7 @@ public interface IObjectStorage
 
 public interface IUploadRepository
 {
-    void Add(Upload upload);
+    /// <summary>Inserts and saves at once: the upload command runs without a unit of work.</summary>
+    Task AddAsync(Upload upload, CancellationToken ct);
     Task<Upload?> GetOwnedAsync(Guid uploadId, Guid ownerId, CancellationToken ct);
 }

@@ -34,9 +34,14 @@ public sealed class UploadImageCommandHandlerTests
         _images.Received(1).Reencode(Arg.Any<byte[]>(), ImageFormat.Png);
         await _storage.Received(1).PutAsync(Arg.Is<string>(k => k.StartsWith("uploads/2026/12/") && k.EndsWith(".png")),
             Arg.Is<byte[]>(b => b.SequenceEqual(new byte[] { 1, 2, 3 })), "image/png", Arg.Any<CancellationToken>());
-        _uploads.Received(1).Add(Arg.Is<Dokoon.Modules.Media.Domain.Upload>(u =>
+        Received.InOrder(() =>
+        {
+            _storage.PutAsync(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+            _uploads.AddAsync(Arg.Any<Dokoon.Modules.Media.Domain.Upload>(), Arg.Any<CancellationToken>());
+        });
+        await _uploads.Received(1).AddAsync(Arg.Is<Dokoon.Modules.Media.Domain.Upload>(u =>
             u.OwnerId == Owner && u.Format == ImageFormat.Png && u.SizeBytes == 3 && u.Width == 32 && u.Height == 24
-            && u.Id.ToString() == result.Value.Id));
+            && u.Id.ToString() == result.Value.Id), Arg.Any<CancellationToken>());
         _storage.Received(1).SignedGetUrl(Arg.Any<string>(), MediaPolicy.SignedUrlLifetime);
         result.Value.Url.ShouldStartWith("https://cdn.test/uploads/2026/12/");
     }
@@ -86,8 +91,12 @@ public sealed class UploadImageCommandHandlerTests
     private async Task AssertNothingStoredAsync()
     {
         await _storage.DidNotReceiveWithAnyArgs().PutAsync(default!, default!, default!, default);
-        _uploads.DidNotReceiveWithAnyArgs().Add(default!);
+        await _uploads.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
+
+    [Fact]
+    public void The_upload_holds_no_database_transaction_while_it_decodes_and_stores()
+        => typeof(UploadImageCommand).IsAssignableTo(typeof(Dokoon.BuildingBlocks.Application.INonTransactionalCommand)).ShouldBeTrue();
 }
 
 public sealed class UploadImageCommandValidatorTests

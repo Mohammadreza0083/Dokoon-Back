@@ -8,6 +8,7 @@ namespace Dokoon.Modules.Sample.Application.TxFixtures
 {
     public sealed record DoThing : ICommand<Result>;
     public sealed record ReadThing : IQuery<Result>;
+    public sealed record SlowThing : ICommand<Result>, INonTransactionalCommand;
 }
 
 namespace Dokoon.BuildingBlocks.Application.Tests
@@ -45,6 +46,15 @@ namespace Dokoon.BuildingBlocks.Application.Tests
             await Should.ThrowAsync<InvalidOperationException>(async () =>
                 await b.Handle(new DoThing(), (_, _) => throw new InvalidOperationException(), Ct));
             await _uow.Received(1).RollbackAsync(Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task Commands_that_save_their_own_rows_hold_no_transaction_while_they_work()
+        {
+            var b = new TransactionBehavior<SlowThing, Result>(Provider());
+            await b.Handle(new SlowThing(), (_, _) => ValueTask.FromResult(Result.Success()), Ct);
+            await _uow.DidNotReceive().BeginAsync(Arg.Any<CancellationToken>());
+            await _uow.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
         }
 
         [Fact]

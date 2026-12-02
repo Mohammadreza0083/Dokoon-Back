@@ -81,8 +81,7 @@ public sealed class UploadPersistenceTests(PostgresFixture db) : IAsyncLifetime
         var upload = Upload.Create(owner, ImageFormat.Jpeg, 2048, 64, 48, DateTimeOffset.UtcNow);
         await using (var context = MediaDbContext.Create(db.App))
         {
-            new UploadRepository(context).Add(upload);
-            await context.SaveChangesAsync(Ct);
+            await new UploadRepository(context).AddAsync(upload, Ct); // saves: the command has no unit of work
         }
 
         await using var read = MediaDbContext.Create(db.App);

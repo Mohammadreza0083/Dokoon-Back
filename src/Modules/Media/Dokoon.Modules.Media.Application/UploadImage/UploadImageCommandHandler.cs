@@ -39,10 +39,11 @@ public sealed class UploadImageCommandHandler(
         var image = processed.Value;
         var upload = Upload.Create(command.OwnerId, image.Format, image.Bytes.LongLength, image.Width, image.Height, clock.GetUtcNow());
 
-        // Stored first, recorded second: a failed commit leaves an unreferenced object (cleanup job), never a row
+        // Stored first, recorded second (one atomic insert, no open transaction during the slow work above): a failed
+        // save leaves an unreferenced object (cleanup job), never a row
         // that points at nothing.
         await storage.PutAsync(upload.StorageKey, image.Bytes, image.Format.ContentType(), cancellationToken);
-        uploads.Add(upload);
+        await uploads.AddAsync(upload, cancellationToken);
 
         return new UploadedImage(upload.Id.ToString(), storage.SignedGetUrl(upload.StorageKey, MediaPolicy.SignedUrlLifetime).ToString());
     }

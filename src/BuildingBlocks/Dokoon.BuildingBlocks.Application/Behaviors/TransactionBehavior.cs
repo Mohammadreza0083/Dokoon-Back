@@ -4,7 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Dokoon.BuildingBlocks.Application.Behaviors;
 
-/// <summary>Wraps commands (never queries) in the owning module's unit of work.</summary>
+/// <summary>
+/// Wraps commands (never queries) in the owning module's unit of work, except commands marked
+/// <see cref="INonTransactionalCommand"/>, which save their own rows after their slow work.
+/// </summary>
 public sealed class TransactionBehavior<TMessage, TResponse>(IServiceProvider services)
     : IPipelineBehavior<TMessage, TResponse>
     where TMessage : IMessage
@@ -14,7 +17,7 @@ public sealed class TransactionBehavior<TMessage, TResponse>(IServiceProvider se
     public async ValueTask<TResponse> Handle(
         TMessage message, MessageHandlerDelegate<TMessage, TResponse> next, CancellationToken cancellationToken)
     {
-        if (message is not IBaseCommand)
+        if (message is not IBaseCommand or INonTransactionalCommand)
         {
             return await next(message, cancellationToken);
         }
