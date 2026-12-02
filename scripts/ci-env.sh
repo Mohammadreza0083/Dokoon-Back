@@ -15,6 +15,7 @@ awk -v FS='=' -v OFS='=' \
     v["POSTGRES_PASSWORD"] = pg; v["DOKOON_OWNER_PASSWORD"] = ow; v["DOKOON_APP_PASSWORD"] = ap
     v["REDIS_PASSWORD"] = rd; v["Storage__AccessKey"] = sa; v["Storage__SecretKey"] = ss
     v["GRAFANA_ADMIN_PASSWORD"] = gf; v["Identity__TokenHashKey"] = tk
+    v["Storage__PublicEndpoint"] = "https://media.ci.invalid"
     v["Database__ConnectionString"] = db ";Username=dokoon_app;Password=" ap
     v["Database__MigrationConnectionString"] = db ";Username=dokoon_owner;Password=" ow
     v["Redis__ConnectionString"] = "redis:6379,password=" rd ",abortConnect=false"

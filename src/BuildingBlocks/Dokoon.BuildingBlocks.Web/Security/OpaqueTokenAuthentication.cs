@@ -21,6 +21,13 @@ public static class AccessClaims
     public const string Subject = "sub";
     public const string SessionId = "sid";
 
+    /// <returns>The user id of an authenticated caller, or <see cref="Guid.Empty"/> when there is none.</returns>
+    public static Guid UserIdOf(ClaimsPrincipal user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return Guid.TryParse(user.FindFirst(Subject)?.Value, out var id) ? id : Guid.Empty;
+    }
+
     /// <returns>The session of an authenticated caller, or <see cref="Guid.Empty"/> when there is none.</returns>
     public static Guid SessionIdOf(ClaimsPrincipal user)
     {

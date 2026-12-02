@@ -60,6 +60,7 @@ public static class TestSettings
         ["Storage:AccessKey"] = "test-access",
         ["Storage:SecretKey"] = "test-secret",
         ["Storage:Bucket"] = "dokoon-test",
+        ["Storage:PublicEndpoint"] = "https://media.dokoon.test",
         // The only provider that is valid in every environment (Fake is refused in Production).
         ["Identity:SmsProvider"] = "Kavenegar",
         ["Identity:TokenHashKey"] = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray()), // synthetic

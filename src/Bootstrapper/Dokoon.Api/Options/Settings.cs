@@ -38,6 +38,9 @@ internal sealed class StorageOptions : IValidatedSettings
     public string? SecretKey { get; set; }
     public string? Bucket { get; set; }
 
+    /// <summary>The address clients use for signed URLs; the internal Endpoint is not reachable from outside.</summary>
+    public string? PublicEndpoint { get; set; }
+
     public IEnumerable<string> Failures(IHostEnvironment environment)
     {
         var missing = Settings.Required(Section,
@@ -46,6 +49,20 @@ internal sealed class StorageOptions : IValidatedSettings
         if (!string.IsNullOrWhiteSpace(Endpoint) && !Uri.TryCreate(Endpoint, UriKind.Absolute, out _))
         {
             missing.Add($"{Section}:{nameof(Endpoint)} must be an absolute URL");
+        }
+
+        // Fail closed outside Development: without it signed URLs would point at the internal host.
+        if (string.IsNullOrWhiteSpace(PublicEndpoint))
+        {
+            if (!environment.IsDevelopment())
+            {
+                missing.Add($"{Section}:{nameof(PublicEndpoint)} is required outside Development");
+            }
+        }
+        else if (!Uri.TryCreate(PublicEndpoint, UriKind.Absolute, out var url)
+                 || (url.Scheme != Uri.UriSchemeHttps && !environment.IsDevelopment()))
+        {
+            missing.Add($"{Section}:{nameof(PublicEndpoint)} must be an absolute https URL outside Development");
         }
 
         return missing;

@@ -50,6 +50,7 @@ public sealed class PerfTests
     [InlineData("geo/zone-check.js", "readThresholds(")]
     [InlineData("content/app-config.js", "readThresholds(")]
     [InlineData("content/doc-types.js", "readThresholds(")]
+    [InlineData("media/upload.js", "writeThresholds(")]
     public void Every_geo_endpoint_has_a_k6_script_with_shared_thresholds(string file, string thresholds)
     {
         var text = RepoFiles.Read($"perf/k6/{file}");
@@ -57,4 +58,8 @@ public sealed class PerfTests
         text.ShouldContain("from '../lib/config.js'");
         text.ShouldContain(thresholds);
     }
+
+    [Fact]
+    public void The_public_storage_endpoint_is_a_documented_setting()
+        => RepoFiles.Read(".env.example").ShouldContain("Storage__PublicEndpoint=");
 }
