@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Application.Sessions;
+using Dokoon.Modules.Identity.Application.VerifyOtp;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
@@ -49,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<IOtpChallengeRepository, OtpChallengeRepository>();
         services.AddScoped<IOtpAttemptGate, OtpAttemptGate>();
         services.AddSingleton<IOtpHasher, OtpHasher>();
+        services.AddScoped<OtpVerifier>();
 
         services.AddSingleton<IOtpCodeGenerator>(sp =>
         {
@@ -83,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<ISessionLookup, SessionLookup>();
         services.AddScoped<ISessionRevoker, SessionRevoker>();
         services.AddScoped<SessionIssuer>();
+        services.AddSingleton<IPartnerStatusReader, PendingPartnerStatusReader>();
         services.AddScoped<IAccessTokenValidator, OpaqueSessionValidator>();
     }
 }

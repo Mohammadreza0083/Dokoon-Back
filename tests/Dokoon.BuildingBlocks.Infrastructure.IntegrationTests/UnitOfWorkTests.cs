@@ -50,4 +50,23 @@ public sealed class UnitOfWorkTests(PostgresFixture db) : IAsyncLifetime
         (await Exists(saved)).ShouldBeFalse();
         context.ChangeTracker.Entries().ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task A_unique_key_taken_by_another_request_is_a_concurrency_conflict_not_a_crash()
+    {
+        var id = Ids.New();
+        await using (var first = TestDbContext.Create(db.App))
+        {
+            first.Orders.Add(NewOrder(id));
+            await first.SaveChangesAsync(Ct);
+        }
+
+        await using var context = TestDbContext.Create(db.App);
+        var unitOfWork = new EfUnitOfWork<TestDbContext>(context);
+        await unitOfWork.BeginAsync(Ct);
+        context.Orders.Add(NewOrder(id));
+
+        await Should.ThrowAsync<Dokoon.BuildingBlocks.Application.ConcurrencyConflictException>(() => unitOfWork.CommitAsync(Ct));
+        await unitOfWork.RollbackAsync(Ct);
+    }
 }

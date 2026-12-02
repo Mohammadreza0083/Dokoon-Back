@@ -50,16 +50,16 @@ public sealed class AuthContractTests(IdentityApiFixture fx) : IClassFixture<Ide
     }
 
     [Theory]
-    [InlineData("customer", "/v1/auth/otp/request", "/v1/auth/otp/verify")]
-    [InlineData("restaurant", "/v1/r/auth/otp/request", "/v1/r/auth/otp/verify")]
-    public async Task Errors_return_the_Error_schema(string contract, string request, string verify)
+    [InlineData("customer", "Error", "/v1/auth/otp/request", "/v1/auth/otp/verify")]
+    [InlineData("restaurant", "ApiError", "/v1/r/auth/otp/request", "/v1/r/auth/otp/verify")]
+    public async Task Errors_return_the_error_schema_of_each_contract(string contract, string schema, string request, string verify)
     {
         var c = fx.Api.Client();
         var wrong = await c.SignIn(request, verify, IdentityApiFixture.NewPhone(), code: "0000");
         var invalid = await c.PostAsJsonAsync(request, new { phone = "" }, Ct);
 
-        ShouldMatch(contract, "Error", await Body(wrong));
-        ShouldMatch(contract, "Error", await Body(invalid));
+        ShouldMatch(contract, schema, await Body(wrong));
+        ShouldMatch(contract, schema, await Body(invalid));
     }
 
     [Theory]

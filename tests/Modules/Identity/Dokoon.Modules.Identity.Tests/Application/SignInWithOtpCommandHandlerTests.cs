@@ -110,7 +110,7 @@ public sealed class SignInWithOtpCommandValidatorTests
 
     [Fact]
     public void A_complete_command_is_valid()
-        => Validator.Validate(new SignInWithOtpCommand("09121234567", "۴۸۲۱", "device-1", ClientApp.Courier)).IsValid.ShouldBeTrue();
+        => Validator.Validate(new SignInWithOtpCommand("09121234567", "\u06F4\u06F8\u06F2\u06F1", "device-1", ClientApp.Courier)).IsValid.ShouldBeTrue();
 
     public static TheoryData<string, string, string?, ClientApp> Invalid => new()
     {

@@ -129,8 +129,9 @@ public sealed class AuthEndpointTests(IdentityApiFixture fx) : IClassFixture<Ide
 
         request.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         verify.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        (await Code(verify)).ShouldBe("VALIDATION_FAILED");
-        (await verify.Json()).GetProperty("details").GetProperty("fields").TryGetProperty("Code", out _).ShouldBeTrue();
+        var body = await verify.Json();
+        body.GetProperty("code").GetString().ShouldBe("VALIDATION_FAILED");
+        body.GetProperty("details").GetProperty("fields").EnumerateObject().ShouldContain(p => p.Name.Equals("code", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -168,6 +169,23 @@ public sealed class AuthEndpointTests(IdentityApiFixture fx) : IClassFixture<Ide
         third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         third.Headers.RetryAfter.ShouldNotBeNull();
         (await Code(third)).ShouldBe("RATE_LIMITED");
+    }
+
+    [Fact]
+    public async Task Parallel_sign_ins_with_one_code_let_exactly_one_in_and_never_fail_with_500()
+    {
+        // Same code, same new number, at once: the consumed code and the unique phone are the guards.
+        // The losers answer 409 (lost the race at commit) or 400 (saw the code already used).
+        var c = fx.Api.Client();
+        var phone = IdentityApiFixture.NewPhone();
+        (await c.RequestCode("/v1/auth/otp/request", phone)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+            c.PostAsJsonAsync("/v1/auth/otp/verify", new { phone, code = IdentityApiFixture.Code }, Ct)));
+
+        results.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        results.ShouldAllBe(r => r.StatusCode == HttpStatusCode.OK || r.StatusCode == HttpStatusCode.Conflict || r.StatusCode == HttpStatusCode.BadRequest);
+        foreach (var conflict in results.Where(r => r.StatusCode == HttpStatusCode.Conflict)) (await Code(conflict)).ShouldBe("CONFLICT");
     }
 
     [Fact]

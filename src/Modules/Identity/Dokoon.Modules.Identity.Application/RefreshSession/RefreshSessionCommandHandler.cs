@@ -1,5 +1,6 @@
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Application.Sessions;
+using Dokoon.Modules.Identity.Application.SignIn;
 using Dokoon.Modules.Identity.Domain.Sessions;
 using Dokoon.SharedKernel;
 using Mediator;
@@ -19,6 +20,12 @@ public sealed class RefreshSessionCommandHandler(
         // Every way a refresh can fail answers the same, so a thief learns nothing about the token.
         var current = await sessions.GetByRefreshHashForUpdateAsync(tokens.Hash(command.RefreshToken), cancellationToken);
         if (current is null)
+        {
+            return CommonErrors.Unauthorized;
+        }
+
+        // A token of another app is refused before anything changes: no rotation and no reuse alarm.
+        if (command.App is { } app && current.Audience != app.ToAudience())
         {
             return CommonErrors.Unauthorized;
         }

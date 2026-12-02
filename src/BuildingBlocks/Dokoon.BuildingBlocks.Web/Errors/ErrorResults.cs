@@ -52,13 +52,30 @@ public static class ResultHttpExtensions
     /// (the courier contract answers a wrong OTP with 401, the customer contract with 400).
     /// </summary>
     public static IResult ToProblem(this Error error, IReadOnlyDictionary<string, int> statusByCode)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        ArgumentNullException.ThrowIfNull(statusByCode);
+        var extensions = new Dictionary<string, object?> { ["code"] = error.Code, ["message"] = error.Message };
+        if (error.Details is not null)
+        {
+            extensions["details"] = error.Details;
+        }
+
+        var status = statusByCode.TryGetValue(error.Code, out var fixedStatus) ? fixedStatus : ErrorHttpMapping.StatusCode(error);
+        return Results.Problem(statusCode: status, extensions: extensions);
+    }
 
     public static IResult ToHttpResult<T>(this Result<T> result, Func<T, IResult> onSuccess, IReadOnlyDictionary<string, int> statusByCode)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(onSuccess);
+        return result.IsSuccess ? onSuccess(result.Value) : result.Error.ToProblem(statusByCode);
+    }
 
     public static IResult ToHttpResult(this Result result, Func<IResult> onSuccess)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(onSuccess);
+        return result.IsSuccess ? onSuccess() : result.Error.ToProblem();
+    }
 }
 
 /// <summary>Gives every ProblemDetails the contract's {code, message} and strips internals.</summary>

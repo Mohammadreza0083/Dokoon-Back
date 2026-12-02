@@ -7,7 +7,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Dokoon.Modules.Identity.Endpoints;
 
-/// <summary>Composition entry point of the Identity module. Routes arrive in B-13.</summary>
+/// <summary>Composition entry point of the Identity module.</summary>
 public sealed class IdentityModule : IModule
 {
     /// <inheritdoc />
@@ -18,7 +18,5 @@ public sealed class IdentityModule : IModule
         => services.AddIdentityInfrastructure(configuration, environment);
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1)
-    {
-    }
+    public void MapEndpoints(IEndpointRouteBuilder v1) => AuthEndpoints.Map(v1);
 }
