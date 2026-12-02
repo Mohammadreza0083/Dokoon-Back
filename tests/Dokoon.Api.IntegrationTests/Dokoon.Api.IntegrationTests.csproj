@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <!-- The linked Postgres fixture declares a collection these tests do not use. -->
+    <NoWarn>$(NoWarn);xUnit1051;CA1707;CA1711;xUnit1073</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="$(DokoonRoot)tests/Dokoon.Api.Tests/Dokoon.Api.Tests.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure/Dokoon.Modules.Geo.Infrastructure.csproj" />
+    <Compile Include="$(DokoonRoot)tests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests/PostgresFixture.cs" Link="PostgresFixture.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Redis" />
+  </ItemGroup>
+</Project>

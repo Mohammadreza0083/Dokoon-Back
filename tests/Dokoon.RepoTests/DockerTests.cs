@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using YamlDotNet.RepresentationModel;
 
 namespace Dokoon.RepoTests;
@@ -26,12 +27,13 @@ public sealed class DockerTests
     [Theory]
     [InlineData("PlatformDbContext", "efbundle-platform", "src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure")]
     [InlineData("IdentityDbContext", "efbundle-identity", "src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure")]
+    [InlineData("GeoDbContext", "efbundle-geo", "src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure")]
     public void Every_module_context_gets_a_migration_bundle_that_the_migrations_image_runs(string context, string bundle, string project)
     {
-        Dockerfile.ShouldContain($"-c {context}");
-        Dockerfile.ShouldContain($"-o /out/{bundle}");
-        Dockerfile.ShouldContain($"-p {project}");
-        Dockerfile.ShouldContain($"/app/{bundle}");
+        // One "bundle <project> <startup> <context> <output>" line per context, copied and run by the migrations image.
+        Dockerfile.ShouldMatch($@"(?m)^\s*&& bundle {Regex.Escape(project)} \S+ {context} {bundle}\s*(\\)?\s*$");
+        Dockerfile.ShouldContain($"/out/{bundle}");
+        Dockerfile.ShouldMatch($@"ENTRYPOINT .*/app/{bundle}\b");
     }
 
     [Theory]

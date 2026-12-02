@@ -9,17 +9,20 @@ RUN dotnet publish src/Bootstrapper/Dokoon.Api/Dokoon.Api.csproj -c Release --no
 # Migrations run as a separate, one-off step with the owner role: docker build --target migrations
 FROM build AS bundle
 ARG TARGETARCH
+# One self-contained bundle per module context: bundle <project> <startup> <context> <output>.
 RUN dotnet tool restore \
- && dotnet ef migrations bundle --self-contained -r linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64) \
-      -p src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure -s src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure \
-      -c PlatformDbContext -o /out/efbundle-platform  && dotnet ef migrations bundle --self-contained -r linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)       -p src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure -s src/Bootstrapper/Dokoon.Api       -c IdentityDbContext -o /out/efbundle-identity
+ && rid=linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64) \
+ && bundle() { dotnet ef migrations bundle --self-contained -r "$rid" -p "$1" -s "$2" -c "$3" -o "/out/$4"; } \
+ && bundle src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure PlatformDbContext efbundle-platform \
+ && bundle src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure src/Bootstrapper/Dokoon.Api IdentityDbContext efbundle-identity \
+ && bundle src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure src/Bootstrapper/Dokoon.Api GeoDbContext efbundle-geo
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS migrations
 WORKDIR /app
-COPY --from=bundle /out/efbundle-platform /out/efbundle-identity ./
+COPY --from=bundle /out/efbundle-platform /out/efbundle-identity /out/efbundle-geo ./
 USER $APP_UID
 # One bundle per module context, platform first. Reads Database__MigrationConnectionString from the environment.
-ENTRYPOINT ["sh", "-c", "/app/efbundle-platform && /app/efbundle-identity"]
+ENTRYPOINT ["sh", "-c", "/app/efbundle-platform && /app/efbundle-identity && /app/efbundle-geo"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 WORKDIR /app

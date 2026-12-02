@@ -44,4 +44,15 @@ public sealed class PerfTests
     public void The_courier_helper_expects_204_and_reads_no_token_from_the_body()
         => RepoFiles.Read("perf/k6/lib/auth.js")
             .ShouldContain("courier: { request: '/c/auth/otp', verify: '/c/auth/verify', requestStatus: 204, cookies: true }");
+
+    [Theory]
+    [InlineData("geo/cities.js", "readThresholds(")]
+    [InlineData("geo/zone-check.js", "readThresholds(")]
+    public void Every_geo_endpoint_has_a_k6_script_with_shared_thresholds(string file, string thresholds)
+    {
+        var text = RepoFiles.Read($"perf/k6/{file}");
+        text.ShouldContain("from '../lib/thresholds.js'");
+        text.ShouldContain("from '../lib/config.js'");
+        text.ShouldContain(thresholds);
+    }
 }

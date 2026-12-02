@@ -10,6 +10,13 @@
     <Project Path="src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Geo/">
+    <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Application/Dokoon.Modules.Geo.Application.csproj" />
+    <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Contracts/Dokoon.Modules.Geo.Contracts.csproj" />
+    <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Domain/Dokoon.Modules.Geo.Domain.csproj" />
+    <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Endpoints/Dokoon.Modules.Geo.Endpoints.csproj" />
+    <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure/Dokoon.Modules.Geo.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/Dokoon.Modules.Identity.Application/Dokoon.Modules.Identity.Application.csproj" />
     <Project Path="src/Modules/Identity/Dokoon.Modules.Identity.Contracts/Dokoon.Modules.Identity.Contracts.csproj" />
@@ -18,6 +25,7 @@
     <Project Path="src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure/Dokoon.Modules.Identity.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Dokoon.Api.IntegrationTests/Dokoon.Api.IntegrationTests.csproj" />
     <Project Path="tests/Dokoon.Api.Tests/Dokoon.Api.Tests.csproj" />
     <Project Path="tests/Dokoon.ArchitectureTests/Dokoon.ArchitectureTests.csproj" />
     <Project Path="tests/Dokoon.BuildingBlocks.Application.Tests/Dokoon.BuildingBlocks.Application.Tests.csproj" />
@@ -26,6 +34,11 @@
     <Project Path="tests/Dokoon.ContractTests/Dokoon.ContractTests.csproj" />
     <Project Path="tests/Dokoon.RepoTests/Dokoon.RepoTests.csproj" />
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/" />
+  <Folder Name="/tests/Modules/Geo/">
+    <Project Path="tests/Modules/Geo/Dokoon.Modules.Geo.IntegrationTests/Dokoon.Modules.Geo.IntegrationTests.csproj" />
+    <Project Path="tests/Modules/Geo/Dokoon.Modules.Geo.Tests/Dokoon.Modules.Geo.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/Identity/">
     <Project Path="tests/Modules/Identity/Dokoon.Modules.Identity.HttpTests/Dokoon.Modules.Identity.HttpTests.csproj" />

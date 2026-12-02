@@ -6,6 +6,8 @@ using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Observability;
 using Dokoon.BuildingBlocks.Web.OpenApi;
 using Dokoon.BuildingBlocks.Web.Security;
+using Dokoon.Modules.Geo.Application.GetCities;
+using Dokoon.Modules.Geo.Endpoints;
 using Dokoon.Modules.Identity.Application.RequestOtp;
 using Dokoon.Modules.Identity.Endpoints;
 using Dokoon.SharedKernel;
@@ -19,7 +21,7 @@ if (args is [HealthProbe.Argument])
 var builder = WebApplication.CreateBuilder(args);
 
 // Real modules are listed here, one line each.
-IModule[] modules = [new IdentityModule()];
+IModule[] modules = [new IdentityModule(), new GeoModule()];
 
 builder.Services.AddProblemDetails(DokoonProblemDetails.Configure);
 // Binding failures answer 400 through the status-code pages instead of throwing.
@@ -34,7 +36,7 @@ builder.Services.AddDokoonRateLimiting();
 builder.Services.AddDokoonAntiforgery();
 builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
-builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly);
+builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly, typeof(GetCitiesQuery).Assembly);
 builder.Services.AddDokoonSettings();
 builder.Services.AddDokoonSerilog();
 builder.Services.AddDokoonHealthChecks();
