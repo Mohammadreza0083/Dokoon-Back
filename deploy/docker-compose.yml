@@ -19,6 +19,7 @@ services:
       Storage__AccessKey: ${Storage__AccessKey:?}
       Storage__SecretKey: ${Storage__SecretKey:?}
       Storage__Bucket: ${Storage__Bucket:?}
+      Storage__PublicEndpoint: ${Storage__PublicEndpoint:?}
       Identity__FixedOtpCode: ${Identity__FixedOtpCode:-}
       Identity__SmsProvider: ${Identity__SmsProvider:-Fake}
       Identity__TokenHashKey: ${Identity__TokenHashKey:?}

@@ -1,6 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Dokoon.Modules.Media.Application/Dokoon.Modules.Media.Application.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- SkiaSharp (MIT), not ImageSharp (Six Labors Split licence, paid for commercial use). -->
+    <PackageReference Include="SkiaSharp" />
+    <!-- Native Skia for the chiseled Linux image, which has no fontconfig or freetype. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="AWSSDK.S3" />
   </ItemGroup>
 </Project>

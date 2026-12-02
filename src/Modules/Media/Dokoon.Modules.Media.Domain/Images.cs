@@ -33,7 +33,30 @@ public static class ImageSniffer
     public const int HeaderLength = 12;
 
     /// <returns>The format, or null for anything else (gif, svg, html, a truncated header...).</returns>
-    public static ImageFormat? Detect(ReadOnlySpan<byte> header) => throw new NotImplementedException();
+    public static ImageFormat? Detect(ReadOnlySpan<byte> header)
+    {
+        // JPEG: FF D8 FF (SOI + the next marker).
+        if (header.Length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
+        {
+            return ImageFormat.Jpeg;
+        }
+
+        // PNG: the full 8-byte signature.
+        if (header.Length >= 8 && header[..8].SequenceEqual(PngSignature))
+        {
+            return ImageFormat.Png;
+        }
+
+        // WebP: "RIFF" <size> "WEBP" (a RIFF that is WAVE, AVI... is not an image).
+        if (header.Length >= HeaderLength && header[..4].SequenceEqual("RIFF"u8) && header[8..12].SequenceEqual("WEBP"u8))
+        {
+            return ImageFormat.Webp;
+        }
+
+        return null;
+    }
+
+    private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 }
 
 public static class MediaPolicy

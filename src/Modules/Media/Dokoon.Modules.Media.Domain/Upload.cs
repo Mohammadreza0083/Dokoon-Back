@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Media.Domain;
@@ -20,5 +21,28 @@ public sealed class Upload : AggregateRoot<Guid>
 
     /// <summary>Throws for an empty owner, a non-positive size or non-positive dimensions.</summary>
     public static Upload Create(Guid ownerId, ImageFormat format, long sizeBytes, int width, int height, DateTimeOffset now)
-        => throw new NotImplementedException();
+    {
+        if (ownerId == Guid.Empty)
+        {
+            throw new ArgumentException("An upload has an owner.", nameof(ownerId));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sizeBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+
+        var id = Ids.New();
+        var utc = now.ToUniversalTime();
+        return new Upload
+        {
+            Id = id,
+            OwnerId = ownerId,
+            Format = format,
+            StorageKey = string.Create(CultureInfo.InvariantCulture, $"uploads/{utc.Year:D4}/{utc.Month:D2}/{id}.{format.Extension()}"),
+            SizeBytes = sizeBytes,
+            Width = width,
+            Height = height,
+            CreatedAt = now,
+        };
+    }
 }

@@ -28,8 +28,13 @@ public sealed class StartupValidationTests
     [InlineData("Storage:AccessKey")]
     [InlineData("Storage:SecretKey")]
     [InlineData("Storage:Bucket")]
+    [InlineData("Storage:PublicEndpoint")]
     public void Missing_required_setting_fails_startup_naming_the_key(string key)
         => StartFailure("Production", new() { [key] = "" }).ShouldContain(key);
+
+    [Fact]
+    public void A_plain_http_public_storage_endpoint_fails_startup_in_production()
+        => StartFailure("Production", new() { ["Storage:PublicEndpoint"] = "http://media.dokoon.test" }).ShouldContain("Storage:PublicEndpoint");
 
     [Fact]
     public void Wildcard_cors_origin_fails_startup()

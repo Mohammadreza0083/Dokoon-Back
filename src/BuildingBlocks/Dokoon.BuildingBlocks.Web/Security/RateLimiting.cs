@@ -20,6 +20,7 @@ public static class RateLimitPolicies
     public const string Promo = "promo";
     public const string Review = "review";
     public const string PartnerRequest = "partner-request";
+    public const string Upload = "upload";
 }
 
 /// <summary>Requests per minute and client address, from "RateLimiting:Budgets".</summary>
@@ -32,8 +33,9 @@ public sealed class RateLimitBudgets
     public int Promo { get; set; } = 10;
     public int Review { get; set; } = 10;
     public int PartnerRequest { get; set; } = 5;
+    public int Upload { get; set; } = 20;
 
-    internal bool AllPositive => new[] { General, Public, Otp, Auth, Promo, Review, PartnerRequest }.All(b => b > 0);
+    internal bool AllPositive => new[] { General, Public, Otp, Auth, Promo, Review, PartnerRequest, Upload }.All(b => b > 0);
 }
 
 /// <summary>
@@ -52,6 +54,7 @@ public static partial class RateLimitingSetup
         (RateLimitPolicies.Promo, b => b.Promo),
         (RateLimitPolicies.Review, b => b.Review),
         (RateLimitPolicies.PartnerRequest, b => b.PartnerRequest),
+        (RateLimitPolicies.Upload, b => b.Upload),
     ];
 
     public static IServiceCollection AddDokoonRateLimiting(this IServiceCollection services)

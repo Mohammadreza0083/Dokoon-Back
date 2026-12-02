@@ -153,6 +153,17 @@
 
 - [ ] قدم‌ها: قرمز ← بررسی مجوز و افزودن پکیج‌ها ← sniffer و دامنه ← processor ← storage + تنظیمات fail-closed (`Storage:PublicEndpoint`) ← handler ← persistence (`Media_Initial`) ← endpoint ← سیم‌کشی (`efbundle-media`، k6 `perf/k6/media/upload.js`) ← تأیید. کامیت: `feat(media): add image upload with re-encoding and signed urls (KAN-34)`.
 
+**وضعیت: پیاده‌سازی شد (۲۰۲۶-۱۲-۰۲).** تصمیم‌های اجرا (Rulings):
+- **پکیج‌ها:** `SkiaSharp` و `SkiaSharp.NativeAssets.Linux.NoDependencies` ۴٫۱۵۸٫۰ (MIT)، `AWSSDK.S3` ۴٫۱٫۳٫۱ (Apache-2.0).
+- **خطای حجم و نوع ۴۲۲ است** (`UPLOAD_TOO_LARGE`، `UPLOAD_TYPE_NOT_ALLOWED`، `UPLOAD_INVALID_IMAGE`)؛ بدنه‌ی بزرگ‌تر از ۵MB + ۶۴KB را Kestrel با ۴۱۳ می‌بُرد. خواندن جریان هم سقف دارد، حتی اگر طول اعلام‌شده دروغ باشد.
+- **جهت EXIF پیش از حذف اعمال می‌شود** (چرخش ۹۰/۱۸۰/۲۷۰)، وگرنه عکس گوشی کج ذخیره می‌شد. حالت‌های آینه‌ای نادرند و همان‌طور می‌مانند.
+- **decode ناقص رد می‌شود** (`SKCodecResult` باید `Success` باشد)؛ فرمت decode‌شده باید با sniff یکی باشد.
+- **ترتیب ذخیره:** اول شیء در S3، بعد ردیف در DB؛ شکست commit یک شیء بی‌صاحب می‌گذارد (بدهی: job پاک‌سازی)، هرگز ردیفی که به هیچ اشاره کند.
+- **`Storage:PublicEndpoint`** بیرون از Development اجباری و `https` است (fail-closed)؛ `ci-env.sh` و compose آن را پر می‌کنند. URL امضاشده با client جدا روی همین آدرس ساخته می‌شود. نیم ثانیه حاشیه تا `X-Amz-Expires` دقیقاً ۶۰۰ بماند.
+- **SeaweedFS** checksumهای جریانی SDK v4 را نمی‌پذیرد: `RequestChecksumCalculation = WHEN_REQUIRED` و `UseChunkEncoding = false`. bucket در اولین put ساخته می‌شود.
+- **فقط کلاینت Bearer:** فیلتر CSRF بدنه‌ی غیر JSON را برای نشست کوکی رد می‌کند، پس پیک (کوکی) فعلاً از `/uploads` آپلود نمی‌کند. مدارک پیک در B-29 مسیر خودش را دارد (`/c/documents/{type}`)؛ آنجا باید CSRF را برای multipart با توکن antiforgery اجازه داد.
+- **بدهی:** پاک‌سازی شیءهای بی‌صاحب و آپلودهایی که هیچ ماژولی به آن‌ها ارجاع نداده؛ نمایش عمومی عکس غذا (B-26).
+
 ---
 
 ## قواعد سراسری E2
