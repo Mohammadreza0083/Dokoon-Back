@@ -31,6 +31,13 @@
     <Project Path="src/Modules/Identity/Dokoon.Modules.Identity.Endpoints/Dokoon.Modules.Identity.Endpoints.csproj" />
     <Project Path="src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure/Dokoon.Modules.Identity.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Media/">
+    <Project Path="src/Modules/Media/Dokoon.Modules.Media.Application/Dokoon.Modules.Media.Application.csproj" />
+    <Project Path="src/Modules/Media/Dokoon.Modules.Media.Contracts/Dokoon.Modules.Media.Contracts.csproj" />
+    <Project Path="src/Modules/Media/Dokoon.Modules.Media.Domain/Dokoon.Modules.Media.Domain.csproj" />
+    <Project Path="src/Modules/Media/Dokoon.Modules.Media.Endpoints/Dokoon.Modules.Media.Endpoints.csproj" />
+    <Project Path="src/Modules/Media/Dokoon.Modules.Media.Infrastructure/Dokoon.Modules.Media.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Dokoon.Api.IntegrationTests/Dokoon.Api.IntegrationTests.csproj" />
     <Project Path="tests/Dokoon.Api.Tests/Dokoon.Api.Tests.csproj" />
@@ -63,5 +70,9 @@
     <Project Path="tests/Fixtures/Sample/Dokoon.Modules.Sample.Domain/Dokoon.Modules.Sample.Domain.csproj" />
     <Project Path="tests/Fixtures/Sample/Dokoon.Modules.Sample.Endpoints/Dokoon.Modules.Sample.Endpoints.csproj" />
     <Project Path="tests/Fixtures/Sample/Dokoon.Modules.Sample.Infrastructure/Dokoon.Modules.Sample.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/Media/">
+    <Project Path="tests/Modules/Media/Dokoon.Modules.Media.IntegrationTests/Dokoon.Modules.Media.IntegrationTests.csproj" />
+    <Project Path="tests/Modules/Media/Dokoon.Modules.Media.Tests/Dokoon.Modules.Media.Tests.csproj" />
   </Folder>
 </Solution>

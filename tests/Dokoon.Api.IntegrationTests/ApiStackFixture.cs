@@ -28,6 +28,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
 
     private readonly PostgresFixture _db = new();
     private readonly RedisContainer _redis = new RedisBuilder("redis:7.4-alpine").Build();
+    private readonly Dokoon.Modules.Media.IntegrationTests.SeaweedFixture _storage = new();
 
     public StackApiFactory Api { get; private set; } = null!;
 
@@ -36,7 +37,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_db.InitializeAsync().AsTask(), _redis.StartAsync());
+        await Task.WhenAll(_db.InitializeAsync().AsTask(), _redis.StartAsync(), _storage.InitializeAsync().AsTask());
         await MigrateAsync(_db.Owner);
         Api = new StackApiFactory(new Dictionary<string, string?>(TestSettings.Valid)
         {
@@ -44,6 +45,12 @@ public sealed class ApiStackFixture : IAsyncLifetime
             ["Redis:ConnectionString"] = _redis.GetConnectionString(),
             ["Identity:SmsProvider"] = "Fake",
             ["Identity:FixedOtpCode"] = Code,
+            ["Storage:Endpoint"] = _storage.Endpoint,
+            ["Storage:PublicEndpoint"] = _storage.Endpoint,
+            ["Storage:AccessKey"] = Dokoon.Modules.Media.IntegrationTests.SeaweedFixture.AccessKey,
+            ["Storage:SecretKey"] = Dokoon.Modules.Media.IntegrationTests.SeaweedFixture.SecretKey,
+            ["Storage:Bucket"] = "dokoon-test",
+            ["RateLimiting:Budgets:Upload"] = "100000",
             ["RateLimiting:Budgets:General"] = "100000",
             ["RateLimiting:Budgets:Public"] = "100000",
             ["RateLimiting:Budgets:Otp"] = "100000",
@@ -56,12 +63,14 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var identity = IdentityDbContext.Create(owner)) await identity.Database.MigrateAsync();
         await using (var geo = GeoDbContext.Create(owner)) await geo.Database.MigrateAsync();
         await using (var content = Dokoon.Modules.Content.Infrastructure.Persistence.ContentDbContext.Create(owner)) await content.Database.MigrateAsync();
+        await using (var media = Dokoon.Modules.Media.Infrastructure.Persistence.MediaDbContext.Create(owner)) await media.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()
     {
         if (Api is not null) await Api.DisposeAsync();
         await _redis.DisposeAsync();
+        await _storage.DisposeAsync();
         await _db.DisposeAsync();
     }
 
