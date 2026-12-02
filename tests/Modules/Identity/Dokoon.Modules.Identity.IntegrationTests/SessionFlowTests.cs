@@ -196,7 +196,7 @@ public sealed class SessionFlowTests(PostgresFixture db, RedisFixture redis) : I
         var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(async _ =>
         {
             try { return (SessionTokens?)await SignInAsync(phone); }
-            catch (DbUpdateException) { return null; } // the unique index refused the duplicate
+            catch (Dokoon.BuildingBlocks.Application.ConcurrencyConflictException) { return null; } // the unique index refused the duplicate
         }));
 
         results.Where(r => r is not null).Select(r => r!.UserId).Distinct().Count().ShouldBe(1);
