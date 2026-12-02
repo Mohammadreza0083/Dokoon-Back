@@ -16,6 +16,7 @@
     <Compile Include="$(DokoonRoot)tests/Modules/Identity/Dokoon.Modules.Identity.HttpTests/IdentityApiFixture.cs" Link="Fixtures/IdentityApiFixture.cs" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.Api.IntegrationTests/ApiStackFixture.cs" Link="Fixtures/ApiStackFixture.cs" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure/Dokoon.Modules.Geo.Infrastructure.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Content/Dokoon.Modules.Content.Infrastructure/Dokoon.Modules.Content.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

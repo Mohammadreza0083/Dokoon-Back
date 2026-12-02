@@ -10,6 +10,13 @@
     <Project Path="src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Content/">
+    <Project Path="src/Modules/Content/Dokoon.Modules.Content.Application/Dokoon.Modules.Content.Application.csproj" />
+    <Project Path="src/Modules/Content/Dokoon.Modules.Content.Contracts/Dokoon.Modules.Content.Contracts.csproj" />
+    <Project Path="src/Modules/Content/Dokoon.Modules.Content.Domain/Dokoon.Modules.Content.Domain.csproj" />
+    <Project Path="src/Modules/Content/Dokoon.Modules.Content.Endpoints/Dokoon.Modules.Content.Endpoints.csproj" />
+    <Project Path="src/Modules/Content/Dokoon.Modules.Content.Infrastructure/Dokoon.Modules.Content.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Geo/">
     <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Application/Dokoon.Modules.Geo.Application.csproj" />
     <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Contracts/Dokoon.Modules.Geo.Contracts.csproj" />
@@ -36,6 +43,10 @@
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/" />
+  <Folder Name="/tests/Modules/Content/">
+    <Project Path="tests/Modules/Content/Dokoon.Modules.Content.IntegrationTests/Dokoon.Modules.Content.IntegrationTests.csproj" />
+    <Project Path="tests/Modules/Content/Dokoon.Modules.Content.Tests/Dokoon.Modules.Content.Tests.csproj" />
+  </Folder>
   <Folder Name="/tests/Modules/Geo/">
     <Project Path="tests/Modules/Geo/Dokoon.Modules.Geo.IntegrationTests/Dokoon.Modules.Geo.IntegrationTests.csproj" />
     <Project Path="tests/Modules/Geo/Dokoon.Modules.Geo.Tests/Dokoon.Modules.Geo.Tests.csproj" />
