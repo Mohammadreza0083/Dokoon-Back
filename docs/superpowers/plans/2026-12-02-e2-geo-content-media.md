@@ -18,6 +18,34 @@
 
 پشته‌ای چون هر سه `Program.cs`، `Dokoon.slnx`، `Dockerfile` و fixture مشترک HTTP را تغییر می‌دهند؛ موازی بودن آن‌ها در Jira سر جایش است ولی کد ترتیبی می‌رود تا تعارض نداشته باشد. پس از سبز شدن هر تسک، برانچ بعدی را روی آن rebase کنید (`git rebase feature/KAN-32-geo` روی برانچ KAN-33 و…).
 
+## تحویل به اجراکننده (۲۰۲۶-۱۲-۰۲)
+
+**وضعیت مخزن:**
+- PRهای E1 پشته‌ای‌اند و به ترتیب مرج می‌شوند: #12 (B-11) ← #13 (B-12) ← #14 (B-13). هیچ‌کدام هنوز مرج نشده؛ مرج با مالک است.
+- worktreeها: `.worktrees/KAN-32` (Geo)، `.worktrees/KAN-33` (Content)، `.worktrees/KAN-34` (Media). هر برانچ فقط یک commit قرمز روی برانچ قبلی دارد.
+- تست‌های قرمز هر برانچ (بقیه‌ی تست‌ها سبزند):
+
+| برانچ | قرمز تازه | کجا |
+|---|---|---|
+| KAN-32 | ۵۹ | `SharedKernel.Tests` (GeoPoint ۱۳)، `Geo.Tests` ۲۴، `Geo.IntegrationTests` ۸، `Api.IntegrationTests` ۹، `RepoTests` ۳، `ContractTests` ۲ |
+| KAN-33 | ۶۴ | `Content.Tests` ۴۳، `Content.IntegrationTests` ۵، `Api.IntegrationTests` ۷، `Api.Tests` ۴ (policy مخاطب)، `RepoTests` ۳، `ContractTests` ۲ |
+| KAN-34 | ۳۶ | `Media.Tests` ۲۴، `Media.IntegrationTests` ۳ (SeaweedFS واقعی)، `Api.IntegrationTests` ۶، `RepoTests` ۳ |
+
+چند تست validator از همین حالا سبزند (validator خالی ورودی درست را می‌پذیرد)؛ همان تست‌ها با ورودی بد قرمزند.
+
+**ترتیب کار:** KAN-32 را سبز کن ← pre-pr ← PR با پایه‌ی `feature/KAN-29-auth-endpoints` ← در `.worktrees/KAN-33`: `git rebase feature/KAN-32-geo` ← سبز ← PR با پایه‌ی KAN-32 ← همین برای KAN-34.
+
+**چیزهایی که در این جلسه گیر داد (تکرار نکن):**
+- ابزار Write دنباله‌ی `۴` را به حرف واقعی تبدیل می‌کند و `verify-repo.sh` شکست می‌خورد. برای فایل دارای escape از اسکریپت پایتون با رشته‌ی raw استفاده کن، یا بعدش `verify-repo.sh` را اجرا کن.
+- پایتون روی ویندوز در حالت متن CRLF می‌نویسد ← `dotnet format` شکست می‌خورد. همیشه `newline="\n"`.
+- heredoc طولانی در bash این محیط گاهی بی‌صدا شکست می‌خورد (`unexpected EOF`)؛ فایل‌های بزرگ را با Write یا اسکریپت پایتون بنویس.
+- `pre-pr.sh` را وقتی build دیگری در همان worktree در جریان است اجرا نکن: نتیجه‌اش بی‌اعتبار است.
+- چک فارسی حالا فایل‌های باینری را رد می‌کند (`git grep -I`)؛ fixtureهای تصویر باینری‌اند (`.gitattributes`).
+- اجرای `dotnet test` برای پروژه‌ها با `bash scripts/test-projects.sh`؛ contract tests جدا و نیاز به `bash scripts/fetch-contracts.sh` دارد.
+- fixture مشترک HTTP: `tests/Dokoon.Api.IntegrationTests/ApiStackFixture.cs` (به `ContractTests` لینک شده). ورود: `SignedInAsync("customer"|"restaurant")` با bearer، `CourierSignedInAsync()` با کوکی. migration هر ماژول تازه را در `MigrateAsync` آن اضافه کن (در KAN-33/34 اضافه شده).
+- `GeoModule`/`ContentModule`/`MediaModule` هنوز در `Program.cs` نیستند؛ تا ثبت نشوند تست‌های HTTP ۴۰۴ می‌گیرند.
+- قرارداد آپلود (`{id, url}`) فقط در تست HTTP بررسی شده؛ اگر خواستی، تست قرارداد inline هم اضافه کن.
+
 ## Review Focus (جاهایی که اشتباه گران است)
 1. **ترتیب مختصات.** PostGIS و NetTopologySuite `(x=lng, y=lat)` هستند؛ قرارداد `{lat, lng}`. هر جا `new Point(lng, lat)`؛ SRID همیشه 4326. تست `A_point_inside_the_zone_is_found_with_lat_lng_in_the_right_order` جابه‌جایی را می‌گیرد (نقطه‌ی تست طوری انتخاب شده که با جابه‌جایی بیرون بیفتد).
 2. **مرز محدوده.** `ST_Covers` (نقطه روی مرز = داخل)، نه `ST_Contains`. محدوده‌ی غیرفعال یا شهر غیرفعال هرگز جواب نمی‌دهد.
