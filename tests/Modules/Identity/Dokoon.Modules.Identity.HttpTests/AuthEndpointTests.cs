@@ -175,7 +175,8 @@ public sealed class AuthEndpointTests(IdentityApiFixture fx) : IClassFixture<Ide
     public async Task Parallel_sign_ins_with_one_code_let_exactly_one_in_and_never_fail_with_500()
     {
         // Same code, same new number, at once: the consumed code and the unique phone are the guards.
-        // The losers answer 409 (lost the race at commit) or 400 (saw the code already used).
+        // The losers answer 409 (lost the race at commit), 400 (saw the code already used) or 429 (the
+        // attempt gate refuses a consumed code).
         var c = fx.Api.Client();
         var phone = IdentityApiFixture.NewPhone();
         (await c.RequestCode("/v1/auth/otp/request", phone)).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -184,7 +185,8 @@ public sealed class AuthEndpointTests(IdentityApiFixture fx) : IClassFixture<Ide
             c.PostAsJsonAsync("/v1/auth/otp/verify", new { phone, code = IdentityApiFixture.Code }, Ct)));
 
         results.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(1);
-        results.ShouldAllBe(r => r.StatusCode == HttpStatusCode.OK || r.StatusCode == HttpStatusCode.Conflict || r.StatusCode == HttpStatusCode.BadRequest);
+        results.ShouldAllBe(r => r.StatusCode == HttpStatusCode.OK || r.StatusCode == HttpStatusCode.Conflict
+                                 || r.StatusCode == HttpStatusCode.BadRequest || r.StatusCode == HttpStatusCode.TooManyRequests);
         foreach (var conflict in results.Where(r => r.StatusCode == HttpStatusCode.Conflict)) (await Code(conflict)).ShouldBe("CONFLICT");
     }
 
