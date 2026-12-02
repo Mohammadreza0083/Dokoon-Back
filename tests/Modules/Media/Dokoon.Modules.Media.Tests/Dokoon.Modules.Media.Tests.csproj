@@ -3,7 +3,8 @@
     <OutputType>Exe</OutputType>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
-    <NoWarn>$(NoWarn);xUnit1051;CA1707</NoWarn>
+    <!-- CA2012: NSubstitute stubs ValueTask-returning methods (x.ReencodeAsync(..).Returns(..)), a known false positive. -->
+    <NoWarn>$(NoWarn);xUnit1051;CA1707;CA2012</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />

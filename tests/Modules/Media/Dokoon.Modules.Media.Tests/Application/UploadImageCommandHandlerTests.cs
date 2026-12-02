@@ -16,8 +16,8 @@ public sealed class UploadImageCommandHandlerTests
 
     public UploadImageCommandHandlerTests()
     {
-        _images.Reencode(Arg.Any<byte[]>(), Arg.Any<ImageFormat>())
-            .Returns(call => new ProcessedImage([1, 2, 3], call.Arg<ImageFormat>(), 32, 24));
+        _images.ReencodeAsync(Arg.Any<byte[]>(), Arg.Any<ImageFormat>(), Arg.Any<CancellationToken>())
+            .Returns(call => ValueTask.FromResult<Result<ProcessedImage>>(new ProcessedImage([1, 2, 3], call.Arg<ImageFormat>(), 32, 24)));
         _storage.SignedGetUrl(Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(call => new Uri("https://cdn.test/" + call.Arg<string>() + "?sig=x"));
     }
 
@@ -31,7 +31,7 @@ public sealed class UploadImageCommandHandlerTests
         var result = await Upload(Fixture.Bytes("small.png"));
 
         result.IsSuccess.ShouldBeTrue();
-        _images.Received(1).Reencode(Arg.Any<byte[]>(), ImageFormat.Png);
+        await _images.Received(1).ReencodeAsync(Arg.Any<byte[]>(), ImageFormat.Png, Arg.Any<CancellationToken>());
         await _storage.Received(1).PutAsync(Arg.Is<string>(k => k.StartsWith("uploads/2026/12/") && k.EndsWith(".png")),
             Arg.Is<byte[]>(b => b.SequenceEqual(new byte[] { 1, 2, 3 })), "image/png", Arg.Any<CancellationToken>());
         Received.InOrder(() =>
@@ -71,14 +71,15 @@ public sealed class UploadImageCommandHandlerTests
     public async Task Other_types_are_refused_by_their_bytes(string file)
     {
         (await Upload(Fixture.Bytes(file))).Error.ShouldBe(MediaErrors.TypeNotAllowed);
-        _images.DidNotReceiveWithAnyArgs().Reencode(default!, default);
+        await _images.DidNotReceiveWithAnyArgs().ReencodeAsync(default!, default, default);
         await AssertNothingStoredAsync();
     }
 
     [Fact]
     public async Task An_image_the_processor_cannot_read_is_refused()
     {
-        _images.Reencode(Arg.Any<byte[]>(), Arg.Any<ImageFormat>()).Returns(MediaErrors.InvalidImage);
+        _images.ReencodeAsync(Arg.Any<byte[]>(), Arg.Any<ImageFormat>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult<Result<ProcessedImage>>(MediaErrors.InvalidImage));
 
         (await Upload(Fixture.Bytes("truncated.jpg"))).Error.ShouldBe(MediaErrors.InvalidImage);
         await AssertNothingStoredAsync();

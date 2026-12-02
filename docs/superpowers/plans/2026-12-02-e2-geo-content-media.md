@@ -163,6 +163,11 @@
 - **SeaweedFS** checksumهای جریانی SDK v4 را نمی‌پذیرد: `RequestChecksumCalculation = WHEN_REQUIRED` و `UseChunkEncoding = false`. bucket در اولین put ساخته می‌شود.
 - **فقط کلاینت Bearer:** فیلتر CSRF بدنه‌ی غیر JSON را برای نشست کوکی رد می‌کند، پس پیک (کوکی) فعلاً از `/uploads` آپلود نمی‌کند. مدارک پیک در B-29 مسیر خودش را دارد (`/c/documents/{type}`)؛ آنجا باید CSRF را برای multipart با توکن antiforgery اجازه داد.
 - **بدهی:** پاک‌سازی شیءهای بی‌صاحب و آپلودهایی که هیچ ماژولی به آن‌ها ارجاع نداده؛ نمایش عمومی عکس غذا (B-26).
+- **پس از بازبینی نهایی (۳ مورد مهم، رفع‌شده با تست قرمز ← سبز):**
+  1. *هزینه‌ی حافظه:* فایل ۵MB کم‌آنتروپی می‌تواند ۴۰ مگاپیکسل باشد (حدود ۱۶۰MB پیکسل، با دو کپی ۳۲۰MB). حالا decode در اندازه‌ی نزدیک به نهایی (`SkiaImageProcessor.DecodeSize`، JPEG هشتم‌ها، WebP آزاد)، بدون کپی اضافه، و حداکثر `MediaPolicy.MaxConcurrentDecodes = 2` decode هم‌زمان با `ThrottledImageProcessor` (انتظار async، با لغو). `IImageProcessor` حالا `ReencodeAsync` است.
+  2. *اتصال DB در طول کار کند:* `INonTransactionalCommand` در BuildingBlocks؛ `TransactionBehavior` برای آن تراکنش باز نمی‌کند و `UploadRepository.AddAsync` همان یک ردیف را آخر کار ذخیره می‌کند. client S3 حالا ۱۵ ثانیه timeout دارد. این نشانگر فقط برای commandهایی است که همه‌ی نوشتنشان یک save اتمیک است.
+  3. *(B-17)* تنظیم `Content:AppConfig:Maps` حالا فهرست را جایگزین می‌کند (پیش‌تر binder به پیش‌فرض اضافه می‌کرد و بلد خاموش‌شدنی نبود) و اعتبارسنجی همان قواعد `AppConfig.Create` را اجرا می‌کند.
+  - موارد جزئی بازبینی (جهت‌های آینه‌ای EXIF، تست ۴۱۳ با بدنه‌ی بزرگ‌تر، تست قرارداد آپلود، URL امضاشده برای ماژول‌های دیگر در `IUploadQuery`، ساخت bucket هنگام deploy، تست دود Skia داخل ایمیج، guard-rail برای `AllowAnonymous`) در ledger ثبت شده و برای تسک‌های بعدی مانده‌اند.
 
 ---
 

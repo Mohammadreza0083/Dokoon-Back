@@ -13,7 +13,7 @@ public interface IImageProcessor
     /// <see cref="MediaPolicy.MaxPixels"/> before decoding pixels; scales the longest edge down to
     /// <see cref="MediaPolicy.MaxEdge"/>. Failure: <see cref="MediaErrors.InvalidImage"/>.
     /// </summary>
-    Result<ProcessedImage> Reencode(byte[] input, ImageFormat format);
+    ValueTask<Result<ProcessedImage>> ReencodeAsync(byte[] input, ImageFormat format, CancellationToken ct);
 }
 
 /// <summary>S3-compatible object storage (SeaweedFS). Objects are private.</summary>

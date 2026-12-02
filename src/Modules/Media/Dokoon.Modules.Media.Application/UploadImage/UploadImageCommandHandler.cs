@@ -30,7 +30,7 @@ public sealed class UploadImageCommandHandler(
             return MediaErrors.TypeNotAllowed;
         }
 
-        var processed = images.Reencode(bytes, format.Value);
+        var processed = await images.ReencodeAsync(bytes, format.Value, cancellationToken);
         if (processed.IsFailure)
         {
             return processed.Error;

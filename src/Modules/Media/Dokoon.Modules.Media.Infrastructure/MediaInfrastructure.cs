@@ -27,6 +27,29 @@ public sealed class SkiaImageProcessor : IImageProcessor
     private const int JpegQuality = 85;
     private const int WebpQuality = 80;
 
+    public ValueTask<Result<ProcessedImage>> ReencodeAsync(byte[] input, ImageFormat format, CancellationToken ct)
+        => ValueTask.FromResult(Reencode(input, format));
+
+    /// <summary>The size to decode at: the smallest size the codec offers that still covers <see cref="MediaPolicy.MaxEdge"/>.</summary>
+    /// <param name="full">The image's own size.</param>
+    /// <param name="supported">The codec's closest supported size for a scale (SKCodec.GetScaledDimensions).</param>
+    public static SKSizeI DecodeSize(SKSizeI full, Func<float, SKSizeI> supported)
+    {
+        ArgumentNullException.ThrowIfNull(supported);
+        var longest = Math.Max(full.Width, full.Height);
+        if (longest <= MediaPolicy.MaxEdge)
+        {
+            return full;
+        }
+
+        // Ask for the exact scale; codecs answer with their nearest step (JPEG: eighths, WebP: any).
+        var offered = supported((float)MediaPolicy.MaxEdge / longest);
+        var covers = Math.Max(offered.Width, offered.Height) >= MediaPolicy.MaxEdge;
+        var smaller = offered.Width < full.Width && offered.Height < full.Height;
+        return covers && smaller ? offered : full;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Instance API: the processor is injected and decorated.")]
     public Result<ProcessedImage> Reencode(byte[] input, ImageFormat format)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -44,15 +67,21 @@ public sealed class SkiaImageProcessor : IImageProcessor
             return MediaErrors.InvalidImage;
         }
 
-        using var decoded = new SKBitmap(info.WithColorType(SKColorType.Rgba8888).WithAlphaType(format == ImageFormat.Jpeg ? SKAlphaType.Opaque : SKAlphaType.Premul));
+        // Decode near the final size (JPEG in eighths, WebP freely): a 40 MP image never lands in memory at full size.
+        var size = DecodeSize(new SKSizeI(info.Width, info.Height), codec.GetScaledDimensions);
+        var alpha = format == ImageFormat.Jpeg ? SKAlphaType.Opaque : SKAlphaType.Premul;
+        using var decoded = new SKBitmap(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, alpha));
         if (codec.GetPixels(decoded.Info, decoded.GetPixels()) != SKCodecResult.Success)
         {
             return MediaErrors.InvalidImage; // truncated or corrupt: a partial decode is refused
         }
 
-        // EXIF is dropped below, so its orientation is applied to the pixels first.
-        using var upright = Orient(decoded, codec.EncodedOrigin);
-        using var sized = Shrink(upright);
+        // EXIF is dropped below, so its orientation is applied to the pixels first. Each step allocates only
+        // when it changes something.
+        using var rotated = Orient(decoded, codec.EncodedOrigin);
+        var upright = rotated ?? decoded;
+        using var resized = Shrink(upright);
+        var sized = resized ?? upright;
         using var image = SKImage.FromBitmap(sized);
         using var data = image.Encode(ToSkia(format), format switch
         {
@@ -74,8 +103,8 @@ public sealed class SkiaImageProcessor : IImageProcessor
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unknown format."),
     };
 
-    /// <summary>A copy turned upright; the four rotations phones produce. Mirrored origins are rare and kept as is.</summary>
-    private static SKBitmap Orient(SKBitmap source, SKEncodedOrigin origin)
+    /// <summary>A new bitmap turned upright, or null when it already is. Mirrored origins are rare and kept as is.</summary>
+    private static SKBitmap? Orient(SKBitmap source, SKEncodedOrigin origin)
     {
         var degrees = origin switch
         {
@@ -86,7 +115,7 @@ public sealed class SkiaImageProcessor : IImageProcessor
         };
         if (degrees == 0)
         {
-            return source.Copy();
+            return null;
         }
 
         var swap = degrees != 180;
@@ -100,12 +129,13 @@ public sealed class SkiaImageProcessor : IImageProcessor
         return rotated;
     }
 
-    private static SKBitmap Shrink(SKBitmap source)
+    /// <summary>A new bitmap with the longest edge at <see cref="MediaPolicy.MaxEdge"/>, or null when it already fits.</summary>
+    private static SKBitmap? Shrink(SKBitmap source)
     {
         var longest = Math.Max(source.Width, source.Height);
         if (longest <= MediaPolicy.MaxEdge)
         {
-            return source.Copy();
+            return null;
         }
 
         var scale = (double)MediaPolicy.MaxEdge / longest;

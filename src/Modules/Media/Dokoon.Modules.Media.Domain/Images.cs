@@ -70,6 +70,12 @@ public static class MediaPolicy
     /// <summary>Longer images are scaled down so their longest edge is this long.</summary>
     public const int MaxEdge = 2048;
 
+    /// <summary>
+    /// Images decoded at the same time, process-wide. A decode near MaxEdge holds about 16 MB of pixels (more for a
+    /// rotation), so this bounds upload memory no matter how many requests arrive.
+    /// </summary>
+    public const int MaxConcurrentDecodes = 2;
+
     public static readonly TimeSpan SignedUrlLifetime = TimeSpan.FromMinutes(10);
 }
 
