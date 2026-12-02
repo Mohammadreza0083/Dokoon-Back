@@ -40,6 +40,7 @@
 - پایتون روی ویندوز در حالت متن CRLF می‌نویسد ← `dotnet format` شکست می‌خورد. همیشه `newline="\n"`.
 - heredoc طولانی در bash این محیط گاهی بی‌صدا شکست می‌خورد (`unexpected EOF`)؛ فایل‌های بزرگ را با Write یا اسکریپت پایتون بنویس.
 - `pre-pr.sh` را وقتی build دیگری در همان worktree در جریان است اجرا نکن: نتیجه‌اش بی‌اعتبار است.
+- hook پیش از push (gitleaks) هر رشته‌ی شبیه راز را رد می‌کند، حتی «synthetic». رازهای تست را در زمان اجرا بساز (`RandomNumberGenerator`)، مثل `SeaweedFixture.SecretKey`.
 - چک فارسی حالا فایل‌های باینری را رد می‌کند (`git grep -I`)؛ fixtureهای تصویر باینری‌اند (`.gitattributes`).
 - اجرای `dotnet test` برای پروژه‌ها با `bash scripts/test-projects.sh`؛ contract tests جدا و نیاز به `bash scripts/fetch-contracts.sh` دارد.
 - fixture مشترک HTTP: `tests/Dokoon.Api.IntegrationTests/ApiStackFixture.cs` (به `ContractTests` لینک شده). ورود: `SignedInAsync("customer"|"restaurant")` با bearer، `CourierSignedInAsync()` با کوکی. migration هر ماژول تازه را در `MigrateAsync` آن اضافه کن (در KAN-33/34 اضافه شده).
