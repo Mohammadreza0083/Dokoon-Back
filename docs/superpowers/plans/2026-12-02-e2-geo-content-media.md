@@ -65,10 +65,27 @@
 - **ذخیره:** **AWSSDK.S3** (Apache-2.0) با `ForcePathStyle` روی SeaweedFS؛ کلید `uploads/{yyyy}/{MM}/{uploadId}.{ext}`. URL امضاشده با `Storage:PublicEndpoint` (آدرسی که کلاینت می‌بیند) ساخته می‌شود، نه endpoint داخلی `http://storage:8333`. تنظیم جدید در `.env.example` با `CHANGE_ME`.
 - **rate-limit تازه:** `RateLimitPolicies.Upload` (پیش‌فرض ۲۰ در دقیقه).
 
+## نقشه: نشان و بلد (تصمیم مالک ۲۰۲۶-۱۲-۰۲)
+مالک: نقشه و API هر دو ارائه‌دهنده‌ی ایرانی **نشان** (`https://nli.neshan.org/docs/`) و **بلد** (`https://services.balad.ir/dashboard/docs`). در E2 فقط `app/config` به آن مربوط است (`maps: [neshan, balad]`، پیش‌فرض `neshan`). فراخوانی سمت سرور در تسک‌های بعدی است؛ خلاصه‌ی مستندات (خوانده‌شده ۲۰۲۶-۱۲-۰۲):
+
+| | نشان | بلد |
+|---|---|---|
+| احراز هویت سرور | هدر `Api-Key` | هدر `Authorization: Bearer` با کلید **خصوصی**، محدود به IP سرور و سرویس‌ها؛ کلید عمومی فقط برای مرورگر (`api_key=`، محدود به Origin) |
+| reverse geocoding | `GET https://api.neshan.org/v5/reverse?lat=&lng=` ← `formatted_address`، `city`، `neighbourhood`، `state` | `GET https://reverse-geocoding.services.balad.ir/v1/?location=<lng>,<lat>` ← `formatted_address` + `components[]` (`type`: city/neighborhood/road) |
+| geocoding/جستجو | `geocoding/v1` (پارامتر `json`) | `search.services.balad.ir/v5/geocoding/`، `/v5/service/` |
+| ماتریس فاصله | `GET https://api.neshan.org/v1/distance-matrix` (`origins`/`destinations` به‌صورت `lat,lng` با `|`؛ `type=motorcycle`) ← متر و ثانیه | ندارد (در مستندات نیست) |
+| مسیریابی | `GET https://api.neshan.org/v4/direction` (`type=car|motorcycle`) | ندارد |
+| خطا | ۴۰۰، ۴۷۰، ۴۸۰ کلید، ۴۸۱ سهمیه، ۴۸۲ نرخ، ۴۸۳/۴۸۴/۴۸۵ دامنه‌ی کلید، ۵۰۰ | ۴۰۰، ۴۰۱، ۴۰۳، ۴۲۹، ۵xx (خطا هزینه ندارد) |
+| هزینه | اعتبار پیش‌پرداخت، اعتبار آزمایشی | سهمیه‌ی ماهانه‌ی رایگان برای هر API، سپس پلکانی |
+
+**⚠ ترتیب مختصات:** نشان `lat,lng` می‌گیرد، بلد **`lng,lat`**. هر adapter باید از `GeoPoint` بخواند و تست واحدی داشته باشد که رشته‌ی دقیق query را بررسی کند.
+
+**قاعده برای تسک‌های بعدی (پیش‌فرض تا نظر مالک):** interface عمومی در `Dokoon.Modules.Geo.Contracts` (مثلاً `IReverseGeocoder`، `IRouteMatrix`) با دو adapter در Infrastructure ماژول Geo، کلیدها فقط از env (`Maps__Neshan__ApiKey`، `Maps__Balad__ApiKey`؛ fail-closed وقتی ارائه‌دهنده فعال است)، `HttpClient` نام‌دار با timeout کوتاه و نگاشت خطای ارائه‌دهنده به `Error` (هرگز پاسخ خام ارائه‌دهنده به کلاینت نمی‌رود). کاربردها: B-20 آدرس (reverse geocoding برای پیشنهاد متن آدرس؛ تصمیم داخل/خارج محدوده همچنان با PostGIS خودمان)، B-32 quote (فاصله برای هزینه‌ی ارسال)، B-38 پیشنهاد پیک (فاصله‌ی موتور). **ماتریس فاصله و مسیریابی فقط نشان دارد**، پس بلد جایگزین آن نیست. کلید عمومی SDK کلاینت جزو قرارداد `app/config` نیست و اگر لازم شد، PR قرارداد فرانت.
+
 ## تصمیم‌های باز (از مالک بپرسید؛ تا آن موقع پیش‌فرض داخل پرانتز)
 - **داده‌ی اولیه‌ی شهرها و محدوده‌ها** (هیچ؛ ادمین در B-56 یا اسکریپت SQL خارج از مخزن کد). برای dev یک فایل GeoJSON نمونه‌ی ASCII در `deploy/db/seed/` کافی است.
 - **نمایش عمومی تصاویر** (همه خصوصی + URL امضاشده).
-- **شرایط نقشه (نشان/بلد)** در `app/config` (هر دو فعال، پیش‌فرض `neshan`).
+- **نقشه‌ی پیش‌فرض** در `app/config` (`neshan`؛ هر دو فعال‌اند، تصمیم مالک).
 - **حداقل نسخه‌ی اپ** (`1.0.0`).
 - **هزینه‌ی ارسال** در Geo (خارج از B-16؛ در B-32 quote).
 
