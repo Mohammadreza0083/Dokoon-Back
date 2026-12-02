@@ -16,5 +16,22 @@ public enum ContentKey { About, Terms, Privacy }
 public static class ContentKeys
 {
     /// <summary>Exact lower-case match, as on the wire.</summary>
-    public static bool TryParse(string? value, out ContentKey key) => throw new NotImplementedException();
+    public static bool TryParse(string? value, out ContentKey key)
+    {
+        switch (value)
+        {
+            case "about":
+                key = ContentKey.About;
+                return true;
+            case "terms":
+                key = ContentKey.Terms;
+                return true;
+            case "privacy":
+                key = ContentKey.Privacy;
+                return true;
+            default:
+                key = default;
+                return false;
+        }
+    }
 }

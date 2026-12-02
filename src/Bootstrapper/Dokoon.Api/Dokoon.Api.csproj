@@ -4,6 +4,7 @@
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Identity/Dokoon.Modules.Identity.Endpoints/Dokoon.Modules.Identity.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Geo/Dokoon.Modules.Geo.Endpoints/Dokoon.Modules.Geo.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Content/Dokoon.Modules.Content.Endpoints/Dokoon.Modules.Content.Endpoints.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" />
