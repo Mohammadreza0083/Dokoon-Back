@@ -14,6 +14,20 @@ public static class SessionCookie
     public const string CsrfCookie = "__Host-dokoon_xsrf";
     public const string CsrfHeader = "X-XSRF-TOKEN";
 
+    /// <summary>Holds the refresh token of a browser client. Never readable by script.</summary>
+    public const string RefreshName = "__Host-dokoon_refresh";
+
+    /// <summary>How long a browser keeps the session cookies: the refresh window of a login.</summary>
+    public static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
+
+    /// <summary>Writes both session cookies: HttpOnly, Secure, SameSite=Strict, Path=/ (the __Host- rules).</summary>
+    public static void Write(HttpResponse response, string accessToken, string refreshToken) => throw new NotImplementedException();
+
+    /// <summary>Expires both session cookies (logout).</summary>
+    public static void Clear(HttpResponse response) => throw new NotImplementedException();
+
+    public static string? ReadRefresh(HttpRequest request) => throw new NotImplementedException();
+
     public static IServiceCollection AddDokoonAntiforgery(this IServiceCollection services)
         => services.AddAntiforgery(options =>
         {

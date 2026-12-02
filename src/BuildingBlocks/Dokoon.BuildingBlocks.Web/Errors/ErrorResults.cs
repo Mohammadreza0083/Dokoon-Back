@@ -46,6 +46,19 @@ public static class ResultHttpExtensions
         ArgumentNullException.ThrowIfNull(onSuccess);
         return result.IsSuccess ? onSuccess(result.Value) : result.Error.ToProblem();
     }
+
+    /// <summary>
+    /// Like <see cref="ToProblem(Error)"/>, but a contract may fix its own status for some codes
+    /// (the courier contract answers a wrong OTP with 401, the customer contract with 400).
+    /// </summary>
+    public static IResult ToProblem(this Error error, IReadOnlyDictionary<string, int> statusByCode)
+        => throw new NotImplementedException();
+
+    public static IResult ToHttpResult<T>(this Result<T> result, Func<T, IResult> onSuccess, IReadOnlyDictionary<string, int> statusByCode)
+        => throw new NotImplementedException();
+
+    public static IResult ToHttpResult(this Result result, Func<IResult> onSuccess)
+        => throw new NotImplementedException();
 }
 
 /// <summary>Gives every ProblemDetails the contract's {code, message} and strips internals.</summary>

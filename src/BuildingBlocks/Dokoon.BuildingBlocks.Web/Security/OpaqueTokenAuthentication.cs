@@ -20,6 +20,9 @@ public static class AccessClaims
 {
     public const string Subject = "sub";
     public const string SessionId = "sid";
+
+    /// <returns>The session of an authenticated caller, or <see cref="Guid.Empty"/> when there is none.</returns>
+    public static Guid SessionIdOf(System.Security.Claims.ClaimsPrincipal user) => throw new NotImplementedException();
 }
 
 /// <summary>

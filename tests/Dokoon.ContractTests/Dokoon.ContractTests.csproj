@@ -3,17 +3,25 @@
     <OutputType>Exe</OutputType>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
+    <!-- The linked Postgres fixture declares a collection these tests do not use. -->
+    <NoWarn>$(NoWarn);CA1711;xUnit1073</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="$(DokoonRoot)tests/Dokoon.Api.Tests/Dokoon.Api.Tests.csproj" />
+    <!-- The auth contract tests run the real stack: the same fixture as the Identity HTTP tests. -->
+    <Compile Include="$(DokoonRoot)tests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests/PostgresFixture.cs" Link="Fixtures/PostgresFixture.cs" />
+    <Compile Include="$(DokoonRoot)tests/Modules/Identity/Dokoon.Modules.Identity.HttpTests/IdentityApiFixture.cs" Link="Fixtures/IdentityApiFixture.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="YamlDotNet" />
     <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Redis" />
   </ItemGroup>
 </Project>
