@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Dokoon.BuildingBlocks.Web;
 
@@ -9,7 +10,7 @@ public interface IModule
 {
     string Name { get; }
 
-    void AddServices(IServiceCollection services, IConfiguration configuration);
+    void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment);
 
     /// <summary>Maps the module's routes onto the versioned group (<c>/v1</c>).</summary>
     void MapEndpoints(IEndpointRouteBuilder v1);

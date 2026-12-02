@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.SharedKernel;
 
@@ -6,7 +7,14 @@ namespace Dokoon.Modules.Identity.Infrastructure.Otp;
 /// <summary>Keeps sent codes in memory for tests and local runs. Never registered in Production.</summary>
 public sealed class FakeSmsSender : ISmsSender
 {
-    public IReadOnlyList<(string Phone, string Code)> Sent => throw new NotImplementedException("B-11");
+    private readonly ConcurrentQueue<(string Phone, string Code)> _sent = new();
 
-    public Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct) => throw new NotImplementedException("B-11");
+    public IReadOnlyList<(string Phone, string Code)> Sent => _sent.ToArray();
+
+    public Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(phone);
+        _sent.Enqueue((phone.Value, code));
+        return Task.CompletedTask;
+    }
 }

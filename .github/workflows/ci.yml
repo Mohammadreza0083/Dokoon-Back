@@ -55,8 +55,9 @@ jobs:
       - name: Run every test project except the contract tests
         run: |
           set -euo pipefail
-          for project in tests/*/*.csproj; do
-            case "$project" in *ContractTests*) continue ;; esac
+          mapfile -t projects < <(bash scripts/test-projects.sh)
+          [ "${#projects[@]}" -gt 0 ] || { echo "no test projects found" >&2; exit 1; }
+          for project in "${projects[@]}"; do
             dotnet test --project "$(dirname "$project")" -c Release
           done
 
@@ -72,7 +73,8 @@ jobs:
           global-json-file: global.json
       - name: Fetch the pinned contracts
         env:
-          GH_TOKEN: ${{ secrets.CONTRACTS_READ_TOKEN }}
+          # The frontend repository is public, so the workflow token is enough; set the secret only if it turns private.
+          GH_TOKEN: ${{ secrets.CONTRACTS_READ_TOKEN || github.token }}
         run: bash scripts/fetch-contracts.sh
       - run: dotnet test --project tests/Dokoon.ContractTests -c Release
       - name: Export the OpenAPI document of the code

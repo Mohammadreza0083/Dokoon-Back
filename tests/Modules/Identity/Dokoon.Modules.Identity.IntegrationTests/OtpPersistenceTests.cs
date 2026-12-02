@@ -1,5 +1,6 @@
 using Dokoon.BuildingBlocks.Infrastructure.IntegrationTests;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.Modules.Identity.Application.RequestOtp;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
@@ -24,7 +25,7 @@ public sealed class OtpPersistenceTests(PostgresFixture db) : IAsyncLifetime
 
     private static IdentityDbContext Context(string connection)
         => new(new DbContextOptionsBuilder<IdentityDbContext>()
-            .UseDokoonPostgres(connection, IdentityDbContext.Schema, typeof(IdentityDbContext).Assembly).Options);
+            .UseDokoonPostgres(connection, IdentityDbContext.SchemaName, typeof(IdentityDbContext).Assembly).Options);
 
     private sealed class Factory(string connection) : IDbContextFactory<IdentityDbContext>
     {
@@ -157,5 +158,42 @@ public sealed class OtpPersistenceTests(PostgresFixture db) : IAsyncLifetime
 
         await using var read = Context(db.App);
         (await read.OtpChallenges.AsNoTracking().SingleAsync(x => x.Id == challenge.Id, Ct)).Attempts.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_same_challenge_cannot_be_consumed_twice_by_parallel_sign_ins()
+    {
+        var challenge = await SaveAsync(UniquePhone(), Now);
+        await using var first = Context(db.App);
+        await using var second = Context(db.App);
+        (await first.OtpChallenges.SingleAsync(x => x.Id == challenge.Id, Ct)).Consume(Now.AddSeconds(5));
+        (await second.OtpChallenges.SingleAsync(x => x.Id == challenge.Id, Ct)).Consume(Now.AddSeconds(5));
+
+        await first.SaveChangesAsync(Ct);
+
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Parallel_requests_for_one_phone_issue_only_one_code()
+    {
+        var phone = UniquePhone().Value;
+        var sms = new FakeSmsSender();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 10).Select(async _ =>
+        {
+            await using var context = Context(db.App);
+            var unitOfWork = new EfUnitOfWork<IdentityDbContext>(context);
+            var handler = new RequestOtpCommandHandler(
+                new OtpChallengeRepository(context), new RandomOtpCodeGenerator(), new OtpHasher(), sms, TimeProvider.System);
+
+            await unitOfWork.BeginAsync(Ct);
+            var result = await handler.Handle(new RequestOtpCommand(phone, null, null), Ct);
+            if (result.IsSuccess) { await unitOfWork.CommitAsync(Ct); } else { await unitOfWork.RollbackAsync(Ct); }
+            return result;
+        }));
+
+        results.Count(r => r.IsSuccess).ShouldBe(1);
+        sms.Sent.Count.ShouldBe(1);
     }
 }

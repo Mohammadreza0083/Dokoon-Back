@@ -14,7 +14,7 @@
 [![Architecture](https://img.shields.io/badge/architecture-Modular_Monolith_+_DDD-0E8A16)](#-معماری)
 [![CQRS](https://img.shields.io/badge/CQRS-Mediator_(MIT)-0E8A16)](#-معماری)
 [![TDD](https://img.shields.io/badge/workflow-TDD-0E8A16)](#-تستها)
-[![Tests](https://img.shields.io/badge/tests-207_passing-brightgreen)](#-تستها)
+[![Tests](https://img.shields.io/badge/tests-275_passing-brightgreen)](#-تستها)
 [![Warnings](https://img.shields.io/badge/build_warnings-0-brightgreen)](Directory.Build.props)
 
 [شروع سریع](#-شروع-سریع) •
@@ -228,7 +228,7 @@ gitGraph
 | | Epic | وضعیت |
 |:-:|---|---|
 | ✅ | **E0** پایه (KAN-4 · B-01..B-10) | کامل و تست‌شده — در برانچ‌ها، منتظر مرج به `main` |
-| 🟡 | **E1** هویت و دسترسی (KAN-5 · B-11..B-15) | [طرح اجرایی](docs/superpowers/plans/2026-12-01-e1-identity.md) + تست‌های قرمز B-11 |
+| 🟡 | **E1** هویت و دسترسی (KAN-5 · B-11..B-15) | B-11 (OTP) پیاده‌سازی شد؛ B-12 تا B-15 طبق [طرح اجرایی](docs/superpowers/plans/2026-12-01-e1-identity.md) |
 | ⏳ | E2 جغرافیا/محتوا/رسانه · E3 مشتری | پس از B-13 |
 | ⏳ | E4 کاتالوگ · E5 ثبت‌نام و ناوگان | پس از E2 |
 | ⏳ | E6 سفارش · E7 پیک · E8 پرداخت | |

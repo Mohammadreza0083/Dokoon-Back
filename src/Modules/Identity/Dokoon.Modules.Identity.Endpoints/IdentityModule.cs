@@ -1,7 +1,9 @@
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Identity.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Dokoon.Modules.Identity.Endpoints;
 
@@ -12,9 +14,8 @@ public sealed class IdentityModule : IModule
     public string Name => "Identity";
 
     /// <inheritdoc />
-    public void AddServices(IServiceCollection services, IConfiguration configuration)
-    {
-    }
+    public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+        => services.AddIdentityInfrastructure(configuration, environment);
 
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)

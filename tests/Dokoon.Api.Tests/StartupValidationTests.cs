@@ -40,6 +40,25 @@ public sealed class StartupValidationTests
         => StartFailure("Production", new() { ["Cors:AllowedOrigins:0"] = "http://dokoonapp.ir" }).ShouldContain("Cors:AllowedOrigins");
 
     [Fact]
+    public void A_fixed_otp_code_fails_startup_in_production_without_echoing_the_code()
+    {
+        var message = StartFailure("Production", new() { ["Identity:FixedOtpCode"] = "1234" });
+        message.ShouldContain("Identity:FixedOtpCode");
+        message.ShouldNotContain("1234");
+    }
+
+    [Fact]
+    public void The_fake_sms_provider_fails_startup_in_production()
+        => StartFailure("Production", new() { ["Identity:SmsProvider"] = "Fake" }).ShouldContain("Identity:SmsProvider");
+
+    [Fact]
+    public void Development_may_use_a_fixed_otp_code_and_the_fake_sms_provider()
+    {
+        using var f = new DokoonApiFactory("Development", new() { ["Identity:FixedOtpCode"] = "1234", ["Identity:SmsProvider"] = "Fake" });
+        Should.NotThrow(() => f.CreateClient());
+    }
+
+    [Fact]
     public void Valid_settings_start_without_touching_the_database()
     {
         using var f = new DokoonApiFactory("Production");

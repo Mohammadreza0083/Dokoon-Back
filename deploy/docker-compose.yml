@@ -19,6 +19,8 @@ services:
       Storage__AccessKey: ${Storage__AccessKey:?}
       Storage__SecretKey: ${Storage__SecretKey:?}
       Storage__Bucket: ${Storage__Bucket:?}
+      Identity__FixedOtpCode: ${Identity__FixedOtpCode:-}
+      Identity__SmsProvider: ${Identity__SmsProvider:-Fake}
       Serilog__LokiUrl: ${Serilog__LokiUrl:-}
       # Staging/production sit behind a TLS proxy: set its IP, or every request is redirected forever.
       ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-}

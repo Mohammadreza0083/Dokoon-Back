@@ -115,4 +115,17 @@ public sealed class RequestOtpCommandHandlerTests
         await _challenges.DidNotReceiveWithAnyArgs().CountIssuedFromIpSinceAsync(default!, default, default);
         await _challenges.DidNotReceiveWithAnyArgs().CountIssuedFromDeviceSinceAsync(default!, default, default);
     }
+
+    [Fact]
+    public async Task Serializes_per_phone_before_it_reads_the_cooldown_and_counters()
+    {
+        await Handler().Handle(Command(), CancellationToken.None);
+
+        Received.InOrder(() =>
+        {
+            _challenges.LockPhoneForIssueAsync(Arg.Is<PhoneNumber>(p => p.Value == "09121234567"), Arg.Any<CancellationToken>());
+            _challenges.GetLatestAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>());
+            _challenges.CountIssuedSinceAsync(Arg.Any<PhoneNumber>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
+        });
+    }
 }

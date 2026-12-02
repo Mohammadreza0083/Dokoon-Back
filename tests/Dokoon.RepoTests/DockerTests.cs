@@ -23,6 +23,26 @@ public sealed class DockerTests
         Dockerfile.ShouldNotMatch(@"(?im)^(ARG|ENV)\s+\S*(PASSWORD|SECRET|TOKEN|KEY)\S*");
     }
 
+    [Theory]
+    [InlineData("PlatformDbContext", "efbundle-platform", "src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure")]
+    [InlineData("IdentityDbContext", "efbundle-identity", "src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure")]
+    public void Every_module_context_gets_a_migration_bundle_that_the_migrations_image_runs(string context, string bundle, string project)
+    {
+        Dockerfile.ShouldContain($"-c {context}");
+        Dockerfile.ShouldContain($"-o /out/{bundle}");
+        Dockerfile.ShouldContain($"-p {project}");
+        Dockerfile.ShouldContain($"/app/{bundle}");
+    }
+
+    [Theory]
+    [InlineData("Identity__FixedOtpCode")]
+    [InlineData("Identity__SmsProvider")]
+    public void Identity_settings_are_declared_in_env_example_and_compose(string key)
+    {
+        RepoFiles.Read(".env.example").ShouldContain(key + "=");
+        RepoFiles.Read("deploy/docker-compose.yml").ShouldContain(key + ":");
+    }
+
     [Fact]
     public void Compose_has_all_services()
         => Services.Children.Keys.Select(k => k.ToString())

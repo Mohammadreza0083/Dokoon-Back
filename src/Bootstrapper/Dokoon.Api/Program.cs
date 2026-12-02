@@ -6,6 +6,8 @@ using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Observability;
 using Dokoon.BuildingBlocks.Web.OpenApi;
 using Dokoon.BuildingBlocks.Web.Security;
+using Dokoon.Modules.Identity.Application.RequestOtp;
+using Dokoon.Modules.Identity.Endpoints;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
 
@@ -17,7 +19,7 @@ if (args is [HealthProbe.Argument])
 var builder = WebApplication.CreateBuilder(args);
 
 // Real modules are listed here, one line each.
-IModule[] modules = [];
+IModule[] modules = [new IdentityModule()];
 
 builder.Services.AddProblemDetails(DokoonProblemDetails.Configure);
 // Binding failures answer 400 through the status-code pages instead of throwing.
@@ -32,14 +34,14 @@ builder.Services.AddDokoonRateLimiting();
 builder.Services.AddDokoonAntiforgery();
 builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
-builder.Services.AddDokoonApplication();
+builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly);
 builder.Services.AddDokoonSettings();
 builder.Services.AddDokoonSerilog();
 builder.Services.AddDokoonHealthChecks();
 
 foreach (var module in modules)
 {
-    module.AddServices(builder.Services, builder.Configuration);
+    module.AddServices(builder.Services, builder.Configuration, builder.Environment);
     builder.Services.AddSingleton(module);
 }
 

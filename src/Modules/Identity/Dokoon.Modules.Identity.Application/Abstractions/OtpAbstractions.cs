@@ -24,6 +24,12 @@ public interface IOtpChallengeRepository
 
     Task<OtpChallenge?> GetLatestAsync(PhoneNumber phone, CancellationToken ct);
 
+    /// <summary>
+    /// Serializes issuing for one phone until the surrounding transaction ends, so parallel requests
+    /// cannot all pass the cooldown and throttle checks before any of them is stored.
+    /// </summary>
+    Task LockPhoneForIssueAsync(PhoneNumber phone, CancellationToken ct);
+
     Task<int> CountIssuedSinceAsync(PhoneNumber phone, DateTimeOffset since, CancellationToken ct);
     Task<int> CountIssuedFromIpSinceAsync(string clientIp, DateTimeOffset since, CancellationToken ct);
     Task<int> CountIssuedFromDeviceSinceAsync(string deviceId, DateTimeOffset since, CancellationToken ct);

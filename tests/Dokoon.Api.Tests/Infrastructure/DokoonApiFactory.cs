@@ -55,6 +55,8 @@ public static class TestSettings
         ["Storage:AccessKey"] = "test-access",
         ["Storage:SecretKey"] = "test-secret",
         ["Storage:Bucket"] = "dokoon-test",
+        // The only provider that is valid in every environment (Fake is refused in Production).
+        ["Identity:SmsProvider"] = "Kavenegar",
         ["HttpsRedirection:HttpsPort"] = "443",
         ["RateLimiting:Budgets:General"] = "1000",
         ["RateLimiting:Budgets:Otp"] = "1000",
