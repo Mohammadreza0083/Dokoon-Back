@@ -1,0 +1,101 @@
+# E2 جغرافیا، محتوا و رسانه (Geo, Content, Media) Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (یا subagent-driven-development). قدم‌ها با `- [ ]` علامت می‌خورند. **قبل از هر چیز `CLAUDE.md` و اسکیل `dotnet-security` را بخوانید.**
+
+**Goal:** سه ماژول تازه (Epic E2 = KAN-6، تسک‌های B-16..B-18): شهرها و محدوده‌ی سرویس با PostGIS، محتوای عمومی و فهرست‌های data-driven، و آپلود امن تصویر روی ذخیره‌ی S3-سازگار (SeaweedFS).
+
+**Architecture:** سه ماژول جدا، هر کدام با schema و `DbContext` خودش (`geo`، `content`، `media`)، ساخته‌شده با `dotnet new dokoon-module`. CQRS با `Mediator`؛ endpointها لاغر (bind ← یک `Send` ← `ToHttpResult`). هیچ داده‌ی فارسی در کد یا migration نیست: متن‌ها و شهرها را ادمین (B-56) وارد می‌کند؛ تست‌ها داده‌ی ASCII می‌سازند.
+
+**Spec:** طراحی بخش ۵ (ماژول‌های Geo، Content & Support، Media) و ۷ · جدول E2 در `docs/TASKS-BACKEND.md` · قراردادها: `contracts/customer.yaml` (`/cities`، `/geo/zone-check`، `/app/config`، `/content/{key}`، `/support/info`، `/uploads`)، `contracts/restaurant.yaml` (`/r/doc-types`، `/r/reject-reasons`)، `contracts/courier.yaml` (`/c/doc-types`).
+
+**نقطه‌ی شروع:** B-13 (KAN-29، PR پشته‌ای روی #13) هنوز مرج نشده؛ E2 روی آن پشته می‌شود. **تست‌های قرمز هر سه تسک نوشته شده‌اند** (هر تسک در برانچ خودش، پشته‌ای):
+
+| تسک | Jira | برانچ | پایه | تست‌های قرمز |
+|---|---|---|---|---|
+| B-16 Geo | KAN-32 | `feature/KAN-32-geo` | `feature/KAN-29-auth-endpoints` | این سند + اسکلت Geo + تست‌ها |
+| B-17 Content | KAN-33 | `feature/KAN-33-content` | `feature/KAN-32-geo` | اسکلت Content + تست‌ها |
+| B-18 Media | KAN-34 | `feature/KAN-34-media` | `feature/KAN-33-content` | اسکلت Media + تست‌ها |
+
+پشته‌ای چون هر سه `Program.cs`، `Dokoon.slnx`، `Dockerfile` و fixture مشترک HTTP را تغییر می‌دهند؛ موازی بودن آن‌ها در Jira سر جایش است ولی کد ترتیبی می‌رود تا تعارض نداشته باشد. پس از سبز شدن هر تسک، برانچ بعدی را روی آن rebase کنید (`git rebase feature/KAN-32-geo` روی برانچ KAN-33 و…).
+
+## Review Focus (جاهایی که اشتباه گران است)
+1. **ترتیب مختصات.** PostGIS و NetTopologySuite `(x=lng, y=lat)` هستند؛ قرارداد `{lat, lng}`. هر جا `new Point(lng, lat)`؛ SRID همیشه 4326. تست `A_point_inside_the_zone_is_found_with_lat_lng_in_the_right_order` جابه‌جایی را می‌گیرد (نقطه‌ی تست طوری انتخاب شده که با جابه‌جایی بیرون بیفتد).
+2. **مرز محدوده.** `ST_Covers` (نقطه روی مرز = داخل)، نه `ST_Contains`. محدوده‌ی غیرفعال یا شهر غیرفعال هرگز جواب نمی‌دهد.
+3. **آپلود = ورودی خصمانه.** نوع را از magic bytes تشخیص بده نه از `Content-Type` یا نام فایل؛ سقف ۵MB قبل از خواندن کامل (`RequestSizeLimit`)؛ سقف پیکسل (bomb)؛ **همیشه re-encode** (حذف EXIF/GPS و هر payload)؛ کلید ذخیره از شناسه‌ی سرور، **هرگز** از نام فایل کاربر (path traversal)؛ URL امضاشده با انقضا (قاعده‌ی ۱۶).
+4. **IDOR در رسانه.** هر آپلود مالک دارد (`sub`)؛ ماژول‌های دیگر فقط با `IUploadQuery.GetOwnedAsync(uploadId, ownerId)` به آن دست می‌زنند.
+5. **فهرست‌های data-driven مخاطب دارند.** `/r/doc-types` فقط با توکن رستوران، `/c/doc-types` فقط پیک (policy مخاطب؛ deny-by-default). توکن مشتری ← ۴۰۳.
+
+## تصمیم‌های اجرا (این سند، پیش‌فرض تا نظر مالک)
+- **`GeoPoint`** در `SharedKernel` (مثل `PhoneNumber`)، چون Customers (آدرس) و Catalog هم لازمش دارند: `Create(lat, lng)` با بازه‌ی معتبر و رد NaN/∞؛ خطای `GEO_INVALID` (۴۲۲).
+- **`/geo/zone-check` احراز هویت می‌خواهد** چون قرارداد مشتری `security: []` ندارد (امنیت سراسری bearer). `/cities`، `/app/config`، `/content/{key}`، `/support/info` ناشناس‌اند (قرارداد `security: []`)، با budget `public`.
+- **policyهای مخاطب** در `BuildingBlocks.Web.Security.AuthorizationPolicies`: `Customer`، `Restaurant`، `Courier` (claim `audience`). تست guard-rail: هر route زیر `/r/` policy رستوران و هر route زیر `/c/` policy پیک دارد، به‌جز `/r/auth/*` و `/c/auth/*`.
+- **ارتباط بین ماژولی:** Geo یک interface عمومی در `Dokoon.Modules.Geo.Contracts` می‌دهد: `IServiceAreaQuery.CityAtAsync(GeoPoint)` (برای B-20 آدرس و B-32 quote). Media: `IUploadQuery.GetOwnedAsync(uploadId, ownerId)` در `Dokoon.Modules.Media.Contracts` (برای B-26 و B-28).
+- **app config** در جدول تک‌ردیفی `content.app_config` (ستون JSON برای `features`)؛ اگر ردیف نباشد، پیش‌فرض‌های `ContentOptions` (`Content:AppConfig:*` در تنظیمات) برمی‌گردد. هیچ مقدار پیش‌فرض متنی فارسی نیست.
+- **رسانه:** همه‌ی آپلودها **خصوصی** ذخیره می‌شوند و پاسخ `url` یک **URL امضاشده‌ی ۱۰ دقیقه‌ای** است. نمایش عمومی عکس غذا (CDN/باکت عمومی) تصمیم مالک است و در B-26 حل می‌شود.
+- **پردازش تصویر:** **SkiaSharp** (مجوز MIT) — **ImageSharp نه** (مجوز Six Labors Split، برای تجاری پولی). re-encode: JPEG کیفیت ۸۵، PNG، WebP کیفیت ۸۰؛ بزرگ‌ترین ضلع حداکثر ۲۰۴۸ (کوچک‌سازی)، حداکثر ۴۰ مگاپیکسل ورودی. نسخه‌ی پکیج‌ها در `Directory.Packages.props`؛ `SkiaSharp.NativeAssets.Linux.NoDependencies` برای ایمیج chiseled.
+- **ذخیره:** **AWSSDK.S3** (Apache-2.0) با `ForcePathStyle` روی SeaweedFS؛ کلید `uploads/{yyyy}/{MM}/{uploadId}.{ext}`. URL امضاشده با `Storage:PublicEndpoint` (آدرسی که کلاینت می‌بیند) ساخته می‌شود، نه endpoint داخلی `http://storage:8333`. تنظیم جدید در `.env.example` با `CHANGE_ME`.
+- **rate-limit تازه:** `RateLimitPolicies.Upload` (پیش‌فرض ۲۰ در دقیقه).
+
+## تصمیم‌های باز (از مالک بپرسید؛ تا آن موقع پیش‌فرض داخل پرانتز)
+- **داده‌ی اولیه‌ی شهرها و محدوده‌ها** (هیچ؛ ادمین در B-56 یا اسکریپت SQL خارج از مخزن کد). برای dev یک فایل GeoJSON نمونه‌ی ASCII در `deploy/db/seed/` کافی است.
+- **نمایش عمومی تصاویر** (همه خصوصی + URL امضاشده).
+- **شرایط نقشه (نشان/بلد)** در `app/config` (هر دو فعال، پیش‌فرض `neshan`).
+- **حداقل نسخه‌ی اپ** (`1.0.0`).
+- **هزینه‌ی ارسال** در Geo (خارج از B-16؛ در B-32 quote).
+
+---
+
+### Task B-16 (KAN-32): شهرها و محدوده‌ی سرویس
+
+**فایل‌ها (اسکلت موجود است؛ بدنه‌ها `NotImplementedException`):**
+- SharedKernel: `GeoPoint.cs`
+- Domain: `Cities/City.cs`، `Zones/ServiceZone.cs`، `GeoErrors.cs`
+- Application: `Abstractions/IGeoReadStore.cs`، `GetCities/*`، `CheckZone/*`
+- Contracts: `IServiceAreaQuery.cs`
+- Infrastructure: `Persistence/GeoDbContext.cs` + configurationها، `GeoReadStore.cs`، `ServiceAreaQuery.cs`، `DependencyInjection.cs`
+- Endpoints: `GeoModule.cs`، `GeoEndpoints.cs`، DTOها
+
+**تست‌های قرمز (نوشته شده):**
+- `tests/Dokoon.SharedKernel.Tests/GeoPointTests.cs`
+- `tests/Modules/Geo/Dokoon.Modules.Geo.Tests` — دامنه (`CityTests`، `ServiceZoneTests`)، handler و validator (`GetCitiesQueryHandlerTests`، `CheckZoneQueryHandlerTests`)
+- `tests/Modules/Geo/Dokoon.Modules.Geo.IntegrationTests/GeoPersistenceTests.cs` — PostGIS واقعی با role اپ
+- `tests/Dokoon.Api.IntegrationTests/GeoEndpointTests.cs` — کل اپ (fixture مشترک `ApiStackFixture`)
+- `tests/Dokoon.ContractTests/GeoContractTests.cs`
+- `tests/Dokoon.RepoTests` — bundle داکر `GeoDbContext` و اسکریپت‌های k6
+
+- [ ] **قدم ۱ — قرمز را ببینید:** `bash scripts/fetch-contracts.sh && dotnet build Dokoon.slnx && dotnet test --solution Dokoon.slnx` ← شکست فقط در تست‌های بالا.
+- [ ] **قدم ۲ — `GeoPoint`:** `Create(double lat, double lng)`: NaN/∞ ← `GEO_INVALID`؛ `lat ∈ [-90, 90]`، `lng ∈ [-180, 180]`؛ record با برابری مقداری.
+- [ ] **قدم ۳ — Domain:** `City.Create(name, center, sortOrder)` (نام خالی/بیش از ۱۰۰ ← `ArgumentException`)، `Activate/Deactivate`؛ `ServiceZone.Create(cityId, name, MultiPolygon area)`: SRID باید 4326، `IsValid` و نه خالی، وگرنه `ArgumentException`. NetTopologySuite در Domain مجاز است (تست معماری فقط EF/ASP.NET/Npgsql/Redis را منع می‌کند).
+- [ ] **قدم ۴ — Application:** `GetCitiesQuery` ← `IGeoReadStore.ListActiveCitiesAsync` ← `CityDto(Id, Name, LatLngDto Center)` به ترتیب `SortOrder` سپس `Name`. `CheckZoneQuery(lat, lng)` ← `GeoPoint.Create` ← `FindCityAtAsync` ← `ZoneCheckDto(InZone, CityId?)`. validator: بازه‌ها.
+- [ ] **قدم ۵ — Persistence:** schema `geo`؛ جدول `cities` (`center geography(Point,4326)` یا `geometry`؛ یکی را انتخاب و در Rulings ثبت کنید) و `service_zones` (`area geometry(MultiPolygon,4326)`، ایندکس GIST). migration `Geo_Initial` (اول `CREATE EXTENSION IF NOT EXISTS postgis` را در `roles.sql`/init بررسی کنید؛ role اپ نباید extension بسازد). `GeoReadStore.FindCityAtAsync`: `ST_Covers(area, point)` روی محدوده‌ی فعال شهر فعال، با `OrderBy(city.SortOrder)` برای هم‌پوشانی.
+- [ ] **قدم ۶ — Endpoints:** `GET /v1/cities` (AllowAnonymous، budget `public`)، `GET /v1/geo/zone-check?lat=&lng=` (احراز هویت، budget general). Summary، description، `Produces`؛ ۴۲۲ برای مختصات بد.
+- [ ] **قدم ۷ — سیم‌کشی:** `GeoModule` به `modules` در `Program.cs`، اسمبلی Application به `AddDokoonApplication`، bundle `efbundle-geo` در Dockerfile (هر دو مرحله و ENTRYPOINT)، fixture مشترک migration Geo را اجرا کند، k6: `perf/k6/geo/cities.js` و `zone-check.js`.
+- [ ] **قدم ۸ — تأیید:** `bash scripts/pre-pr.sh --image` صفر شکست؛ PR؛ `gh pr checks` سبز. کامیت: `feat(geo): add cities, service zones and zone check (KAN-32)`.
+
+### Task B-17 (KAN-33): محتوا، app config و فهرست‌های data-driven
+
+**مسیرها:** `GET /v1/app/config` (ناشناس)، `GET /v1/content/{key}` (`about|terms|privacy`، ناشناس، ۴۰۴ اگر منتشر نشده)، `GET /v1/support/info` (ناشناس)، `GET /v1/r/doc-types` (policy رستوران)، `GET /v1/c/doc-types` (policy پیک)، `GET /v1/r/reject-reasons` (policy رستوران).
+
+**مدل:** `AppConfig` (تک‌ردیف)، `ContentPage` (key، title، body، version، publishedAt)، `SupportContact`، `Faq`، `SocialLink`، `DocType` (Audience ∈ {restaurant, courier}، label، hint، required، accept[]، maxMb، sortOrder، isActive)، `RejectReason` (label، sortOrder، isActive). فهرست‌ها فقط موارد فعال، مرتب با `SortOrder`.
+
+**تست‌های قرمز (نوشته شده، برانچ KAN-33):** `Dokoon.Modules.Content.Tests` (دامنه + handler + validator: کلید نامعتبر ← ۴۲۲، کلید معتبر منتشرنشده ← `NOT_FOUND`)، `Dokoon.Modules.Content.IntegrationTests` (جدول‌ها و فیلتر فعال/ترتیب)، `Dokoon.Api.IntegrationTests/ContentEndpointTests.cs` (ناشناس بودن، ۴۰۳ مخاطب اشتباه، پیش‌فرض app config)، `Dokoon.ContractTests/ContentContractTests.cs` (`AppConfig`، `DocType` رستوران و پیک)، guard-rail مخاطب در `Dokoon.Api.Tests`.
+
+- [ ] قدم‌ها مثل B-16: قرمز ← دامنه ← handlerها ← persistence (`Content_Initial`) ← endpointها ← policyهای مخاطب ← سیم‌کشی (`efbundle-content`، k6 `perf/k6/content/*.js`) ← تأیید. کامیت: `feat(content): add app config, content pages, support info and data-driven lists (KAN-33)`.
+
+### Task B-18 (KAN-34): رسانه
+
+**مسیر:** `POST /v1/uploads` (multipart، فیلد `file`، احراز هویت، budget `upload`، `RequestSizeLimit` حدود ۵MB + سربار) ← ۲۰۱ `{id, url}`.
+
+**جریان handler (`UploadImageCommand(ownerId, Stream, declaredLength)`):** طول > ۵MB ← `UPLOAD_TOO_LARGE` (۴۱۳ با نگاشت endpoint یا ۴۲۲؛ در Rulings ثبت شود) ← sniff magic bytes ← نوع ناشناخته ← `UPLOAD_TYPE_NOT_ALLOWED` (۴۱۵/۴۲۲) ← decode با `IImageProcessor` (سقف پیکسل؛ خراب ← `UPLOAD_INVALID_IMAGE`) ← re-encode بدون metadata ← `IObjectStorage.PutAsync(key, bytes, contentType)` ← `Upload` در DB ← `IObjectStorage.SignedGetUrl(key, 10 دقیقه)`.
+
+**تست‌های قرمز (نوشته شده، برانچ KAN-34):** `Dokoon.Modules.Media.Tests` (sniffer با بایت‌های واقعی، handler با fakeها، `Upload` دامنه، کلید ذخیره‌ی مستقل از نام فایل)، `SkiaImageProcessorTests` (تصویر JPEG با EXIF/GPS ساخته‌شده در تست ← خروجی بدون EXIF؛ بمب پیکسلی رد می‌شود)، `Dokoon.Modules.Media.IntegrationTests` (S3 واقعی با کانتینر SeaweedFS: put و دریافت با URL امضاشده، انقضا)، `Dokoon.Api.IntegrationTests/UploadEndpointTests.cs` (۴۰۱ بدون توکن، ۲۰۱ برای PNG، رد GIF/فایل متنی با پسوند jpg، رد بیش از ۵MB)، `Dokoon.ContractTests` (شکل `{id, url}`).
+
+- [ ] قدم‌ها: قرمز ← بررسی مجوز و افزودن پکیج‌ها ← sniffer و دامنه ← processor ← storage + تنظیمات fail-closed (`Storage:PublicEndpoint`) ← handler ← persistence (`Media_Initial`) ← endpoint ← سیم‌کشی (`efbundle-media`، k6 `perf/k6/media/upload.js`) ← تأیید. کامیت: `feat(media): add image upload with re-encoding and signed urls (KAN-34)`.
+
+---
+
+## قواعد سراسری E2
+- همه‌ی قواعد `CLAUDE.md` و baseline امنیتی. **هیچ حرف فارسی در کد/تست/migration** (در تست، ارقام فارسی به‌صورت escape `۱`). **ابزار Write ممکن است escapeها را به حرف تبدیل کند**: بعد از نوشتن، `bash scripts/verify-repo.sh` را اجرا کنید.
+- هر ماژول تازه: پروژه‌ها در `Dokoon.slnx`، ماژول در `Program.cs`، bundle در Dockerfile و تست `DockerTests`، migration با role مالک (بدون grant دستی؛ `ALTER DEFAULT PRIVILEGES` کافی است).
+- قبل از هر PR: `bash scripts/pre-pr.sh --image`؛ PR تا سبز شدن `gh pr checks` تمام نیست.
+- بعد از هر تسک: بخش «Rulings» همین سند را مثل E1 پر کنید و Definition of Done را در PR تیک بزنید.
