@@ -6,6 +6,15 @@ public static class AuthorizationPolicies
 {
     public const string Admin = "admin";
 
+    /// <summary>Signed in to the customer app.</summary>
+    public const string Customer = "customer";
+
+    /// <summary>Signed in to the restaurant app or panel.</summary>
+    public const string Restaurant = "restaurant";
+
+    /// <summary>Signed in to the courier app.</summary>
+    public const string Courier = "courier";
+
     /// <summary>The claim the Identity module (E1) will issue for a session's audience.</summary>
     public const string AudienceClaim = "audience";
 
@@ -14,6 +23,9 @@ public static class AuthorizationPolicies
     {
         ArgumentNullException.ThrowIfNull(options);
         options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
-        options.AddPolicy(Admin, p => p.RequireAuthenticatedUser().RequireClaim(AudienceClaim, Admin));
+        foreach (var audience in new[] { Admin, Customer, Restaurant, Courier })
+        {
+            options.AddPolicy(audience, p => p.RequireAuthenticatedUser().RequireClaim(AudienceClaim, audience));
+        }
     }
 }

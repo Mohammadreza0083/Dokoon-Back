@@ -12,6 +12,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="$(DokoonRoot)tests/Dokoon.Api.Tests/Dokoon.Api.Tests.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure/Dokoon.Modules.Geo.Infrastructure.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Content/Dokoon.Modules.Content.Infrastructure/Dokoon.Modules.Content.Infrastructure.csproj" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests/PostgresFixture.cs" Link="PostgresFixture.cs" />
   </ItemGroup>
   <ItemGroup>

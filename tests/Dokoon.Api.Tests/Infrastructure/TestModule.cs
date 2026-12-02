@@ -33,6 +33,7 @@ internal sealed class TestModule : IModule
             sid = user.FindFirst("sid")?.Value,
         }));
         g.MapGet("/admin-only", () => Results.Ok()).RequireAuthorization(AuthorizationPolicies.Admin);
+        g.MapGet("/restaurant-only", () => Results.Ok()).RequireAuthorization(AuthorizationPolicies.Restaurant);
         g.MapGet("/otp", () => Results.Ok()).RequireRateLimiting(RateLimitPolicies.Otp).AllowAnonymous();
     }
 }

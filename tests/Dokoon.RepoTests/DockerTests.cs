@@ -28,6 +28,7 @@ public sealed class DockerTests
     [InlineData("PlatformDbContext", "efbundle-platform", "src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure")]
     [InlineData("IdentityDbContext", "efbundle-identity", "src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure")]
     [InlineData("GeoDbContext", "efbundle-geo", "src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure")]
+    [InlineData("ContentDbContext", "efbundle-content", "src/Modules/Content/Dokoon.Modules.Content.Infrastructure")]
     public void Every_module_context_gets_a_migration_bundle_that_the_migrations_image_runs(string context, string bundle, string project)
     {
         // One "bundle <project> <startup> <context> <output>" line per context, copied and run by the migrations image.

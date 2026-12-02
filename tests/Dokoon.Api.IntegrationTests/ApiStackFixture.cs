@@ -55,6 +55,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
     {
         await using (var identity = IdentityDbContext.Create(owner)) await identity.Database.MigrateAsync();
         await using (var geo = GeoDbContext.Create(owner)) await geo.Database.MigrateAsync();
+        await using (var content = Dokoon.Modules.Content.Infrastructure.Persistence.ContentDbContext.Create(owner)) await content.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -84,6 +85,19 @@ public sealed class ApiStackFixture : IAsyncLifetime
         res.StatusCode.ShouldBe(HttpStatusCode.OK);
         var token = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
         c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return c;
+    }
+
+    /// <summary>A client signed in to the courier app: the session travels in the __Host- cookie.</summary>
+    public async Task<HttpClient> CourierSignedInAsync()
+    {
+        var c = Api.Client();
+        var phone = NewPhone();
+        (await c.PostAsJsonAsync("/v1/c/auth/otp", new { phone })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var res = await c.PostAsJsonAsync("/v1/c/auth/verify", new { phone, code = Code });
+        res.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var session = res.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith("__Host-dokoon_session=", StringComparison.Ordinal)).Split(';')[0];
+        c.DefaultRequestHeaders.Add("Cookie", session);
         return c;
     }
 }

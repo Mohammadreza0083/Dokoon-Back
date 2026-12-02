@@ -48,6 +48,8 @@ public sealed class PerfTests
     [Theory]
     [InlineData("geo/cities.js", "readThresholds(")]
     [InlineData("geo/zone-check.js", "readThresholds(")]
+    [InlineData("content/app-config.js", "readThresholds(")]
+    [InlineData("content/doc-types.js", "readThresholds(")]
     public void Every_geo_endpoint_has_a_k6_script_with_shared_thresholds(string file, string thresholds)
     {
         var text = RepoFiles.Read($"perf/k6/{file}");

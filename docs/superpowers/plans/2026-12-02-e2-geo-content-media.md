@@ -135,6 +135,14 @@
 
 - [ ] قدم‌ها مثل B-16: قرمز ← دامنه ← handlerها ← persistence (`Content_Initial`) ← endpointها ← policyهای مخاطب ← سیم‌کشی (`efbundle-content`، k6 `perf/k6/content/*.js`) ← تأیید. کامیت: `feat(content): add app config, content pages, support info and data-driven lists (KAN-33)`.
 
+**وضعیت: پیاده‌سازی شد (۲۰۲۶-۱۲-۰۲).** تصمیم‌های اجرا (Rulings):
+- **policyهای مخاطب** (`customer`، `restaurant`، `courier`، `admin`) همه با یک حلقه در `AuthorizationPolicies` ثبت می‌شوند؛ گروه `/r` و `/c` هر ماژول policy را روی گروه می‌گذارد. guard-rail هر route زیر `/v1/r/` و `/v1/c/` (به‌جز `auth`) را چک می‌کند.
+- **شکل‌های جدا برای هر قرارداد:** `DocType` رستوران `{id,label,hint,required,accept,maxMb}`، پیک `{id,label,sub,required}`؛ FAQ با `q`/`a`. `hint`/`sub` خالی حذف می‌شود (نه `null`) چون schema آن را `string` می‌گوید.
+- **app config پیش‌فرض** از `Content:AppConfig:*` (پیش‌فرض `1.0.0`، `[neshan, balad]`، `neshan`)؛ اعتبارسنجی در start-up (fail-closed) با همان قواعد `AppConfig.Create`. ردیف ذخیره‌شده‌ی ادمین برنده است (جدیدترین با UUIDv7).
+- **ستون‌های JSON:** `maps`، `features` و `accept` به‌صورت `jsonb` با value comparer.
+- **کلید صفحه:** دقیقاً `about|terms|privacy` با حروف کوچک؛ غیر از آن ← ۴۲۲، منتشرنشده ← ۴۰۴.
+- **Infrastructure محتوا** مثل Identity `FrameworkReference` به ASP.NET Core دارد (برای `Bind`)؛ تست معماری فقط Domain/Application را محدود می‌کند.
+
 ### Task B-18 (KAN-34): رسانه
 
 **مسیر:** `POST /v1/uploads` (multipart، فیلد `file`، احراز هویت، budget `upload`، `RequestSizeLimit` حدود ۵MB + سربار) ← ۲۰۱ `{id, url}`.

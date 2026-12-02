@@ -15,14 +15,15 @@ RUN dotnet tool restore \
  && bundle() { dotnet ef migrations bundle --self-contained -r "$rid" -p "$1" -s "$2" -c "$3" -o "/out/$4"; } \
  && bundle src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure PlatformDbContext efbundle-platform \
  && bundle src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure src/Bootstrapper/Dokoon.Api IdentityDbContext efbundle-identity \
- && bundle src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure src/Bootstrapper/Dokoon.Api GeoDbContext efbundle-geo
+ && bundle src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure src/Bootstrapper/Dokoon.Api GeoDbContext efbundle-geo \
+ && bundle src/Modules/Content/Dokoon.Modules.Content.Infrastructure src/Bootstrapper/Dokoon.Api ContentDbContext efbundle-content
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS migrations
 WORKDIR /app
-COPY --from=bundle /out/efbundle-platform /out/efbundle-identity /out/efbundle-geo ./
+COPY --from=bundle /out/efbundle-platform /out/efbundle-identity /out/efbundle-geo /out/efbundle-content ./
 USER $APP_UID
 # One bundle per module context, platform first. Reads Database__MigrationConnectionString from the environment.
-ENTRYPOINT ["sh", "-c", "/app/efbundle-platform && /app/efbundle-identity && /app/efbundle-geo"]
+ENTRYPOINT ["sh", "-c", "/app/efbundle-platform && /app/efbundle-identity && /app/efbundle-geo && /app/efbundle-content"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 WORKDIR /app
