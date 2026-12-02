@@ -1,0 +1,104 @@
+using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Domain.Sessions;
+using Dokoon.Modules.Identity.Domain.Users;
+using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Dokoon.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Dokoon.Modules.Identity.Infrastructure.Sessions;
+
+public sealed class UserRepository(IdentityDbContext db) : IUserRepository
+{
+    public void Add(User user) => db.Users.Add(user);
+
+    public Task<User?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct)
+        => db.Users.FirstOrDefaultAsync(u => u.Phone == phone.Value, ct);
+
+    public Task<User?> GetByIdAsync(Guid id, CancellationToken ct)
+        => db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
+}
+
+public sealed class SessionRepository(IdentityDbContext db) : ISessionRepository
+{
+    public void Add(Session session) => db.Sessions.Add(session);
+
+    public async Task<Session?> GetByRefreshHashForUpdateAsync(string refreshTokenHash, CancellationToken ct)
+    {
+        // FOR UPDATE cannot be wrapped in a subquery, so the raw SQL is materialized as it is. The hash is unique.
+        var rows = await db.Sessions
+            .FromSql($"SELECT * FROM identity.sessions WHERE refresh_token_hash = {refreshTokenHash} FOR UPDATE")
+            .ToListAsync(ct);
+        return rows.SingleOrDefault();
+    }
+}
+
+public sealed class SessionLookup(IDbContextFactory<IdentityDbContext> contexts) : ISessionLookup
+{
+    public async Task<CachedSession?> FindActiveByAccessHashAsync(string accessTokenHash, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        var row = await db.Sessions.AsNoTracking()
+            .Where(s => s.AccessTokenHash == accessTokenHash && s.RevokedAt == null && s.RotatedAt == null && s.AccessExpiresAt > now)
+            .Select(s => new { s.Id, s.UserId, s.Audience, s.AccessExpiresAt })
+            .FirstOrDefaultAsync(ct);
+
+        return row is null ? null : new CachedSession(row.Id, row.UserId, row.Audience.ToClaim(), row.AccessExpiresAt);
+    }
+}
+
+public sealed partial class SessionRevoker(
+    IDbContextFactory<IdentityDbContext> contexts, ISessionCache cache, ILogger<SessionRevoker>? logger = null) : ISessionRevoker
+{
+    /// <summary>Logout ends the whole login: every generation of the family, not only the row the caller holds.</summary>
+    public async Task RevokeSessionAsync(Guid sessionId, string reason, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        var at = now.ToUniversalTime();
+        var hashes = await db.Database.SqlQuery<string>($"""
+            UPDATE identity.sessions SET revoked_at = {at}, revoke_reason = {reason}
+            WHERE family_id = (SELECT family_id FROM identity.sessions WHERE id = {sessionId}) AND revoked_at IS NULL
+            RETURNING access_token_hash AS "Value"
+            """).ToListAsync(ct);
+
+        await EvictAsync(hashes, ct);
+    }
+
+    public async Task RevokeFamilyExceptAsync(Guid familyId, Guid exceptSessionId, string reason, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        var at = now.ToUniversalTime();
+        var hashes = await db.Database.SqlQuery<string>($"""
+            UPDATE identity.sessions SET revoked_at = {at}, revoke_reason = {reason}
+            WHERE family_id = {familyId} AND id <> {exceptSessionId} AND revoked_at IS NULL
+            RETURNING access_token_hash AS "Value"
+            """).ToListAsync(ct);
+
+        await EvictAsync(hashes, ct);
+    }
+
+    // The revocation is already committed; a cache outage must not turn a logout into an error. The
+    // entry can then live for at most its short TTL.
+    private async Task EvictAsync(List<string> hashes, CancellationToken ct)
+    {
+        if (hashes.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await cache.RemoveAsync(hashes, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger is not null)
+            {
+                LogEvictionFailed(logger, ex.GetType().Name, hashes.Count);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Session cache eviction failed ({ExceptionType}) for {Count} entries; they expire on their own")]
+    private static partial void LogEvictionFailed(ILogger logger, string exceptionType, int count);
+}

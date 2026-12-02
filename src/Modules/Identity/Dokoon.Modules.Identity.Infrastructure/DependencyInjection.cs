@@ -1,9 +1,12 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Application.Sessions;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Dokoon.Modules.Identity.Infrastructure.Sessions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +65,24 @@ public static class DependencyInjection
             _ => sp.GetRequiredService<FakeSmsSender>(),
         });
 
+        AddSessions(services, configuration);
         return services;
+    }
+
+    private static void AddSessions(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton<ITokenService, TokenService>();
+
+        // Redis connects on first use and is only a cache in front of Postgres.
+        services.AddSingleton(_ => new SessionRedis(
+            configuration["Redis:ConnectionString"] ?? throw new InvalidOperationException("Redis:ConnectionString is required.")));
+        services.AddSingleton<ISessionCache, RedisSessionCache>();
+
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<ISessionRepository, SessionRepository>();
+        services.AddScoped<ISessionLookup, SessionLookup>();
+        services.AddScoped<ISessionRevoker, SessionRevoker>();
+        services.AddScoped<SessionIssuer>();
+        services.AddScoped<IAccessTokenValidator, OpaqueSessionValidator>();
     }
 }

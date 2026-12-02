@@ -37,10 +37,20 @@ public sealed class DockerTests
     [Theory]
     [InlineData("Identity__FixedOtpCode")]
     [InlineData("Identity__SmsProvider")]
+    [InlineData("Identity__TokenHashKey")]
     public void Identity_settings_are_declared_in_env_example_and_compose(string key)
     {
         RepoFiles.Read(".env.example").ShouldContain(key + "=");
         RepoFiles.Read("deploy/docker-compose.yml").ShouldContain(key + ":");
+    }
+
+    [Fact]
+    public void The_token_hash_key_is_required_by_compose_generated_for_ci_and_set_for_the_openapi_export()
+    {
+        RepoFiles.Read("deploy/docker-compose.yml").ShouldContain("Identity__TokenHashKey: ${Identity__TokenHashKey:?}");
+        RepoFiles.Read("scripts/ci-env.sh").ShouldContain("Identity__TokenHashKey");
+        RepoFiles.Read(".github/workflows/ci.yml").ShouldContain("Identity__TokenHashKey=");
+        RepoFiles.Read(".env.example").ShouldMatch(@"(?m)^Identity__TokenHashKey=CHANGE_ME\s*$");
     }
 
     [Fact]

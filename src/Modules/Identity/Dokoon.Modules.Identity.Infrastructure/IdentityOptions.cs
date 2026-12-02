@@ -10,11 +10,33 @@ public sealed class IdentityOptions
     public const string FakeSmsProvider = "Fake";
     public const string KavenegarSmsProvider = "Kavenegar";
 
+    /// <summary>
+    /// Server-side key of the token hashes, base64 of at least 32 random bytes. Required in every environment.
+    /// Rotating it signs everybody out, because stored hashes stop matching.
+    /// </summary>
+    public string? TokenHashKey { get; set; }
+
     /// <summary>Fixed OTP code for Development/Staging only. Must be empty in Production, or start-up fails.</summary>
     public string? FixedOtpCode { get; set; }
 
     /// <summary>"Fake" outside Production; the real provider is an owner decision (B-11 is blocked-by-decision).</summary>
     public string SmsProvider { get; set; } = FakeSmsProvider;
+
+    public const int MinTokenHashKeyBytes = 32;
+
+    /// <returns>The key bytes, or null when the value is missing, not base64 or shorter than 32 bytes.</returns>
+    public static byte[]? DecodeTokenHashKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        Span<byte> buffer = new byte[value.Length];
+        return Convert.TryFromBase64String(value, buffer, out var written) && written >= MinTokenHashKeyBytes
+            ? buffer[..written].ToArray()
+            : null;
+    }
 
     internal static bool FixedCodeAllowed(IHostEnvironment environment) => environment.IsDevelopment() || environment.IsStaging();
 }
@@ -30,6 +52,12 @@ internal sealed class IdentityOptionsValidator(IHostEnvironment environment) : I
     // Never includes the values: a fixed code or a provider secret must not reach a log.
     private IEnumerable<string> Failures(IdentityOptions options)
     {
+        // Required everywhere, development included: a weak or shared key would make stolen hashes usable.
+        if (IdentityOptions.DecodeTokenHashKey(options.TokenHashKey) is null)
+        {
+            yield return "Identity:TokenHashKey is required and must be base64 of at least 32 bytes";
+        }
+
         if (!string.IsNullOrWhiteSpace(options.FixedOtpCode))
         {
             if (!IdentityOptions.FixedCodeAllowed(environment))

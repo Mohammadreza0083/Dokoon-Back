@@ -1,22 +1,74 @@
+using System.Security.Claims;
 using System.Text.Encodings.Web;
+using Dokoon.BuildingBlocks.Application.Security;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace Dokoon.BuildingBlocks.Web.Security;
 
 public static class OpaqueTokenDefaults
 {
     public const string Scheme = "OpaqueToken";
+    public const string BearerPrefix = "Bearer ";
+}
+
+/// <summary>The claims every authenticated request carries. Never a token.</summary>
+public static class AccessClaims
+{
+    public const string Subject = "sub";
+    public const string SessionId = "sid";
 }
 
 /// <summary>
-/// Placeholder until the Identity module (E1) resolves sessions: nobody is ever authenticated,
-/// so every endpoint that is not explicitly anonymous fails closed with 401.
+/// Authenticates opaque access tokens through <see cref="IAccessTokenValidator"/>, which the Identity module provides.
+/// The token comes from the Authorization header, or from the session cookie when there is no such header at all.
+/// A request that carries an Authorization header never falls back to the cookie: only the cookie is sent
+/// automatically by a browser, so an explicit header is the sign that the caller is not a browser form (CSRF).
 /// </summary>
 public sealed class OpaqueTokenAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync() => Task.FromResult(AuthenticateResult.NoResult());
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var token = ReadToken();
+        var validator = Context.RequestServices.GetService<IAccessTokenValidator>();
+        if (token is null || validator is null)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var principal = await validator.ValidateAsync(token, Context.RequestAborted);
+        if (principal is null)
+        {
+            // The message never includes the token.
+            return AuthenticateResult.Fail("The access token is not valid.");
+        }
+
+        var identity = new ClaimsIdentity(
+        [
+            new Claim(AccessClaims.Subject, principal.UserId.ToString()),
+            new Claim(AuthorizationPolicies.AudienceClaim, principal.Audience),
+            new Claim(AccessClaims.SessionId, principal.SessionId.ToString()),
+        ], Scheme.Name);
+
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+    }
+
+    private string? ReadToken()
+    {
+        var header = Request.Headers[HeaderNames.Authorization].ToString();
+        if (!string.IsNullOrEmpty(header))
+        {
+            // Any other scheme (Basic, ...) is not ours and must not make the cookie count either.
+            return header.StartsWith(OpaqueTokenDefaults.BearerPrefix, StringComparison.OrdinalIgnoreCase)
+                ? header[OpaqueTokenDefaults.BearerPrefix.Length..].Trim()
+                : null;
+        }
+
+        return Request.Cookies.TryGetValue(SessionCookie.Name, out var cookie) && !string.IsNullOrWhiteSpace(cookie) ? cookie : null;
+    }
 }

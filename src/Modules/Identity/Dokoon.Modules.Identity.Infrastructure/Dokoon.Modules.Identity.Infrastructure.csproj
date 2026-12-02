@@ -4,4 +4,7 @@
     <ProjectReference Include="../Dokoon.Modules.Identity.Application/Dokoon.Modules.Identity.Application.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="StackExchange.Redis" />
+  </ItemGroup>
 </Project>
