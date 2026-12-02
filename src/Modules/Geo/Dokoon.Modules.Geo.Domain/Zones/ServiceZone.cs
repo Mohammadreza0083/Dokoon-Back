@@ -19,7 +19,33 @@ public sealed class ServiceZone : AggregateRoot<Guid>
     public bool IsActive { get; private set; }
 
     /// <summary>A new zone is active. Throws for a wrong SRID, an invalid or empty area, or a bad name.</summary>
-    public static ServiceZone Create(Guid cityId, string name, MultiPolygon area) => throw new NotImplementedException();
+    public static ServiceZone Create(Guid cityId, string name, MultiPolygon area)
+    {
+        ArgumentNullException.ThrowIfNull(area);
+        if (cityId == Guid.Empty)
+        {
+            throw new ArgumentException("A zone belongs to a city.", nameof(cityId));
+        }
 
-    public void Deactivate() => throw new NotImplementedException();
+        if (area.SRID != Cities.City.Srid)
+        {
+            throw new ArgumentException($"The area must use SRID {Cities.City.Srid}.", nameof(area));
+        }
+
+        if (area.IsEmpty || !area.IsValid)
+        {
+            throw new ArgumentException("The area must be a valid, non-empty multipolygon.", nameof(area));
+        }
+
+        return new ServiceZone
+        {
+            Id = Ids.New(),
+            CityId = cityId,
+            Name = GeoNames.Clean(name, MaxNameLength, nameof(name)),
+            Area = area,
+            IsActive = true,
+        };
+    }
+
+    public void Deactivate() => IsActive = false;
 }

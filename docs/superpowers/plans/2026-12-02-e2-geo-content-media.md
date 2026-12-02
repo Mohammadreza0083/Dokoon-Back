@@ -101,6 +101,13 @@
 - [ ] **قدم ۷ — سیم‌کشی:** `GeoModule` به `modules` در `Program.cs`، اسمبلی Application به `AddDokoonApplication`، bundle `efbundle-geo` در Dockerfile (هر دو مرحله و ENTRYPOINT)، fixture مشترک migration Geo را اجرا کند، k6: `perf/k6/geo/cities.js` و `zone-check.js`.
 - [ ] **قدم ۸ — تأیید:** `bash scripts/pre-pr.sh --image` صفر شکست؛ PR؛ `gh pr checks` سبز. کامیت: `feat(geo): add cities, service zones and zone check (KAN-32)`.
 
+**وضعیت: پیاده‌سازی شد (۲۰۲۶-۱۲-۰۲).** تصمیم‌های اجرا (Rulings):
+- **`geometry` نه `geography`:** `cities.center` = `geometry(Point,4326)`، `service_zones.area` = `geometry(MultiPolygon,4326)` با ایندکس GIST. محدوده‌ها کوچک‌اند و `ST_Covers` مسطح روی 4326 همان جواب را می‌دهد؛ اگر روزی فاصله‌ی متری لازم شد (پیشنهاد پیک B-38)، آنجا cast به geography.
+- **FK بین `service_zones.city_id` و `cities`:** هر دو در schema `geo`اند؛ قاعده‌ی «بدون FK» بین schemaهاست.
+- **هم‌پوشانی:** کمترین `SortOrder`، سپس نام.
+- **`/geo/zone-check`** احراز هویت می‌خواهد (قرارداد `security: []` ندارد)، budget سراسری؛ `/cities` ناشناس با budget `public`. پارامتر غایب/غیرعددی ← ۴۰۰ (binding)، خارج از بازه ← ۴۲۲.
+- **Dockerfile:** مرحله‌ی bundle حالا یک تابع `bundle <project> <startup> <context> <output>` دارد؛ هر ماژول تازه یک خط اضافه می‌کند. تست `DockerTests` همین شکل را چک می‌کند (با جهش: حذف `efbundle-geo` از ENTRYPOINT تست را قرمز می‌کند).
+
 ### Task B-17 (KAN-33): محتوا، app config و فهرست‌های data-driven
 
 **مسیرها:** `GET /v1/app/config` (ناشناس)، `GET /v1/content/{key}` (`about|terms|privacy`، ناشناس، ۴۰۴ اگر منتشر نشده)، `GET /v1/support/info` (ناشناس)، `GET /v1/r/doc-types` (policy رستوران)، `GET /v1/c/doc-types` (policy پیک)، `GET /v1/r/reject-reasons` (policy رستوران).

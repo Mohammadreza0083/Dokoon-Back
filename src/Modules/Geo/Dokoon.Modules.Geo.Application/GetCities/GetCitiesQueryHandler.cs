@@ -4,9 +4,11 @@ using Mediator;
 
 namespace Dokoon.Modules.Geo.Application.GetCities;
 
-#pragma warning disable CS9113 // red phase: removed with the implementation
 public sealed class GetCitiesQueryHandler(IGeoReadStore store) : IQueryHandler<GetCitiesQuery, Result<IReadOnlyList<CityDto>>>
 {
-    public ValueTask<Result<IReadOnlyList<CityDto>>> Handle(GetCitiesQuery query, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async ValueTask<Result<IReadOnlyList<CityDto>>> Handle(GetCitiesQuery query, CancellationToken cancellationToken)
+    {
+        var cities = await store.ListActiveCitiesAsync(cancellationToken);
+        return cities.Select(c => new CityDto(c.Id.ToString(), c.Name, new LatLngDto(c.Lat, c.Lng))).ToList();
+    }
 }

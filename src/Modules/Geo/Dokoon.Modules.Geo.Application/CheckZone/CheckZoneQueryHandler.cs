@@ -4,9 +4,17 @@ using Mediator;
 
 namespace Dokoon.Modules.Geo.Application.CheckZone;
 
-#pragma warning disable CS9113 // red phase: removed with the implementation
 public sealed class CheckZoneQueryHandler(IGeoReadStore store) : IQueryHandler<CheckZoneQuery, Result<ZoneCheckDto>>
 {
-    public ValueTask<Result<ZoneCheckDto>> Handle(CheckZoneQuery query, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async ValueTask<Result<ZoneCheckDto>> Handle(CheckZoneQuery query, CancellationToken cancellationToken)
+    {
+        var point = GeoPoint.Create(query.Lat, query.Lng);
+        if (point.IsFailure)
+        {
+            return point.Error;
+        }
+
+        var city = await store.FindCityAtAsync(point.Value, cancellationToken);
+        return new ZoneCheckDto(city is not null, city?.ToString());
+    }
 }
