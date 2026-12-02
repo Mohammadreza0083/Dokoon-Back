@@ -26,6 +26,7 @@ public sealed class DockerTests
     [Theory]
     [InlineData("PlatformDbContext", "efbundle-platform", "src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure")]
     [InlineData("IdentityDbContext", "efbundle-identity", "src/Modules/Identity/Dokoon.Modules.Identity.Infrastructure")]
+    [InlineData("GeoDbContext", "efbundle-geo", "src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure")]
     public void Every_module_context_gets_a_migration_bundle_that_the_migrations_image_runs(string context, string bundle, string project)
     {
         Dockerfile.ShouldContain($"-c {context}");

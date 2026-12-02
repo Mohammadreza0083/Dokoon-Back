@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
+    <PackageReference Include="NetTopologySuite" />
+  </ItemGroup>
+</Project>
