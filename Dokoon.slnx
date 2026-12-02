@@ -28,6 +28,7 @@
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/Identity/">
+    <Project Path="tests/Modules/Identity/Dokoon.Modules.Identity.HttpTests/Dokoon.Modules.Identity.HttpTests.csproj" />
     <Project Path="tests/Modules/Identity/Dokoon.Modules.Identity.IntegrationTests/Dokoon.Modules.Identity.IntegrationTests.csproj" />
     <Project Path="tests/Modules/Identity/Dokoon.Modules.Identity.Tests/Dokoon.Modules.Identity.Tests.csproj" />
   </Folder>

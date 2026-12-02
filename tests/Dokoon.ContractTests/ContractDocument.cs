@@ -26,7 +26,55 @@ public sealed class ContractDocument
         var yaml = new YamlStream();
         yaml.Load(new StringReader(File.ReadAllText(path)));
         var document = ToJson(yaml.Documents[0].RootNode)!.AsObject();
-        return new ContractDocument(document["components"]!["schemas"]!.AsObject());
+        var schemas = document["components"]!["schemas"]!.AsObject();
+        StripAnnotations(schemas, isPropertyMap: true);
+        return new ContractDocument(schemas);
+    }
+
+    /// <summary>OpenAPI 3.0 "nullable: true" is "type: [t, null]" in JSON Schema 2020-12.</summary>
+    private static void TranslateNullable(JsonObject schema)
+    {
+        if (schema["nullable"] is not JsonValue nullable)
+        {
+            return;
+        }
+
+        schema.Remove("nullable");
+        if (nullable.GetValueKind() == JsonValueKind.True && schema["type"] is JsonValue type)
+        {
+            schema["type"] = new JsonArray(JsonValue.Create(type.GetValue<string>()), JsonValue.Create("null"));
+        }
+    }
+
+    /// <summary>
+    /// Removes the OpenAPI-only "example" annotation, which the strict JSON Schema 2020-12 dialect refuses.
+    /// It never affects validation. Keys of a "properties" map are property names, not keywords, and stay.
+    /// </summary>
+    private static void StripAnnotations(JsonNode? node, bool isPropertyMap = false)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                if (!isPropertyMap)
+                {
+                    obj.Remove("example");
+                    TranslateNullable(obj);
+                }
+
+                foreach (var (key, child) in obj.ToList())
+                {
+                    StripAnnotations(child, isPropertyMap: !isPropertyMap && key == "properties");
+                }
+
+                break;
+            case JsonArray array:
+                foreach (var item in array)
+                {
+                    StripAnnotations(item);
+                }
+
+                break;
+        }
     }
 
     public EvaluationResults Validate(string schemaName, JsonNode instance)

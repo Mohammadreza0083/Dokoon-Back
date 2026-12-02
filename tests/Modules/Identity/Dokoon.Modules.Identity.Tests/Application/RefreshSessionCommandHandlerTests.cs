@@ -1,5 +1,6 @@
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Application.RefreshSession;
+using Dokoon.Modules.Identity.Application.SignIn;
 using Dokoon.Modules.Identity.Domain.Sessions;
 using Dokoon.Modules.Identity.Domain.Users;
 using Microsoft.Extensions.Time.Testing;
@@ -111,4 +112,19 @@ public sealed class RefreshSessionCommandHandlerTests
 
         (await Refresh("old-refresh")).Error.ShouldBe(CommonErrors.Unauthorized);
     }
+
+    [Fact]
+    public async Task A_token_of_another_app_is_refused_without_rotating_it()
+    {
+        var result = await Handler().Handle(new RefreshSessionCommand("old-refresh", ClientApp.Restaurant), CancellationToken.None);
+
+        result.Error.ShouldBe(CommonErrors.Unauthorized);
+        _current.RotatedAt.ShouldBeNull();
+        _sessions.DidNotReceiveWithAnyArgs().Add(default!);
+        await _revoker.DidNotReceiveWithAnyArgs().RevokeFamilyExceptAsync(default, default, default!, default, default);
+    }
+
+    [Fact]
+    public async Task A_token_of_the_same_app_rotates()
+        => (await Handler().Handle(new RefreshSessionCommand("old-refresh", ClientApp.Customer), CancellationToken.None)).IsSuccess.ShouldBeTrue();
 }

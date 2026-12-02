@@ -59,7 +59,12 @@ if (!app.Environment.IsDevelopment())
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
-    StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
+    StatusCodeSelector = ex => ex switch
+    {
+        BadHttpRequestException bad => bad.StatusCode,
+        ConcurrencyConflictException => StatusCodes.Status409Conflict, // a lost race, not a server fault
+        _ => StatusCodes.Status500InternalServerError,
+    },
 });
 app.UseStatusCodePages();
 app.UseMiddleware<RequestLoggingMiddleware>();

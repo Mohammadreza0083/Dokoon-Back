@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 
 namespace Dokoon.BuildingBlocks.Infrastructure.Persistence;
 
@@ -21,7 +22,19 @@ public sealed class EfUnitOfWork<TContext>(TContext context) : IUnitOfWork where
     public async Task CommitAsync(CancellationToken ct)
     {
         var transaction = _transaction ?? throw new InvalidOperationException("No open transaction.");
-        await context.SaveChangesAsync(ct);
+        try
+        {
+            await context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConcurrencyConflictException("A concurrency token changed before commit.", ex);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConcurrencyConflictException("A unique key was taken before commit.", ex);
+        }
+
         await transaction.CommitAsync(ct);
         await CloseAsync();
     }
