@@ -214,7 +214,7 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
         return new Uri(url);
     }
 
-    private async Task EnsureBucketAsync(CancellationToken ct)
+    public async Task EnsureBucketAsync(CancellationToken ct)
     {
         if (_bucketReady)
         {
@@ -233,6 +233,12 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
         _bucketReady = true;
     }
 
+    /// <summary>ListObjectsV2 with continuation tokens. E3 T6.</summary>
+    public IAsyncEnumerable<StoredObject> ListAsync(string prefix, CancellationToken ct) => throw new NotImplementedException();
+
+    /// <summary>E3 T6.</summary>
+    public Task DeleteAsync(string key, CancellationToken ct) => throw new NotImplementedException();
+
     public void Dispose()
     {
         _client.Dispose();
@@ -240,7 +246,9 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
     }
 }
 
-public sealed class UploadRepository(MediaDbContext db) : IUploadRepository, IUploadQuery
+// TDD skeleton (E3 T6): storage is used by SignedUrlAsync; remove this pragma with the implementation.
+#pragma warning disable CS9113
+public sealed class UploadRepository(MediaDbContext db, IObjectStorage storage) : IUploadRepository, IUploadQuery
 {
     public async Task AddAsync(Upload upload, CancellationToken ct)
     {
@@ -257,4 +265,12 @@ public sealed class UploadRepository(MediaDbContext db) : IUploadRepository, IUp
         var upload = await db.Uploads.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uploadId && u.OwnerId == ownerId, ct);
         return upload is null ? null : new UploadInfo(upload.Id, upload.StorageKey, upload.Format.ContentType());
     }
+
+    /// <summary>E3 T6: owner-scoped like <see cref="GetOwnedAsync"/>, signed for <see cref="MediaPolicy.SignedUrlLifetime"/>.</summary>
+    public Task<Uri?> SignedUrlAsync(Guid uploadId, Guid ownerId, CancellationToken ct) => throw new NotImplementedException();
+
+    /// <summary>E3 T6.</summary>
+    public Task<IReadOnlySet<string>> ExistingKeysAsync(IReadOnlyCollection<string> storageKeys, CancellationToken ct)
+        => throw new NotImplementedException();
 }
+#pragma warning restore CS9113

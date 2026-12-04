@@ -16,10 +16,22 @@ public interface IImageProcessor
     ValueTask<Result<ProcessedImage>> ReencodeAsync(byte[] input, ImageFormat format, CancellationToken ct);
 }
 
+/// <summary>An object as listed by the storage.</summary>
+public sealed record StoredObject(string Key, DateTimeOffset LastModified);
+
 /// <summary>S3-compatible object storage (SeaweedFS). Objects are private.</summary>
 public interface IObjectStorage
 {
     Task PutAsync(string key, byte[] content, string contentType, CancellationToken ct);
+
+    /// <summary>Creates the bucket when missing; safe to call many times (E3 T6: at start-up, not only on first put).</summary>
+    Task EnsureBucketAsync(CancellationToken ct);
+
+    /// <summary>Every object under <paramref name="prefix"/>, page by page.</summary>
+    IAsyncEnumerable<StoredObject> ListAsync(string prefix, CancellationToken ct);
+
+    /// <summary>Deletes one object; a missing object is not an error.</summary>
+    Task DeleteAsync(string key, CancellationToken ct);
 
     /// <summary>A GET URL on the public endpoint, valid for <paramref name="lifetime"/>.</summary>
     Uri SignedGetUrl(string key, TimeSpan lifetime);
@@ -30,4 +42,7 @@ public interface IUploadRepository
     /// <summary>Inserts and saves at once: the upload command runs without a unit of work.</summary>
     Task AddAsync(Upload upload, CancellationToken ct);
     Task<Upload?> GetOwnedAsync(Guid uploadId, Guid ownerId, CancellationToken ct);
+
+    /// <summary>The subset of <paramref name="storageKeys"/> that has an upload row (orphan cleanup, E3 T6).</summary>
+    Task<IReadOnlySet<string>> ExistingKeysAsync(IReadOnlyCollection<string> storageKeys, CancellationToken ct);
 }

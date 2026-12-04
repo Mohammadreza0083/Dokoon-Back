@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddSingleton<IObjectStorage>(sp => new S3ObjectStorage(
             configuration.GetSection("Storage").Get<MediaStorageOptions>() ?? throw new InvalidOperationException("Storage settings are required."),
             sp.GetService<TimeProvider>()));
+        // E3 T6: the implementation registers StorageBucketInitializer and OrphanObjectCleanup as hosted services.
         return services;
     }
 }

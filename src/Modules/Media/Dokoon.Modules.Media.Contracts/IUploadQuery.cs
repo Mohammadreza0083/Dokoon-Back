@@ -9,4 +9,10 @@ public sealed record UploadInfo(Guid Id, string StorageKey, string ContentType);
 public interface IUploadQuery
 {
     Task<UploadInfo?> GetOwnedAsync(Guid uploadId, Guid ownerId, CancellationToken ct);
+
+    /// <summary>
+    /// A signed GET URL (10 minutes) for the owner's own upload, or null for someone else's or an unknown id.
+    /// Other modules never sign storage keys themselves.
+    /// </summary>
+    Task<Uri?> SignedUrlAsync(Guid uploadId, Guid ownerId, CancellationToken ct);
 }
