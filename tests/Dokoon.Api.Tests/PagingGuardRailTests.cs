@@ -1,0 +1,64 @@
+using System.Collections;
+using Dokoon.Api.Tests.Infrastructure;
+using Dokoon.BuildingBlocks.Web.Paging;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dokoon.Api.Tests;
+
+/// <summary>E3 T0, project rule: a GET route that answers a plain array is either paged or explicitly exempt.</summary>
+public sealed class PagingGuardRailTests
+{
+    /// <summary>The small lists an admin curates. Anything else that returns an array must be paged.</summary>
+    private static readonly string[] KnownExempt = ["/v1/cities", "/v1/r/doc-types", "/v1/c/doc-types", "/v1/r/reject-reasons"];
+
+    private static RouteEndpoint[] Routes()
+    {
+        using var f = new DokoonApiFactory("Development");
+        _ = f.CreateClient();
+        return f.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToArray();
+    }
+
+    private static bool ReturnsArray(RouteEndpoint e)
+        => e.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>()
+            .Any(m => m.StatusCode == StatusCodes.Status200OK && m.Type is { } t && t != typeof(string) && typeof(IEnumerable).IsAssignableFrom(t));
+
+    private static bool IsGet(RouteEndpoint e)
+        => e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains("GET") == true;
+
+    [Fact]
+    public void Every_get_route_returning_an_array_is_marked_exempt_with_a_reason()
+    {
+        var offenders = Routes()
+            .Where(e => IsGet(e) && ReturnsArray(e))
+            .Where(e => e.Metadata.GetMetadata<PagingExemption>() is not { Reason.Length: > 0 })
+            .Select(e => e.RoutePattern.RawText)
+            .ToArray();
+
+        offenders.ShouldBeEmpty("return CursorPage<T>, or mark the route with ExemptFromPaging(reason)");
+    }
+
+    [Fact]
+    public void The_admin_curated_lists_are_the_known_exemptions()
+    {
+        var exempt = Routes()
+            .Where(e => e.Metadata.GetMetadata<PagingExemption>() is not null)
+            .Select(e => e.RoutePattern.RawText!)
+            .ToArray();
+
+        exempt.ShouldBe(KnownExempt, ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void An_exemption_needs_a_reason(string reason)
+    {
+        var app = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder().Build();
+        var route = Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapGet(app, "/x", () => Array.Empty<int>());
+
+        Should.Throw<ArgumentException>(() => route.ExemptFromPaging(reason));
+    }
+}
