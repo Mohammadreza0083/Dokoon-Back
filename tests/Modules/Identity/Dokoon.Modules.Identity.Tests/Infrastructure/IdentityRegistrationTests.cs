@@ -112,4 +112,17 @@ public sealed class IdentityRegistrationTests
         scope.ServiceProvider.GetServices<IIntegrationEventConsumer<SubjectReinstated>>().ShouldHaveSingleItem().ShouldBeOfType<SubjectReinstatedConsumer>();
         scope.ServiceProvider.GetRequiredService<IMessageInbox>().ShouldBeOfType<IdentityMessageInbox>();
     }
+
+    [Fact]
+    public void Admin_services_are_registered_and_the_bootstrapper_runs_at_start()
+    {
+        using var sp = Build("Development", null);
+        using var scope = sp.CreateScope();
+
+        scope.ServiceProvider.GetRequiredService<Dokoon.BuildingBlocks.Application.Security.IPermissionChecker>()
+            .ShouldBeOfType<Dokoon.Modules.Identity.Infrastructure.Admins.AdminPermissionChecker>();
+        scope.ServiceProvider.GetRequiredService<Dokoon.Modules.Identity.Application.Admins.IPasswordHasher>()
+            .ShouldBeOfType<Dokoon.Modules.Identity.Infrastructure.Admins.Pbkdf2PasswordHasher>();
+        sp.GetServices<IHostedService>().OfType<Dokoon.Modules.Identity.Infrastructure.Admins.AdminBootstrapper>().Count().ShouldBe(1);
+    }
 }

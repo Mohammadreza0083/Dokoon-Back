@@ -98,6 +98,9 @@ public sealed partial class SessionRevoker(
         return hashes.Count;
     }
 
+    public Task<int> RevokeAllForUserExceptAsync(Guid userId, Guid exceptSessionId, string reason, DateTimeOffset now, CancellationToken ct)
+        => throw new NotImplementedException();
+
     // The revocation is already committed; a cache outage must not turn a logout into an error. The
     // entry can then live for at most its short TTL.
     private async Task EvictAsync(List<string> hashes, CancellationToken ct)

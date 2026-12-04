@@ -18,5 +18,9 @@ public sealed class IdentityModule : IModule
         => services.AddIdentityInfrastructure(configuration, environment);
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1) => AuthEndpoints.Map(v1);
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        AuthEndpoints.Map(v1);
+        AdminEndpoints.Map(v1);
+    }
 }

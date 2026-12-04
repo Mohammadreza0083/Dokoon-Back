@@ -4,10 +4,12 @@ using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.BuildingBlocks.Infrastructure.Inbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Application.Sessions;
 using Dokoon.Modules.Identity.Application.VerifyOtp;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
+using Dokoon.Modules.Identity.Infrastructure.Admins;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Sessions;
@@ -71,7 +73,20 @@ public static class DependencyInjection
         });
 
         AddSessions(services, configuration);
+        AddAdmins(services, configuration);
         return services;
+    }
+
+    private static void AddAdmins(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<AdminOptions>().Configure(o => configuration.GetSection(AdminOptions.Section).Bind(o));
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddScoped<IAdminUserRepository, AdminUserRepository>();
+        services.AddScoped<IAdminLockout, AdminLockout>();
+        services.AddScoped<IAuditLog, AuditLog>();
+        services.AddScoped<IAdminSetupTokens, AdminSetupTokens>();
+        services.AddScoped<IPermissionChecker, AdminPermissionChecker>();
+        // E3 T4: the implementation registers AdminBootstrapper as a hosted service.
     }
 
     private static void AddSessions(IServiceCollection services, IConfiguration configuration)

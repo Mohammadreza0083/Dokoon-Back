@@ -26,8 +26,17 @@ public sealed class AuthorizationGuardRailTests
         _ = f.CreateClient();
         var endpoints = f.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>();
 
-        var admin = endpoints.Where(e => e.RoutePattern.RawText!.TrimStart('/').StartsWith("v1/admin")
-                                      || e.RoutePattern.RawText!.TrimStart('/').StartsWith("admin")).ToArray();
+        // The only anonymous admin routes: the three sign-in steps (E3 T4). Nothing else may join this list.
+        string[] signIn = ["v1/admin/auth/otp/request", "v1/admin/auth/verify", "v1/admin/auth/password"];
+        var routes = endpoints.ToArray();
+        foreach (var path in signIn)
+        {
+            routes.ShouldContain(e => e.RoutePattern.RawText!.TrimStart('/') == path && e.Metadata.GetMetadata<IAllowAnonymous>() != null, path);
+        }
+
+        var admin = routes.Where(e => (e.RoutePattern.RawText!.TrimStart('/').StartsWith("v1/admin")
+                                       || e.RoutePattern.RawText!.TrimStart('/').StartsWith("admin"))
+                                      && !signIn.Contains(e.RoutePattern.RawText!.TrimStart('/'))).ToArray();
         foreach (var e in admin)
         {
             e.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull(e.RoutePattern.RawText);

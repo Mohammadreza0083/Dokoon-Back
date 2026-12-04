@@ -48,6 +48,9 @@ public interface ISessionRevoker
     /// Returns how many sessions were revoked.
     /// </summary>
     Task<int> RevokeAllForUserAsync(Guid userId, string reason, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>As <see cref="RevokeAllForUserAsync"/>, but keeps <paramref name="exceptSessionId"/> (admin password change, E3 T4).</summary>
+    Task<int> RevokeAllForUserExceptAsync(Guid userId, Guid exceptSessionId, string reason, DateTimeOffset now, CancellationToken ct);
 }
 
 /// <summary>
