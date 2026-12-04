@@ -2,7 +2,8 @@ using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Identity.Domain.Users;
 
-public enum UserStatus { Active, Suspended }
+/// <summary>Deleted is final: the row stays for audit, the phone number is free for a brand-new user.</summary>
+public enum UserStatus { Active, Suspended, Deleted }
 
 /// <summary>One person, identified by a verified mobile number. The same number may use several audiences.</summary>
 public sealed class User : AggregateRoot<Guid>
@@ -13,10 +14,30 @@ public sealed class User : AggregateRoot<Guid>
     public UserStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>Set once, when the account is deleted (B-19). Null for every other status.</summary>
+    public DateTimeOffset? DeletedAt { get; private set; }
+
     public bool IsActive => Status == UserStatus.Active;
 
-    /// <summary>Minimal for now; the ban/suspend mechanism with instant session revocation is B-15.</summary>
-    public void Suspend() => Status = UserStatus.Suspended;
+    /// <summary>A ban (B-15). Sessions are revoked by the caller; a deleted user stays deleted.</summary>
+    public void Suspend()
+    {
+        if (Status == UserStatus.Deleted)
+        {
+            return;
+        }
+
+        Status = UserStatus.Suspended;
+    }
+
+    /// <summary>Lifts a ban. No effect on an active or a deleted user.</summary>
+    public void Reinstate() => throw new NotImplementedException();
+
+    /// <summary>
+    /// The customer deleted the account. Idempotent: a second call keeps the first <see cref="DeletedAt"/>.
+    /// The phone stays on the row for audit; lookups by phone skip deleted users.
+    /// </summary>
+    public void Delete(DateTimeOffset now) => throw new NotImplementedException();
 
     public static User Register(PhoneNumber phone, DateTimeOffset now)
     {

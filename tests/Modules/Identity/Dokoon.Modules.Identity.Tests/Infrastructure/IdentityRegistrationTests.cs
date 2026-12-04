@@ -1,4 +1,6 @@
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Infrastructure;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Sessions;
@@ -97,5 +99,16 @@ public sealed class IdentityRegistrationTests
         using var sp = Build("Development", null);
         using var scope = sp.CreateScope();
         scope.ServiceProvider.GetKeyedService<Dokoon.BuildingBlocks.Application.IUnitOfWork>("Identity").ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Suspension_events_have_consumers_and_the_inbox_is_registered()
+    {
+        using var sp = Build("Development", null);
+        using var scope = sp.CreateScope();
+
+        scope.ServiceProvider.GetServices<IIntegrationEventConsumer<SubjectSuspended>>().ShouldHaveSingleItem().ShouldBeOfType<SubjectSuspendedConsumer>();
+        scope.ServiceProvider.GetServices<IIntegrationEventConsumer<SubjectReinstated>>().ShouldHaveSingleItem().ShouldBeOfType<SubjectReinstatedConsumer>();
+        scope.ServiceProvider.GetRequiredService<IMessageInbox>().ShouldBeOfType<IdentityMessageInbox>();
     }
 }

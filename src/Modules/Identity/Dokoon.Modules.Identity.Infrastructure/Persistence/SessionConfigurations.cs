@@ -16,8 +16,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Ignore(x => x.IsActive);
 
-        // One person per number: parallel first sign-ins cannot create two.
-        builder.HasIndex(x => x.Phone).IsUnique();
+        // One live person per number: parallel first sign-ins cannot create two. A deleted user keeps the
+        // number on the row (audit) but leaves it free for the next sign-up (E3 T1).
+        builder.HasIndex(x => x.Phone).IsUnique().HasFilter("status <> 'Deleted'");
     }
 }
 

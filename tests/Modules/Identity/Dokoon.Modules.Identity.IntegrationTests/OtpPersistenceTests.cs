@@ -4,6 +4,7 @@ using Dokoon.Modules.Identity.Application.RequestOtp;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Dokoon.Modules.Identity.Infrastructure.Sessions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Identity.IntegrationTests;
@@ -185,7 +186,7 @@ public sealed class OtpPersistenceTests(PostgresFixture db) : IAsyncLifetime
             await using var context = Context(db.App);
             var unitOfWork = new EfUnitOfWork<IdentityDbContext>(context);
             var handler = new RequestOtpCommandHandler(
-                new OtpChallengeRepository(context), new RandomOtpCodeGenerator(), new OtpHasher(), sms, TimeProvider.System);
+                new OtpChallengeRepository(context), new RandomOtpCodeGenerator(), new OtpHasher(), sms, new UserRepository(context), TimeProvider.System);
 
             await unitOfWork.BeginAsync(Ct);
             var result = await handler.Handle(new RequestOtpCommand(phone, null, null), Ct);

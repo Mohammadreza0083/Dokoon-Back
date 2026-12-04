@@ -16,6 +16,7 @@ public interface ITokenService
 public interface IUserRepository
 {
     void Add(User user);
+    /// <summary>The live user of the number. Deleted users are skipped: their number belongs to the next sign-up.</summary>
     Task<User?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct);
     Task<User?> GetByIdAsync(Guid id, CancellationToken ct);
 }
@@ -39,4 +40,21 @@ public interface ISessionRevoker
 
     /// <summary>Revokes every live session of the family except <paramref name="exceptSessionId"/>, which the caller holds locked.</summary>
     Task RevokeFamilyExceptAsync(Guid familyId, Guid exceptSessionId, string reason, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>
+    /// Revokes every live session of every family of the user (ban, account deletion) on its own
+    /// connection, so a rollback of the caller cannot bring them back, and evicts every cache entry.
+    /// Returns how many sessions were revoked.
+    /// </summary>
+    Task<int> RevokeAllForUserAsync(Guid userId, string reason, DateTimeOffset now, CancellationToken ct);
+}
+
+/// <summary>
+/// Remembers which integration events this module already applied. Works inside the command's
+/// transaction, so a rolled-back command leaves the event unprocessed and it is retried.
+/// </summary>
+public interface IMessageInbox
+{
+    /// <returns>True the first time; false when <paramref name="consumer"/> already handled <paramref name="messageId"/>.</returns>
+    Task<bool> TryMarkProcessedAsync(Guid messageId, string consumer, CancellationToken ct);
 }

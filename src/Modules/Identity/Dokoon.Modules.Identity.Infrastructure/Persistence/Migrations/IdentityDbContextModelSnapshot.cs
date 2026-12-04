@@ -245,6 +245,10 @@ namespace Dokoon.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -262,7 +266,8 @@ namespace Dokoon.Modules.Identity.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Phone")
                         .IsUnique()
-                        .HasDatabaseName("ix_users_phone");
+                        .HasDatabaseName("ix_users_phone")
+                        .HasFilter("status <> 'Deleted'");
 
                     b.ToTable("users", "identity");
                 });
