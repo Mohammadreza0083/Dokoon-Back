@@ -9,6 +9,16 @@ public interface ISmsSender
     Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct);
 }
 
+/// <summary>
+/// Encrypts an OTP code for the outbox payload (Data Protection, purpose-bound, expires with the OTP).
+/// <see cref="Unprotect"/> returns null for a tampered or expired value; it never throws for bad input.
+/// </summary>
+public interface IOtpCodeProtector
+{
+    string Protect(string code);
+    string? Unprotect(string protectedCode);
+}
+
 /// <summary>Random digits in production; a fixed code is allowed only in Development and Staging.</summary>
 public interface IOtpCodeGenerator
 {

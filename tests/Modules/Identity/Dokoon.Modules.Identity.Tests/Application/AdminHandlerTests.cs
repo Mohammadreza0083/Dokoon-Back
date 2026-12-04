@@ -23,7 +23,7 @@ public sealed class AdminHandlerTests
     private readonly IOtpAttemptGate _gate = Substitute.For<IOtpAttemptGate>();
     private readonly IOtpHasher _otpHasher = Substitute.For<IOtpHasher>();
     private readonly IOtpCodeGenerator _generator = Substitute.For<IOtpCodeGenerator>();
-    private readonly ISmsSender _sms = Substitute.For<ISmsSender>();
+    private readonly IOtpCodeProtector _protector = Substitute.For<IOtpCodeProtector>();
     private readonly IUserRepository _users = Substitute.For<IUserRepository>();
     private readonly ISessionRepository _sessions = Substitute.For<ISessionRepository>();
     private readonly ITokenService _tokens = Substitute.For<ITokenService>();
@@ -207,13 +207,13 @@ public sealed class AdminHandlerTests
     public async Task Non_admin_phone_gets_the_generic_otp_response()
     {
         _admins.GetByPhoneAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>()).Returns((AdminUser?)null);
-        var handler = new RequestAdminOtpCommandHandler(_admins, _challenges, _generator, _otpHasher, _sms, _clock);
+        var handler = new RequestAdminOtpCommandHandler(_admins, _challenges, _generator, _otpHasher, _protector, _clock);
 
         var stranger = await handler.Handle(new RequestAdminOtpCommand("09129990000", "10.0.0.1", null), CancellationToken.None);
 
         stranger.IsSuccess.ShouldBeTrue();
         stranger.Value.CodeLength.ShouldBe(OtpPolicy.CodeLength);
-        await _sms.DidNotReceiveWithAnyArgs().SendOtpAsync(default!, default!, default);
+        _protector.DidNotReceiveWithAnyArgs().Protect(default!);
         _challenges.DidNotReceiveWithAnyArgs().Add(default!);
     }
 
@@ -222,12 +222,13 @@ public sealed class AdminHandlerTests
     {
         _generator.Next().Returns("4821");
         _otpHasher.Hash("4821").Returns("hashed-4821");
-        var handler = new RequestAdminOtpCommandHandler(_admins, _challenges, _generator, _otpHasher, _sms, _clock);
+        _protector.Protect("4821").Returns("protected-4821");
+        var handler = new RequestAdminOtpCommandHandler(_admins, _challenges, _generator, _otpHasher, _protector, _clock);
 
         var result = await handler.Handle(new RequestAdminOtpCommand(RawPhone, "10.0.0.1", null), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        await _sms.Received(1).SendOtpAsync(Arg.Any<PhoneNumber>(), "4821", Arg.Any<CancellationToken>());
+        _challenges.Received(1).Add(Arg.Is<OtpChallenge>(c => c.DomainEvents.OfType<OtpSmsRequested>().Single().ProtectedCode == "protected-4821"));
     }
 
     [Fact]

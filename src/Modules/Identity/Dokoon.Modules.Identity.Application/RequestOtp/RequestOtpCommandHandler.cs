@@ -15,6 +15,7 @@ public sealed class RequestOtpCommandHandler(
     IOtpCodeGenerator generator,
     IOtpHasher hasher,
     ISmsSender sms,
+    IOtpCodeProtector protector,
     IUserRepository users,
     TimeProvider clock) : ICommandHandler<RequestOtpCommand, Result<OtpRequested>>
 {

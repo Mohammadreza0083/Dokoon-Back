@@ -1,3 +1,4 @@
+using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -9,6 +10,7 @@ public sealed class IdentityOptions
     public const string Section = "Identity";
     public const string FakeSmsProvider = "Fake";
     public const string KavenegarSmsProvider = "Kavenegar";
+    public const string SmsIrSmsProvider = "SmsIr";
 
     /// <summary>
     /// Server-side key of the token hashes, base64 of at least 32 random bytes. Required in every environment.
@@ -21,6 +23,16 @@ public sealed class IdentityOptions
 
     /// <summary>"Fake" outside Production; the real provider is an owner decision (B-11 is blocked-by-decision).</summary>
     public string SmsProvider { get; set; } = FakeSmsProvider;
+
+    /// <summary>
+    /// Optional second provider, tried when the first fails (owner decision 10: Kavenegar first, sms.ir second).
+    /// Must differ from <see cref="SmsProvider"/>, must not be Fake outside Development and Staging, and needs
+    /// its own key and template (fail-closed). E3 T5: validated by the implementation.
+    /// </summary>
+    public string? SmsFallbackProvider { get; set; }
+
+    public KavenegarOptions Kavenegar { get; set; } = new();
+    public SmsIrOptions SmsIr { get; set; } = new();
 
     public const int MinTokenHashKeyBytes = 32;
 

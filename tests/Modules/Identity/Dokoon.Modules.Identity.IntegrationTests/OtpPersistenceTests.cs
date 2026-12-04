@@ -12,6 +12,9 @@ namespace Dokoon.Modules.Identity.IntegrationTests;
 [Collection(nameof(PostgresCollection))]
 public sealed class OtpPersistenceTests(PostgresFixture db) : IAsyncLifetime
 {
+    private static readonly DataProtectionOtpCodeProtector Protector =
+        new(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System);
+
     private static readonly DateTimeOffset Now = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -186,7 +189,7 @@ public sealed class OtpPersistenceTests(PostgresFixture db) : IAsyncLifetime
             await using var context = Context(db.App);
             var unitOfWork = new EfUnitOfWork<IdentityDbContext>(context);
             var handler = new RequestOtpCommandHandler(
-                new OtpChallengeRepository(context), new RandomOtpCodeGenerator(), new OtpHasher(), sms, new UserRepository(context), TimeProvider.System);
+                new OtpChallengeRepository(context), new RandomOtpCodeGenerator(), new OtpHasher(), sms, Protector, new UserRepository(context), TimeProvider.System);
 
             await unitOfWork.BeginAsync(Ct);
             var result = await handler.Handle(new RequestOtpCommand(phone, null, null), Ct);
@@ -195,6 +198,10 @@ public sealed class OtpPersistenceTests(PostgresFixture db) : IAsyncLifetime
         }));
 
         results.Count(r => r.IsSuccess).ShouldBe(1);
-        sms.Sent.Count.ShouldBe(1);
+        // E3 T5: nothing is sent inside the transaction; exactly one SMS request waits in the outbox.
+        sms.Sent.ShouldBeEmpty();
+        await using var read = Context(db.App);
+        (await read.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM identity.outbox_messages WHERE type LIKE '%OtpSmsRequested%' AND payload LIKE {"%" + phone + "%"}").SingleAsync(Ct))
+            .ShouldBe(1);
     }
 }

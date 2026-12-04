@@ -10,8 +10,9 @@ using Mediator;
 
 namespace Dokoon.Modules.Identity.Application.Admins;
 
+/// <remarks>Same challenge store, code generator and outbox SMS path as the customer flow (E3 T5); only admins get a code.</remarks>
 public sealed class RequestAdminOtpCommandHandler(
-    IAdminUserRepository admins, IOtpChallengeRepository challenges, IOtpCodeGenerator generator, IOtpHasher hasher, ISmsSender sms, TimeProvider clock)
+    IAdminUserRepository admins, IOtpChallengeRepository challenges, IOtpCodeGenerator generator, IOtpHasher hasher, IOtpCodeProtector protector, TimeProvider clock)
     : ICommandHandler<RequestAdminOtpCommand, Result<OtpRequested>>
 {
     public async ValueTask<Result<OtpRequested>> Handle(RequestAdminOtpCommand command, CancellationToken cancellationToken)
