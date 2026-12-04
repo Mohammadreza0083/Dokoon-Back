@@ -157,3 +157,66 @@ Epic E1 (KAN-5) در Jira «In Progress» می‌ماند چون KAN-30 و KAN-3
 ## ۶. Jira
 - به‌روزرسانی ۲۰۲۶-۱۲-۰۲: KAN-27، 28، 29، 32، 33، 34 و Epicهای KAN-4 و KAN-6 ← Done.
 - KAN-30 و KAN-31 در Jira زیر E1 می‌مانند (انتقال فقط در این سند). با شروع هر تسک: In Progress؛ با PR: Testing؛ با مرج: Done.
+
+---
+
+## ۷. تحویل به اجراکننده (Sonnet) — وضعیت ۲۰۲۶-۱۲-۰۴
+
+همه‌ی تست‌های قرمز و اسکلت‌ها نوشته و commit شده‌اند. کار اجراکننده: سبز کردن تست‌ها **بدون عوض کردن تست** (اگر تستی غلط است، دلیل را در Rulings بنویس و از مالک بپرس).
+
+### پشته‌ی برانچ‌ها (هر کدام روی قبلی)
+| ترتیب | برانچ | worktree | commit | محتوا |
+|---|---|---|---|---|
+| 1 | `feature/KAN-7-e3-groundwork` | `.worktrees/KAN-7` | `3632cda` | T0: Specification، صفحه‌بندی، seed توسعه + همین پلن |
+| 2 | `feature/KAN-31-revocation` | `.worktrees/KAN-31` | `c868754` | T1: outbox dispatcher، `SubjectSuspended`، ابطال آنی |
+| 3 | `feature/KAN-35-customer-profile` | `.worktrees/KAN-35` | `483e8cc` | T2: ماژول Customers، پروفایل، حذف حساب |
+| 4 | `feature/KAN-36-addresses` | `.worktrees/KAN-36` | `7200254` | T3: آدرس‌ها |
+| 5 | `feature/KAN-30-admin-auth` | `.worktrees/KAN-30` | `e4f148f` | T4: ادمین، `PermissionBehavior`، audit |
+| 6 | `feature/KAN-5-identity-debts` | `.worktrees/KAN-5` | `5b8a0bc` | T5: SMS از outbox، کاوه‌نگار + sms.ir + fallback، پاک‌سازی |
+| 7 | `feature/KAN-34-media-followups` | `.worktrees/KAN-34` | `46e73d9` | T6: EXIF، self-test، orphan cleanup، URL امضاشده، 413 |
+| 8 | `feature/KAN-7-map-providers` | `.worktrees/KAN-7-maps` | `a1e7bd7` | نشان + بلد (reverse geocode، distance matrix) |
+
+- ترتیب اجرا همین ترتیب است. بعد از سبز شدن هر برانچ، برانچ‌های بالاتر با `git rebase --update-refs` روی آن جابه‌جا شوند (یا یکی‌یکی `git rebase <پایین‌تر>`).
+- PR هر برانچ base = برانچ پایینی. مرج فقط با مالک.
+- فایل‌های `contracts/*.yaml` gitignore هستند: در هر worktree تازه از ریشه کپی شوند، وگرنه تست‌های قرارداد شکست می‌خورند.
+
+### الگوی اسکلت
+- متدهای اسکلت `throw new NotImplementedException()` دارند. فایل‌هایی که پارامتر سازنده‌ی خوانده‌نشده دارند با این دو خط شروع می‌شوند و هنگام پیاده‌سازی **باید این pragma حذف شود**:
+  `// TDD skeleton (E3): ...` و `#pragma warning disable CS9113`. با `grep -rn "TDD skeleton" src` همه پیدا می‌شوند؛ در پایان E3 نباید هیچ‌کدام بماند.
+- validatorها، پیکربندی EF، migrationها، wiring و endpointهای لاغر واقعی‌اند؛ دست نزنید مگر تست بخواهد.
+
+### کارهایی که فقط در wiring مانده (تست‌ها انتظارشان را دارند)
+- ثبت سرویس‌های غیرفعال: `AdminBootstrapper`، `OtpSmsConsumer`، `AddOutboxDispatcher<IdentityDbContext>` و `<CustomersDbContext>`، `IdentityCleanup`، `AccountAnonymizer`، `StorageBucketInitializer`، `OrphanObjectCleanup`، `MapOptionsValidator` با `ValidateOnStart`، و consumerهای `SubjectSuspended`/`SubjectReinstated`.
+- migration تازه‌ی Identity: `REVOKE UPDATE, DELETE ON identity.audit_entries FROM dokoon_app` (audit فقط افزودنی).
+- `RequestOtpCommandHandler`: پارامتر `ISmsSender` حذف شود؛ ارسال فقط از outbox (`OtpSmsRequested` ← `OtpSmsConsumer`). تست‌های HTTP که بلافاصله `FakeSmsSender.Sent` را می‌خوانند باید منتظر dispatch بمانند (poll کوتاه، نه `Task.Delay` ثابت).
+- `DokoonApiFactory` در Production کاوه‌نگار را برمی‌دارد: کلید و template مصنوعی در زمان اجرا بسازد (نه رشته‌ی ثابت؛ gitleaks).
+- validator گزینه‌های Identity: `SmsProvider` و `SmsFallbackProvider` فقط از `{Fake, Kavenegar, SmsIr}`، fallback ≠ اصلی، و کلید/template provider انتخاب‌شده الزامی (Fake در Production ممنوع، مثل قبل).
+- کلیدهای env تازه در `docker-compose*.yml`؛ `efbundle-customers` در Dockerfile.
+- `--self-test-media` در `Program.cs`، `ci.yml` و `scripts/pre-pr.sh`.
+- 413: بدنه‌ی problem با کد `UPLOAD_TOO_LARGE` (نه 413 خالی Kestrel).
+- Data Protection: کلیدها باید بین نمونه‌ها مشترک و پایدار باشند (`PersistKeysToDbContext` یا دایرکتوری volume)؛ وگرنه کد OTP محافظت‌شده بعد از restart باز نمی‌شود.
+
+### نکته‌های ارائه‌دهنده‌ها (قبل از پیاده‌سازی با مستند رسمی تطبیق داده شود)
+- **کاوه‌نگار:** `GET {BaseUrl}/v1/{ApiKey}/verify/lookup.json?receptor=..&token=..&template=..`؛ وضعیت در `return.status` (۲۰۰ = موفق). کلید در URL است ← لاگ HttpClient حذف شده (`RemoveAllLoggers`)؛ همین بماند.
+- **sms.ir:** `POST {BaseUrl}/v1/send/verify` با هدر `X-API-KEY` و بدنه‌ی `{mobile, templateId, parameters:[{name:"CODE", value}]}`؛ `status == 1` موفق.
+- **fallback:** خطای اصلی (`SmsDeliveryException` یا timeout) ← provider دوم؛ شکست هر دو ← exception تا outbox دوباره تلاش کند.
+- **نشان:** هدر `Api-Key`؛ `GET /v5/reverse?lat&lng`؛ `GET /v1/distance-matrix?type=car|motorcycle&origins=lat,lng|..&destinations=..`.
+- **بلد:** هدر `Authorization: Bearer`؛ reverse با `?location=lng,lat` (ترتیب برعکس نشان — تست این را می‌سنجد).
+- خطاها: `MAPS_UNAVAILABLE`، `ADDRESS_NOT_FOUND`، `MAPS_TOO_MANY_POINTS`. `Maps__Enabled=false` پیش‌فرض است.
+
+### گیرها
+- `dotnet build` هر بار فقط یک پروژه/solution می‌گیرد (MSB1008).
+- EF: `dotnet ef migrations add <Name> -p <Infra> -s src/Bootstrapper/Dokoon.Api -c <Ctx> -o Persistence/Migrations`.
+- در `DidNotReceiveWithAnyArgs` توکن `default` ندهید (xUnit1051)؛ `Arg.Any<CancellationToken>()`.
+- نام نوعی که با `Permission` تمام شود CA1711 می‌دهد.
+- اعضای public بدون XML doc ← CS1591/CS1573.
+- ارقام فارسی در heredoc: بعد از نوشتن `bash scripts/verify-repo.sh`؛ پروژه‌ی یکپارچه `Microsoft.Extensions.Time.Testing` ندارد (`FixedClock` محلی).
+- `dotnet format` قبل از commit (ENDOFLINE/IMPORTS).
+
+### Rulings (هنگام تست‌نویسی)
+- ارائه‌دهنده‌ی پیامک: کاوه‌نگار (اصلی) و sms.ir (fallback) به انتخاب مالک؛ `Fake` فقط توسعه/تست.
+- آداپتورهای نقشه (نشان/بلد) با اینکه متن بالای این سند آن‌ها را خارج از E3 می‌دانست، به درخواست مالک در E3 آمدند (برانچ ۸). Contract در `Geo.Contracts/Maps.cs`؛ فراخوانی از ماژول‌های دیگر فقط از همین interfaceها.
+- challengeهای OTP ادمین در همان `otp_challenges` مشترک‌اند (به audience بسته نیستند)؛ عامل دوم ادمین رمز عبور است.
+- ادمین اول از env (`Admin__BootstrapPhone`/`Admin__BootstrapPassword`)؛ ادمین‌های بعدی بعد از اولین ورود با setup token (۱۰ دقیقه) رمز می‌گذارند. hash رمز: PBKDF2-SHA256، ۶۰۰٬۰۰۰ دور، قالب `v1$iter$salt$hash`، مقایسه‌ی زمان-ثابت.
+- تغییر رمز ادمین همه‌ی نشست‌های دیگرش را باطل می‌کند (`RevokeAllForUserExceptAsync`).
+- مسیرهای ناشناس مجاز در `AuthorizationGuardRailTests`/`AnonymousAllowListTests` فهرست صریح دارند؛ هر مسیر ناشناس تازه باید آگاهانه به آن فهرست اضافه شود.
