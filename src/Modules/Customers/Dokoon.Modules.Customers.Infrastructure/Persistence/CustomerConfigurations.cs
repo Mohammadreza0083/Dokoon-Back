@@ -1,3 +1,4 @@
+using Dokoon.Modules.Customers.Domain.Addresses;
 using Dokoon.Modules.Customers.Domain.Devices;
 using Dokoon.Modules.Customers.Domain.Profiles;
 using Microsoft.EntityFrameworkCore;
@@ -44,5 +45,26 @@ internal sealed class PushDeviceConfiguration : IEntityTypeConfiguration<PushDev
         builder.Property(x => x.TokenCipher).IsRequired();
         builder.HasIndex(x => x.TokenHash).IsUnique();
         builder.HasIndex(x => new { x.UserId, x.LastSeenAt });
+    }
+}
+
+internal sealed class AddressConfiguration : IEntityTypeConfiguration<Address>
+{
+    public void Configure(EntityTypeBuilder<Address> builder)
+    {
+        builder.ToTable("addresses");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Ignore(x => x.Location);
+        builder.Ignore(x => x.IsDeleted);
+        builder.Property(x => x.Title).HasMaxLength(Address.TitleMaxLength).IsRequired();
+        builder.Property(x => x.FullText).HasMaxLength(Address.FullTextMaxLength).IsRequired();
+        builder.Property(x => x.Plaque).HasMaxLength(Address.PlaqueMaxLength);
+        builder.Property(x => x.Unit).HasMaxLength(Address.UnitMaxLength);
+        builder.Property(x => x.RecipientName).HasMaxLength(Address.RecipientNameMaxLength).IsRequired();
+        builder.Property(x => x.RecipientPhone).HasMaxLength(16).IsRequired();
+
+        // The paging order of OwnedAddressesSpec, over live rows only.
+        builder.HasIndex(x => new { x.UserId, x.CreatedAt, x.Id }).HasFilter("deleted_at IS NULL");
     }
 }

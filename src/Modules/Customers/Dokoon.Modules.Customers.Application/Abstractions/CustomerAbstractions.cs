@@ -61,3 +61,17 @@ public interface IInviteTemplate
     string LinkFor(string code);
     string TextFor(string code);
 }
+
+public interface IAddressRepository
+{
+    /// <summary>Serializes address writes of one customer (transaction-scoped lock) until commit.</summary>
+    Task LockOwnerAsync(Guid userId, CancellationToken ct);
+
+    Task<int> CountLiveAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>Applies the specification (criteria, ordering, take) on the database.</summary>
+    Task<IReadOnlyList<Dokoon.Modules.Customers.Domain.Addresses.Address>> ListAsync(
+        Dokoon.BuildingBlocks.Application.Specifications.Specification<Dokoon.Modules.Customers.Domain.Addresses.Address> specification, CancellationToken ct);
+
+    void Add(Dokoon.Modules.Customers.Domain.Addresses.Address address);
+}

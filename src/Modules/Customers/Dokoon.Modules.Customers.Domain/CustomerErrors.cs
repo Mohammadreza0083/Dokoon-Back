@@ -16,4 +16,9 @@ public static class CustomerErrors
     public static readonly Error CityUnknown = new("CITY_UNKNOWN", "This city is not served.", ErrorKind.Validation);
 
     public static readonly Error AccountDeleted = new("ACCOUNT_DELETED", "This account was deleted.", ErrorKind.Unauthorized);
+
+    /// <summary>Same code as Geo's; the apps show one text for it.</summary>
+    public static readonly Error OutOfZone = new("OUT_OF_ZONE", "This location is outside the service area.", ErrorKind.Validation);
+
+    public static readonly Error AddressLimitReached = new("ADDRESS_LIMIT_REACHED", "You can keep at most 20 addresses.", ErrorKind.Validation);
 }

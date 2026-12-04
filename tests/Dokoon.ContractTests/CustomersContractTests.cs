@@ -39,3 +39,44 @@ public sealed class CustomersContractTests(ApiStackFixture fx) : IClassFixture<A
         body.All(p => p.Value is JsonValue v && v.TryGetValue<string>(out _)).ShouldBeTrue();
     }
 }
+
+/// <summary>E3 T3 (B-20): each address item matches the customer contract's Address schema.</summary>
+public sealed class AddressContractTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Created_and_listed_addresses_match_the_Address_schema()
+    {
+        await using (var context = Dokoon.Modules.Geo.Infrastructure.Persistence.GeoDbContext.Create(fx.AppConnection))
+        {
+            var factory = new NetTopologySuite.Geometries.GeometryFactory(new NetTopologySuite.Geometries.PrecisionModel(), 4326);
+            var ring = factory.CreateLinearRing(
+            [
+                new(10, 10), new(10.1, 10), new(10.1, 10.1), new(10, 10.1), new(10, 10),
+            ]);
+            var city = Dokoon.Modules.Geo.Domain.Cities.City.Create("AddrContract", Dokoon.SharedKernel.GeoPoint.Create(10.05, 10.05).Value, 1);
+            context.Cities.Add(city);
+            context.Zones.Add(Dokoon.Modules.Geo.Domain.Zones.ServiceZone.Create(city.Id, "Z", factory.CreateMultiPolygon([factory.CreatePolygon(ring)])));
+            await context.SaveChangesAsync(Ct);
+        }
+
+        var c = await fx.SignedInAsync();
+        var res = await c.PostAsJsonAsync("/v1/addresses", new
+        {
+            title = "Home",
+            fullText = "Main street 1",
+            location = new { lat = 10.05, lng = 10.05 },
+            recipientName = "Sara",
+            recipientPhone = "09121234567",
+        }, Ct);
+        var created = JsonNode.Parse(await res.Content.ReadAsStringAsync(Ct))!;
+        ContractDocument.Load("customer").Validate("Address", created).IsValid.ShouldBeTrue(created.ToJsonString());
+
+        var page = JsonNode.Parse(await c.GetStringAsync("/v1/addresses", Ct))!;
+        foreach (var item in page["items"]!.AsArray())
+        {
+            ContractDocument.Load("customer").Validate("Address", item!).IsValid.ShouldBeTrue(item!.ToJsonString());
+        }
+    }
+}

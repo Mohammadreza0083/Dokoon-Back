@@ -39,6 +39,8 @@ public static class DependencyInjection
         services.AddDataProtection();
         services.AddOutboxDispatcher<CustomersDbContext>();
         services.AddHostedService<AccountAnonymizer>();
+        services.AddScoped<IAddressRepository, AddressRepository>();
+        services.AddScoped<Dokoon.Modules.Customers.Contracts.ICustomerAddressQuery, CustomerAddressQuery>();
         return services;
     }
 }

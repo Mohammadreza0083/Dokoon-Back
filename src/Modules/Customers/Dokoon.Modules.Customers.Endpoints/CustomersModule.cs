@@ -18,5 +18,9 @@ public sealed class CustomersModule : IModule
         => services.AddCustomersInfrastructure(configuration);
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1) => ProfileEndpoints.Map(v1);
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        ProfileEndpoints.Map(v1);
+        AddressEndpoints.Map(v1);
+    }
 }
