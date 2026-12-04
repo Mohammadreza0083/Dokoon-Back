@@ -27,5 +27,10 @@
     <ProjectReference Include="..\..\src\Modules\Identity\Dokoon.Modules.Identity.Infrastructure\Dokoon.Modules.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Dokoon.Modules.Identity.Endpoints\Dokoon.Modules.Identity.Endpoints.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Dokoon.Modules.Identity.Contracts\Dokoon.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Customers\Dokoon.Modules.Customers.Domain\Dokoon.Modules.Customers.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Customers\Dokoon.Modules.Customers.Application\Dokoon.Modules.Customers.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Customers\Dokoon.Modules.Customers.Infrastructure\Dokoon.Modules.Customers.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Customers\Dokoon.Modules.Customers.Endpoints\Dokoon.Modules.Customers.Endpoints.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Customers\Dokoon.Modules.Customers.Contracts\Dokoon.Modules.Customers.Contracts.csproj" />
   </ItemGroup>
 </Project>

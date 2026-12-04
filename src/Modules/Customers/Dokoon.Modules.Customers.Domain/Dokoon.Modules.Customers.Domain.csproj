@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
+    <!-- Account deletion raises Identity's SubjectSuspended through this module's outbox (E3 T1/T2). -->
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Identity/Dokoon.Modules.Identity.Contracts/Dokoon.Modules.Identity.Contracts.csproj" />
+  </ItemGroup>
+</Project>

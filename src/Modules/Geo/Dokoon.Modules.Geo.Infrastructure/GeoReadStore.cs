@@ -9,8 +9,11 @@ using NetTopologySuite.Geometries;
 namespace Dokoon.Modules.Geo.Infrastructure;
 
 /// <summary>PostGIS reads. Also serves other modules through <see cref="IServiceAreaQuery"/>.</summary>
-public sealed class GeoReadStore(GeoDbContext db) : IGeoReadStore, IServiceAreaQuery
+public sealed class GeoReadStore(GeoDbContext db) : IGeoReadStore, IServiceAreaQuery, ICityDirectory
 {
+    /// <summary>E3 T2: exists and is active.</summary>
+    public Task<bool> IsActiveAsync(Guid cityId, CancellationToken ct) => throw new NotImplementedException();
+
     private static readonly GeometryFactory Factory = new(new PrecisionModel(), City.Srid);
 
     public async Task<IReadOnlyList<CityView>> ListActiveCitiesAsync(CancellationToken ct)

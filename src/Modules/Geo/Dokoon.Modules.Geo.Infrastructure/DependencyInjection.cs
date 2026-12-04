@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<GeoReadStore>();
         services.AddScoped<IGeoReadStore>(sp => sp.GetRequiredService<GeoReadStore>());
         services.AddScoped<IServiceAreaQuery>(sp => sp.GetRequiredService<GeoReadStore>());
+        services.AddScoped<ICityDirectory>(sp => sp.GetRequiredService<GeoReadStore>());
         return services;
     }
 }

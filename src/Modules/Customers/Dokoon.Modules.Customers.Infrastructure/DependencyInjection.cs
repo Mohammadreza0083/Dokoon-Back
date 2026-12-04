@@ -1,0 +1,41 @@
+using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.Modules.Customers.Application.Abstractions;
+using Dokoon.Modules.Customers.Infrastructure.Persistence;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dokoon.Modules.Customers.Infrastructure;
+
+public static class DependencyInjection
+{
+    public const string ModuleKey = "Customers";
+
+    /// <summary>
+    /// DbContext, unit of work (keyed "Customers"), repositories and helpers. Lazily resolved, so tests that
+    /// override settings keep working.
+    /// E3 T2, still to register by the implementation: <c>AddOutboxDispatcher&lt;CustomersDbContext&gt;()</c>
+    /// (account deletion publishes SubjectSuspended) and the <see cref="AccountAnonymizer"/> hosted service.
+    /// </summary>
+    public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddDbContext<CustomersDbContext>((_, builder) => builder.UseDokoonPostgres(
+            configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
+            CustomersDbContext.SchemaName,
+            typeof(CustomersDbContext).Assembly));
+        services.AddKeyedScoped<IUnitOfWork>(ModuleKey, (sp, _) => new EfUnitOfWork<CustomersDbContext>(sp.GetRequiredService<CustomersDbContext>()));
+
+        services.AddSingleton(_ => configuration.GetSection(CustomersOptions.Section).Get<CustomersOptions>() ?? new CustomersOptions());
+        services.AddScoped<ICustomerProfileRepository, CustomerProfileRepository>();
+        services.AddScoped<ICustomerSettingsRepository, CustomerSettingsRepository>();
+        services.AddScoped<IPushDeviceRepository, PushDeviceRepository>();
+        services.AddSingleton<IReferralCodeGenerator, ReferralCodeGenerator>();
+        services.AddSingleton<IPushTokenProtector, PushTokenProtector>();
+        services.AddSingleton<ICustomerActivity, NoCustomerActivity>();
+        services.AddSingleton<IInviteTemplate, OptionsInviteTemplate>();
+        return services;
+    }
+}

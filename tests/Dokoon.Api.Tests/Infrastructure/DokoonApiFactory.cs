@@ -64,6 +64,7 @@ public static class TestSettings
         // The only provider that is valid in every environment (Fake is refused in Production).
         ["Identity:SmsProvider"] = "Kavenegar",
         ["Identity:TokenHashKey"] = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray()), // synthetic
+        ["Customers:PushTokenHashKey"] = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)(i + 100)).ToArray()), // synthetic
         ["HttpsRedirection:HttpsPort"] = "443",
         ["RateLimiting:Budgets:General"] = "1000",
         ["RateLimiting:Budgets:Otp"] = "1000",
