@@ -1,10 +1,17 @@
+using System.Text.Json.Serialization;
 using Dokoon.SharedKernel;
 using Mediator;
 
 namespace Dokoon.Modules.Customers.Application.Me;
 
 /// <summary>The contract's <c>User</c>. Null name/city are left out of the JSON.</summary>
-public sealed record MeDto(Guid Id, string Phone, string? Name, Guid? CityId, int UnreadNotifications, int ActiveOrders);
+public sealed record MeDto(
+    Guid Id,
+    string Phone,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CityId,
+    int UnreadNotifications,
+    int ActiveOrders);
 
 /// <summary>GET /me. The phone comes from Identity (<c>IUserDirectory</c>); the profile is created on first use.</summary>
 public sealed record GetMeQuery(Guid UserId) : IQuery<Result<MeDto>>;
