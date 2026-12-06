@@ -21,6 +21,8 @@ services:
       Storage__Bucket: ${Storage__Bucket:?}
       Storage__PublicEndpoint: ${Storage__PublicEndpoint:?}
       Identity__FixedOtpCode: ${Identity__FixedOtpCode:-}
+      Admin__BootstrapPhone: ${Admin__BootstrapPhone:-}
+      Admin__BootstrapPassword: ${Admin__BootstrapPassword:-}
       Identity__SmsProvider: ${Identity__SmsProvider:-Fake}
       Customers__PushTokenHashKey: ${Customers__PushTokenHashKey:-}
       Identity__TokenHashKey: ${Identity__TokenHashKey:?}

@@ -21,9 +21,13 @@ public sealed class PermissionBehavior<TMessage, TResponse>(IServiceProvider ser
             return await next(message, cancellationToken);
         }
 
-        // TDD skeleton (E3 T4): resolve IPermissionChecker from services, deny when absent or false.
-        _ = services.GetService<IPermissionChecker>();
-        _ = guarded;
-        throw new NotImplementedException();
+        var checker = services.GetService<IPermissionChecker>();
+        if (guarded.ActorUserId == Guid.Empty || checker is null ||
+            !await checker.HasAsync(guarded.ActorUserId, guarded.Permission, cancellationToken))
+        {
+            return TResponse.Failure(CommonErrors.Forbidden);
+        }
+
+        return await next(message, cancellationToken);
     }
 }

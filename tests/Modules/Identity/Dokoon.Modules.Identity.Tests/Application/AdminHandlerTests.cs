@@ -221,6 +221,7 @@ public sealed class AdminHandlerTests
     public async Task An_admin_phone_gets_a_code_by_sms()
     {
         _generator.Next().Returns("4821");
+        _otpHasher.Hash("4821").Returns("hashed-4821");
         var handler = new RequestAdminOtpCommandHandler(_admins, _challenges, _generator, _otpHasher, _sms, _clock);
 
         var result = await handler.Handle(new RequestAdminOtpCommand(RawPhone, "10.0.0.1", null), CancellationToken.None);

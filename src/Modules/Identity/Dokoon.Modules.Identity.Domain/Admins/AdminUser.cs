@@ -72,14 +72,31 @@ public sealed class AdminUser : AggregateRoot<Guid>
 
     /// <summary>Unknown permission names fail with <see cref="AdminErrors.PermissionUnknown"/>; duplicates collapse.</summary>
     public static Result<AdminUser> Create(PhoneNumber phone, IEnumerable<string> permissions, Guid? createdBy, DateTimeOffset now)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(phone);
+        ArgumentNullException.ThrowIfNull(permissions);
+        var requested = permissions.Distinct(StringComparer.Ordinal).ToArray();
+        if (requested.Any(permission => !AdminPermissions.All.Contains(permission)))
+        {
+            return AdminErrors.PermissionUnknown;
+        }
+
+        var admin = new AdminUser { Id = Ids.New(), Phone = phone.Value, IsActive = true, CreatedBy = createdBy, CreatedAt = now };
+        admin._permissions.AddRange(requested);
+        return admin;
+    }
 
     /// <summary>The hash comes from the password hasher; the plain password never reaches the domain.</summary>
-    public void SetPasswordHash(string passwordHash, DateTimeOffset now) => throw new NotImplementedException();
+    public void SetPasswordHash(string passwordHash, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        PasswordHash = passwordHash;
+        PasswordChangedAt = now;
+    }
 
-    public bool Has(string permission) => throw new NotImplementedException();
+    public bool Has(string permission) => IsActive && _permissions.Contains(permission);
 
-    public void Deactivate() => throw new NotImplementedException();
+    public void Deactivate() => IsActive = false;
 }
 
 /// <summary>Append-only record of an admin action. Never holds a phone, a token or an address in <see cref="Details"/>.</summary>
@@ -95,7 +112,11 @@ public sealed class AuditEntry : Entity<Guid>
     public DateTimeOffset OccurredAt { get; private set; }
 
     public static AuditEntry Record(Guid? actorId, string action, string? targetType, string? targetId, string? details, DateTimeOffset now)
-        => throw new NotImplementedException();
+        => new()
+        {
+            Id = Ids.New(), ActorId = actorId, Action = action, TargetType = targetType, TargetId = targetId,
+            Details = details, OccurredAt = now,
+        };
 }
 
 public static class AuditActions

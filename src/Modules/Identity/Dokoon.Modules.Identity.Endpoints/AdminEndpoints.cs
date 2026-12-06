@@ -68,11 +68,11 @@ internal static class AdminEndpoints
                         AccessClaims.UserIdOf(user), AccessClaims.SessionIdOf(user), body.Code ?? string.Empty,
                         body.CurrentPassword ?? string.Empty, body.NewPassword ?? string.Empty), ct))
                     .ToHttpResult(() => TypedResults.NoContent()))
-            .RequireAuthorization(AuthorizationPolicies.Admin).RequireRateLimiting(RateLimitPolicies.Auth)
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.ActiveAdmin).RequireRateLimiting(RateLimitPolicies.Auth)
             .WithSummary("Change the password; other sessions are signed out");
 
         v1.MapGroup("/admin/admins").WithTags("admin")
-            .RequireAuthorization(AuthorizationPolicies.Admin)
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For("admins.manage"))
             .MapPost("", async (CreateAdminBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new CreateAdminCommand(AccessClaims.UserIdOf(user), body.Phone ?? string.Empty, body.Permissions ?? []), ct))
                     .ToHttpResult(id => TypedResults.Created($"/v1/admin/admins/{id}", new CreatedAdminResponse(id))))

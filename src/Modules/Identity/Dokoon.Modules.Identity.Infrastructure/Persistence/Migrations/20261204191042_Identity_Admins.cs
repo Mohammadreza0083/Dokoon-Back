@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -102,6 +102,8 @@ namespace Dokoon.Modules.Identity.Infrastructure.Persistence.Migrations
                 schema: "identity",
                 table: "audit_entries",
                 column: "occurred_at");
+
+            migrationBuilder.Sql("REVOKE UPDATE, DELETE ON TABLE identity.audit_entries FROM dokoon_app");
         }
 
         /// <inheritdoc />

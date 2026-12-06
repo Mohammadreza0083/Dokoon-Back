@@ -1,9 +1,10 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
+using System.Globalization;
+using System.Security.Cryptography;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Domain.Admins;
+using Dokoon.Modules.Identity.Domain.Users;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -36,20 +37,57 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
     public const int Iterations = 600_000;
     public const string Version = "v1";
 
-    public string Hash(string password) => throw new NotImplementedException();
+    public string Hash(string password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, 32);
+        return string.Join('$', Version, Iterations.ToString(CultureInfo.InvariantCulture), Convert.ToBase64String(salt), Convert.ToBase64String(hash));
+    }
 
-    public bool Verify(string password, string passwordHash) => throw new NotImplementedException();
+    public bool Verify(string password, string passwordHash)
+    {
+        if (password is null || passwordHash is null || passwordHash.Length > 256)
+        {
+            return false;
+        }
+
+        var parts = passwordHash.Split('$');
+        if (parts.Length != 4 || parts[0] != Version ||
+            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var iterations) ||
+            iterations != Iterations)
+        {
+            return false;
+        }
+
+        Span<byte> salt = stackalloc byte[16];
+        Span<byte> expected = stackalloc byte[32];
+        if (!Convert.TryFromBase64String(parts[2], salt, out var saltLength) || saltLength != salt.Length ||
+            !Convert.TryFromBase64String(parts[3], expected, out var keyLength) || keyLength != expected.Length)
+        {
+            return false;
+        }
+
+        var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
+        return CryptographicOperations.FixedTimeEquals(hash, expected);
+    }
 }
 
 public sealed class AdminUserRepository(IdentityDbContext db) : IAdminUserRepository
 {
-    public Task<AdminUser?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct) => throw new NotImplementedException();
+    public async Task<AdminUser?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct)
+        => db.Database.CurrentTransaction is null
+            ? await db.AdminUsers.SingleOrDefaultAsync(admin => admin.Phone == phone.Value, ct)
+            : (await db.AdminUsers.FromSql($"SELECT * FROM identity.admin_users WHERE phone = {phone.Value} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
 
-    public Task<AdminUser?> GetByIdAsync(Guid id, CancellationToken ct) => throw new NotImplementedException();
+    public async Task<AdminUser?> GetByIdAsync(Guid id, CancellationToken ct)
+        => db.Database.CurrentTransaction is null
+            ? await db.AdminUsers.SingleOrDefaultAsync(admin => admin.Id == id, ct)
+            : (await db.AdminUsers.FromSql($"SELECT * FROM identity.admin_users WHERE id = {id} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
 
-    public Task<bool> AnyAsync(CancellationToken ct) => throw new NotImplementedException();
+    public Task<bool> AnyAsync(CancellationToken ct) => db.AdminUsers.AnyAsync(ct);
 
-    public void Add(AdminUser admin) => throw new NotImplementedException();
+    public void Add(AdminUser admin) => db.AdminUsers.Add(admin);
 }
 
 /// <summary>
@@ -58,31 +96,77 @@ public sealed class AdminUserRepository(IdentityDbContext db) : IAdminUserReposi
 /// </summary>
 public sealed class AdminLockout(IDbContextFactory<IdentityDbContext> contexts) : IAdminLockout
 {
-    public Task<bool> IsLockedAsync(Guid adminId, DateTimeOffset now, CancellationToken ct) => throw new NotImplementedException();
+    public async Task<bool> IsLockedAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        return await db.Set<AdminLockoutRow>().AnyAsync(row => row.AdminId == adminId && row.LockedUntil > now, ct);
+    }
 
-    public Task RecordFailureAsync(Guid adminId, DateTimeOffset now, CancellationToken ct) => throw new NotImplementedException();
+    public async Task RecordFailureAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        var nextLock = now + AdminPasswordPolicy.LockDuration;
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO identity.admin_lockouts AS attempts (admin_id, failures, locked_until)
+            VALUES ({adminId}, 1, NULL)
+            ON CONFLICT (admin_id) DO UPDATE SET
+                failures = CASE WHEN attempts.locked_until <= {now} THEN 1 ELSE attempts.failures + 1 END,
+                locked_until = CASE WHEN attempts.locked_until IS NULL AND attempts.failures + 1 >= {AdminPasswordPolicy.MaxFailures}
+                    THEN {nextLock} ELSE NULL END
+            WHERE attempts.locked_until IS NULL OR attempts.locked_until <= {now}
+            """, ct);
+    }
 
-    public Task ResetAsync(Guid adminId, CancellationToken ct) => throw new NotImplementedException();
+    public async Task ResetAsync(Guid adminId, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        await db.Set<AdminLockoutRow>().Where(row => row.AdminId == adminId).ExecuteDeleteAsync(ct);
+    }
 }
 
 /// <summary>Adds to the scoped IdentityDbContext, so the entry commits with the command (or not at all).</summary>
 public sealed class AuditLog(IdentityDbContext db) : IAuditLog
 {
-    public void Record(AuditEntry entry) => throw new NotImplementedException();
+    public void Record(AuditEntry entry) => db.AuditEntries.Add(entry);
 }
 
 /// <summary>Tokens from ITokenService (random, 256 bits); only their keyed hash is stored. Redeem is a conditional UPDATE.</summary>
 public sealed class AdminSetupTokens(IdentityDbContext db, ITokenService tokens) : IAdminSetupTokens
 {
-    public Task<string> IssueAsync(Guid adminId, DateTimeOffset now, CancellationToken ct) => throw new NotImplementedException();
+    public Task<string> IssueAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var token = tokens.NewToken();
+        db.Set<AdminSetupTokenRow>().Add(new AdminSetupTokenRow
+        {
+            TokenHash = tokens.Hash(token),
+            AdminId = adminId,
+            ExpiresAt = now + AdminPasswordPolicy.SetupTokenLifetime,
+        });
+        return Task.FromResult(token);
+    }
 
-    public Task<Guid?> RedeemAsync(string token, DateTimeOffset now, CancellationToken ct) => throw new NotImplementedException();
+    public async Task<Guid?> RedeemAsync(string token, DateTimeOffset now, CancellationToken ct)
+    {
+        var hash = tokens.Hash(token);
+        var rows = await db.Database.SqlQuery<Guid>($"""
+            UPDATE identity.admin_setup_tokens SET used_at = {now}
+            WHERE token_hash = {hash} AND used_at IS NULL AND expires_at > {now}
+            RETURNING admin_id AS "Value"
+            """).ToListAsync(ct);
+        return rows.Count == 0 ? null : rows.Single();
+    }
 }
 
 /// <summary>Active admin (matched through the user's phone) holding the permission; null permission = any active admin.</summary>
 public sealed class AdminPermissionChecker(IdentityDbContext db) : IPermissionChecker
 {
-    public Task<bool> HasAsync(Guid userId, string? permission, CancellationToken ct) => throw new NotImplementedException();
+    public Task<bool> HasAsync(Guid userId, string? permission, CancellationToken ct)
+        => (from user in db.Users
+            join admin in db.AdminUsers on user.Phone equals admin.Phone
+            where user.Id == userId && user.Status == UserStatus.Active && admin.IsActive
+                && (permission == null || EF.Property<List<string>>(admin, "_permissions").Contains(permission))
+            select admin.Id).AnyAsync(ct);
 }
 
 /// <summary>
@@ -90,11 +174,51 @@ public sealed class AdminPermissionChecker(IdentityDbContext db) : IPermissionCh
 /// permission and the hashed password, and writes an audit entry. When an admin exists, logs a warning that
 /// the bootstrap values are ignored (never their contents). An invalid value fails start-up.
 /// </summary>
-public sealed class AdminBootstrapper(IServiceScopeFactory scopes, IOptions<AdminOptions> options, TimeProvider clock, ILogger<AdminBootstrapper> logger)
+public sealed partial class AdminBootstrapper(IServiceScopeFactory scopes, IOptions<AdminOptions> options, TimeProvider clock, ILogger<AdminBootstrapper> logger)
     : IHostedService
 {
     /// <returns>True when it created the first admin. Public for tests.</returns>
-    public Task<bool> RunOnceAsync(CancellationToken ct) => throw new NotImplementedException();
+    public async Task<bool> RunOnceAsync(CancellationToken ct)
+    {
+        var phone = options.Value.BootstrapPhone;
+        var password = options.Value.BootstrapPassword;
+        if ((string.IsNullOrWhiteSpace(phone) || phone == "CHANGE_ME") &&
+            (string.IsNullOrEmpty(password) || password == "CHANGE_ME"))
+        {
+            return false;
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(172834, 1)", ct);
+        var admins = scope.ServiceProvider.GetRequiredService<IAdminUserRepository>();
+        if (await admins.AnyAsync(ct))
+        {
+            LogBootstrapIgnored(logger);
+            return false;
+        }
+
+        var parsedPhone = PhoneNumber.Create(phone);
+        if (parsedPhone.IsFailure || password is null || password.Length is < AdminPasswordPolicy.MinLength or > AdminPasswordPolicy.MaxLength)
+        {
+            throw new InvalidOperationException("The admin bootstrap phone or password is invalid.");
+        }
+
+        var now = clock.GetUtcNow();
+        var admin = AdminUser.Create(parsedPhone.Value, AdminPermissions.All, null, now).Value;
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        admin.SetPasswordHash(hasher.Hash(password), now);
+        admins.Add(admin);
+        scope.ServiceProvider.GetRequiredService<IAuditLog>()
+            .Record(AuditEntry.Record(null, AuditActions.AdminBootstrapped, "admin", admin.Id.ToString(), null, now));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Admin bootstrap settings were ignored because an admin already exists")]
+    private static partial void LogBootstrapIgnored(ILogger logger);
 
     public Task StartAsync(CancellationToken cancellationToken) => RunOnceAsync(cancellationToken);
 

@@ -86,7 +86,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<IAdminSetupTokens, AdminSetupTokens>();
         services.AddScoped<IPermissionChecker, AdminPermissionChecker>();
-        // E3 T4: the implementation registers AdminBootstrapper as a hosted service.
+        services.AddHostedService<AdminBootstrapper>();
     }
 
     private static void AddSessions(IServiceCollection services, IConfiguration configuration)

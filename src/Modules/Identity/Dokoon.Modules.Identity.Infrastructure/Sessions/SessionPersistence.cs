@@ -98,8 +98,18 @@ public sealed partial class SessionRevoker(
         return hashes.Count;
     }
 
-    public Task<int> RevokeAllForUserExceptAsync(Guid userId, Guid exceptSessionId, string reason, DateTimeOffset now, CancellationToken ct)
-        => throw new NotImplementedException();
+    public async Task<int> RevokeAllForUserExceptAsync(Guid userId, Guid exceptSessionId, string reason, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        var hashes = await db.Database.SqlQuery<string>($"""
+            UPDATE identity.sessions SET revoked_at = {now.ToUniversalTime()}, revoke_reason = {reason}
+            WHERE user_id = {userId} AND id <> {exceptSessionId} AND revoked_at IS NULL
+            RETURNING access_token_hash AS "Value"
+            """).ToListAsync(ct);
+
+        await EvictAsync(hashes, ct);
+        return hashes.Count;
+    }
 
     // The revocation is already committed; a cache outage must not turn a logout into an error. The
     // entry can then live for at most its short TTL.

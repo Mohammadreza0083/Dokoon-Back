@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Identity.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -15,7 +16,10 @@ public sealed class IdentityModule : IModule
 
     /// <inheritdoc />
     public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
-        => services.AddIdentityInfrastructure(configuration, environment);
+    {
+        services.AddIdentityInfrastructure(configuration, environment);
+        services.AddPermissionPolicies();
+    }
 
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
