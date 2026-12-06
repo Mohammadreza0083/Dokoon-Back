@@ -37,15 +37,17 @@ public sealed class OtpSmsJob(IdentityDbContext db, InboxGuard<IdentityDbContext
     public async Task SendAsync(Guid eventId, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await inbox.TryMarkProcessedAsync(eventId, Consumer, ct))
+        var type = OutboxMessage.TypeNameOf(typeof(OtpSmsRequested));
+        // Wait for the dispatch transaction before consuming or clearing its payload.
+        var rows = await db.Set<OutboxMessage>().FromSqlInterpolated(
+            $"SELECT * FROM identity.outbox_messages WHERE id = {eventId} AND type = {type} FOR UPDATE").ToListAsync(ct);
+        var row = rows.SingleOrDefault();
+        if (row?.ProcessedAt is null || !await inbox.TryMarkProcessedAsync(eventId, Consumer, ct))
         {
             return;
         }
 
-        var type = OutboxMessage.TypeNameOf(typeof(OtpSmsRequested));
-        var payload = await db.Set<OutboxMessage>().AsNoTracking()
-            .Where(row => row.Id == eventId && row.Type == type).Select(row => row.Payload).SingleOrDefaultAsync(ct);
-        var message = payload is null ? null : JsonSerializer.Deserialize<OtpSmsRequested>(payload);
+        var message = JsonSerializer.Deserialize<OtpSmsRequested>(row.Payload);
         if (message is not null)
         {
             var challenge = await db.OtpChallenges.AsNoTracking().Where(row => row.Phone == message.Phone)
@@ -56,6 +58,8 @@ public sealed class OtpSmsJob(IdentityDbContext db, InboxGuard<IdentityDbContext
             }
         }
 
+        row.Payload = "{}";
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
 }

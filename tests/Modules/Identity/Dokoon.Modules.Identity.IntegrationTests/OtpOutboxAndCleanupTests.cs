@@ -72,10 +72,14 @@ public sealed class OtpOutboxAndCleanupTests(PostgresFixture db) : IAsyncLifetim
         var (_, result) = await RequestAsync(phone, commit: true);
         result.IsSuccess.ShouldBeTrue();
 
+        var message = (await OutboxFor(phone)).ShouldHaveSingleItem();
         await host.StartAsync(Ct);
         await probe.Delivery.Task.WaitAsync(TimeSpan.FromSeconds(40), Ct);
         probe.Attempts.ShouldBe(2);
         await host.StopAsync(Ct);
+
+        await using var read = IdentityDbContext.Create(db.App);
+        (await read.Set<OutboxMessage>().Where(row => row.Id == message.Id).Select(row => row.Payload).SingleAsync(Ct)).ShouldBe("{}");
     }
 
     private sealed class Factory(string connection) : IDbContextFactory<IdentityDbContext>
