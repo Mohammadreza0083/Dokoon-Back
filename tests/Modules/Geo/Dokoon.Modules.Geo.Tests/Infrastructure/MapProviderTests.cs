@@ -109,7 +109,9 @@ public sealed class MapProviderTests
     public async Task Coordinates_are_written_with_a_dot_whatever_the_culture()
     {
         var previous = System.Globalization.CultureInfo.CurrentCulture;
-        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("fa-IR");
+        var culture = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        System.Globalization.CultureInfo.CurrentCulture = culture;
         try
         {
             var stub = new MapStub(HttpStatusCode.OK, NeshanReverseOk);

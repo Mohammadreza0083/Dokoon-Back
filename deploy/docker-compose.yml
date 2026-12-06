@@ -32,6 +32,9 @@ services:
       DataProtection__KeyRingPath: /var/lib/dokoon/keys
       Customers__PushTokenHashKey: ${Customers__PushTokenHashKey:-}
       Identity__TokenHashKey: ${Identity__TokenHashKey:?}
+      Maps__Enabled: ${Maps__Enabled:-false}
+      Maps__Neshan__ApiKey: ${Maps__Neshan__ApiKey:-}
+      Maps__Balad__ApiKey: ${Maps__Balad__ApiKey:-}
       Serilog__LokiUrl: ${Serilog__LokiUrl:-}
       # Staging/production sit behind a TLS proxy: set its IP, or every request is redirected forever.
       ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-}

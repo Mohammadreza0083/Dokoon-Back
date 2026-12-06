@@ -32,15 +32,24 @@ public static class DependencyInjection
         services.AddScoped<ICityDirectory>(sp => sp.GetRequiredService<GeoReadStore>());
 
         // E3 T7: map providers. Keys travel in headers; the clients keep the default HTTP logging off anyway.
-        services.AddOptions<MapOptions>().Configure(o => configuration.GetSection(MapOptions.Section).Bind(o));
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<MapOptions>, MapOptionsValidator>();
+        services.AddOptions<MapOptions>().Configure(o => configuration.GetSection(MapOptions.Section).Bind(o)).ValidateOnStart();
         services.AddTransient(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<MapOptions>>().Value);
         services.AddTransient(sp => sp.GetRequiredService<MapOptions>().Neshan);
         services.AddTransient(sp => sp.GetRequiredService<MapOptions>().Balad);
-        services.AddHttpClient<NeshanClient>(c => c.Timeout = TimeSpan.FromSeconds(5)).RemoveAllLoggers();
-        services.AddHttpClient<BaladClient>(c => c.Timeout = TimeSpan.FromSeconds(5)).RemoveAllLoggers();
+        services.AddHttpClient<NeshanClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(5);
+            client.MaxResponseContentBufferSize = 1024 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+        services.AddHttpClient<BaladClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(5);
+            client.MaxResponseContentBufferSize = 1024 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
         services.AddTransient<IRouteMatrix>(sp => sp.GetRequiredService<NeshanClient>());
         services.AddTransient<IReverseGeocoder, FallbackReverseGeocoder>();
-        // E3 T7: the implementation adds MapOptionsValidator with ValidateOnStart.
+
         return services;
     }
 }
