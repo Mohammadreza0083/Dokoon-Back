@@ -1,3 +1,6 @@
+using Dokoon.Modules.Media.Domain;
+using SkiaSharp;
+
 namespace Dokoon.Modules.Media.Infrastructure;
 
 /// <summary>
@@ -10,5 +13,33 @@ public static class MediaSelfTest
     public const string Switch = "--self-test-media";
 
     /// <returns>The process exit code.</returns>
-    public static int Run(TextWriter output) => throw new NotImplementedException();
+    public static int Run(TextWriter output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        try
+        {
+            using var sample = new SKBitmap(new SKImageInfo(3, 2, SKColorType.Rgba8888, SKAlphaType.Opaque));
+            sample.Erase(SKColors.CadetBlue);
+            using var image = SKImage.FromBitmap(sample);
+            var processor = new SkiaImageProcessor();
+
+            using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+            using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 85);
+            if (png is null || jpeg is null ||
+                processor.Reencode(png.ToArray(), ImageFormat.Png).IsFailure ||
+                processor.Reencode(jpeg.ToArray(), ImageFormat.Jpeg).IsFailure)
+            {
+                output.WriteLine("media self-test failed");
+                return 1;
+            }
+
+            output.WriteLine("media self-test ok");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            output.WriteLine($"media self-test failed ({error.GetType().Name})");
+            return 1;
+        }
+    }
 }

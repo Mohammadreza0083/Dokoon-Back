@@ -18,6 +18,8 @@ using Dokoon.Modules.Identity.Endpoints;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Media.Application.UploadImage;
 using Dokoon.Modules.Media.Endpoints;
+using Dokoon.Modules.Media.Infrastructure;
+using Microsoft.AspNetCore.Http.Metadata;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
 
@@ -31,6 +33,12 @@ if (args is [OtpSmsJobStorage.InstallArgument])
     await OtpSmsJobStorage.InstallAsync(Environment.GetEnvironmentVariable("Database__MigrationConnectionString")
         ?? throw new InvalidOperationException("Database__MigrationConnectionString is required."));
     return 0;
+}
+
+
+if (args is [MediaSelfTest.Switch])
+{
+    return MediaSelfTest.Run(Console.Out);
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -96,6 +104,17 @@ app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    var limit = context.GetEndpoint()?.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize;
+    if (limit is not null && context.Request.ContentLength > limit)
+    {
+        context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+        return;
+    }
+
+    await next(context);
+});
 
 app.MapDokoonHealthChecks();
 app.MapDokoonApiDocs();

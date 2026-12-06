@@ -161,7 +161,16 @@ jobs:
           context: .
           target: final
           tags: ${{ steps.names.outputs.base }}/api:${{ github.sha }}
-          push: ${{ github.ref == 'refs/heads/main' }}
+          load: true
+      - name: Check native image processing
+        env:
+          API_IMAGE: ${{ steps.names.outputs.base }}/api:${{ github.sha }}
+        run: docker run --rm "$API_IMAGE" --self-test-media
+      - name: Publish checked API image
+        if: github.ref == 'refs/heads/main'
+        env:
+          API_IMAGE: ${{ steps.names.outputs.base }}/api:${{ github.sha }}
+        run: docker push "$API_IMAGE"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .

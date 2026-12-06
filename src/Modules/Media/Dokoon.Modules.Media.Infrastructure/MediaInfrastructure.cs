@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -103,26 +104,31 @@ public sealed class SkiaImageProcessor : IImageProcessor
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unknown format."),
     };
 
-    /// <summary>A new bitmap turned upright, or null when it already is. Mirrored origins are rare and kept as is.</summary>
+    /// <summary>A new bitmap turned upright, or null when it already is.</summary>
     private static SKBitmap? Orient(SKBitmap source, SKEncodedOrigin origin)
     {
-        var degrees = origin switch
+        var (degrees, mirror) = origin switch
         {
-            SKEncodedOrigin.BottomRight => 180,
-            SKEncodedOrigin.RightTop => 90,
-            SKEncodedOrigin.LeftBottom => 270,
-            _ => 0,
+            SKEncodedOrigin.TopRight => (0, true),
+            SKEncodedOrigin.BottomRight => (180, false),
+            SKEncodedOrigin.BottomLeft => (180, true),
+            SKEncodedOrigin.LeftTop => (270, true),
+            SKEncodedOrigin.RightTop => (90, false),
+            SKEncodedOrigin.RightBottom => (90, true),
+            SKEncodedOrigin.LeftBottom => (270, false),
+            _ => (0, false),
         };
-        if (degrees == 0)
+        if (degrees == 0 && !mirror)
         {
             return null;
         }
 
-        var swap = degrees != 180;
+        var swap = degrees is 90 or 270;
         var rotated = new SKBitmap(swap ? source.Height : source.Width, swap ? source.Width : source.Height, source.ColorType, source.AlphaType);
         using var canvas = new SKCanvas(rotated);
         canvas.Translate(rotated.Width / 2f, rotated.Height / 2f);
         canvas.RotateDegrees(degrees);
+        if (mirror) canvas.Scale(-1, 1);
         canvas.Translate(-source.Width / 2f, -source.Height / 2f);
         using var image = SKImage.FromBitmap(source);
         canvas.DrawImage(image, 0, 0, new SKSamplingOptions(SKFilterMode.Linear));
@@ -234,10 +240,28 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
     }
 
     /// <summary>ListObjectsV2 with continuation tokens. E3 T6.</summary>
-    public IAsyncEnumerable<StoredObject> ListAsync(string prefix, CancellationToken ct) => throw new NotImplementedException();
+    public async IAsyncEnumerable<StoredObject> ListAsync(string prefix, [EnumeratorCancellation] CancellationToken ct)
+    {
+        await EnsureBucketAsync(ct);
+        var request = new ListObjectsV2Request { BucketName = _bucket, Prefix = prefix };
+        do
+        {
+            var page = await _client.ListObjectsV2Async(request, ct);
+            foreach (var item in page.S3Objects ?? [])
+            {
+                if (item.LastModified is { } modified)
+                {
+                    yield return new StoredObject(item.Key, new DateTimeOffset(modified.ToUniversalTime()));
+                }
+            }
+
+            request.ContinuationToken = page.IsTruncated == true ? page.NextContinuationToken : null;
+        }
+        while (request.ContinuationToken is not null);
+    }
 
     /// <summary>E3 T6.</summary>
-    public Task DeleteAsync(string key, CancellationToken ct) => throw new NotImplementedException();
+    public Task DeleteAsync(string key, CancellationToken ct) => _client.DeleteObjectAsync(_bucket, key, ct);
 
     public void Dispose()
     {
@@ -246,8 +270,7 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
     }
 }
 
-// TDD skeleton (E3 T6): storage is used by SignedUrlAsync; remove this pragma with the implementation.
-#pragma warning disable CS9113
+
 public sealed class UploadRepository(MediaDbContext db, IObjectStorage storage) : IUploadRepository, IUploadQuery
 {
     public async Task AddAsync(Upload upload, CancellationToken ct)
@@ -267,10 +290,18 @@ public sealed class UploadRepository(MediaDbContext db, IObjectStorage storage) 
     }
 
     /// <summary>E3 T6: owner-scoped like <see cref="GetOwnedAsync"/>, signed for <see cref="MediaPolicy.SignedUrlLifetime"/>.</summary>
-    public Task<Uri?> SignedUrlAsync(Guid uploadId, Guid ownerId, CancellationToken ct) => throw new NotImplementedException();
+    public async Task<Uri?> SignedUrlAsync(Guid uploadId, Guid ownerId, CancellationToken ct)
+    {
+        var key = await db.Uploads.AsNoTracking().Where(row => row.Id == uploadId && row.OwnerId == ownerId)
+            .Select(row => row.StorageKey).FirstOrDefaultAsync(ct);
+        return key is null ? null : storage.SignedGetUrl(key, MediaPolicy.SignedUrlLifetime);
+    }
 
     /// <summary>E3 T6.</summary>
-    public Task<IReadOnlySet<string>> ExistingKeysAsync(IReadOnlyCollection<string> storageKeys, CancellationToken ct)
-        => throw new NotImplementedException();
+    public async Task<IReadOnlySet<string>> ExistingKeysAsync(IReadOnlyCollection<string> storageKeys, CancellationToken ct)
+    {
+        var keys = await db.Uploads.AsNoTracking().Where(row => storageKeys.Contains(row.StorageKey))
+            .Select(row => row.StorageKey).ToListAsync(ct);
+        return keys.ToHashSet(StringComparer.Ordinal);
+    }
 }
-#pragma warning restore CS9113

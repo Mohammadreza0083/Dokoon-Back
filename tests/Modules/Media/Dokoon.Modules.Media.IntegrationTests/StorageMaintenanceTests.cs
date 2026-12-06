@@ -41,7 +41,7 @@ public sealed class StorageMaintenanceTests(SeaweedFixture s3) : IClassFixture<S
     {
         var storage = Storage(NewBucket());
 
-        await new StorageBucketInitializer(storage, NullLogger<StorageBucketInitializer>.Instance).StartAsync(Ct);
+        await new StorageBucketInitializer(storage, NullLogger<StorageBucketInitializer>.Instance).InitializeAsync(Ct);
 
         (await storage.ListAsync("uploads/", Ct).ToListAsync(Ct)).ShouldBeEmpty(); // a missing bucket would throw
     }
