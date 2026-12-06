@@ -38,6 +38,8 @@ public sealed class IdentityApiFixture : IAsyncLifetime
             await owner.Database.MigrateAsync();
         }
 
+        await Dokoon.Modules.Identity.Infrastructure.Otp.OtpSmsJobStorage.InstallAsync(_db.Owner);
+
         Api = NewApi();
     }
 

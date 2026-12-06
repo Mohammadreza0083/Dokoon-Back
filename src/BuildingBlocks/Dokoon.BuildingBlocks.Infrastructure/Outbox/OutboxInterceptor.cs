@@ -44,7 +44,7 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
                 context.Set<OutboxMessage>().Add(new OutboxMessage
                 {
                     Id = domainEvent.EventId,
-                    Type = $"{type.FullName}, {type.Assembly.GetName().Name}",
+                    Type = OutboxMessage.TypeNameOf(type),
                     Payload = JsonSerializer.Serialize(domainEvent, type),
                     OccurredAt = domainEvent.OccurredAt,
                 });

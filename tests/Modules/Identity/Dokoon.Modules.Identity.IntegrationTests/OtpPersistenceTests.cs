@@ -189,7 +189,7 @@ public sealed class OtpPersistenceTests(PostgresFixture db) : IAsyncLifetime
             await using var context = Context(db.App);
             var unitOfWork = new EfUnitOfWork<IdentityDbContext>(context);
             var handler = new RequestOtpCommandHandler(
-                new OtpChallengeRepository(context), new RandomOtpCodeGenerator(), new OtpHasher(), sms, Protector, new UserRepository(context), TimeProvider.System);
+                new OtpChallengeRepository(context), new RandomOtpCodeGenerator(), new OtpHasher(), Protector, new UserRepository(context), TimeProvider.System);
 
             await unitOfWork.BeginAsync(Ct);
             var result = await handler.Handle(new RequestOtpCommand(phone, null, null), Ct);
@@ -201,7 +201,7 @@ public sealed class OtpPersistenceTests(PostgresFixture db) : IAsyncLifetime
         // E3 T5: nothing is sent inside the transaction; exactly one SMS request waits in the outbox.
         sms.Sent.ShouldBeEmpty();
         await using var read = Context(db.App);
-        (await read.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM identity.outbox_messages WHERE type LIKE '%OtpSmsRequested%' AND payload LIKE {"%" + phone + "%"}").SingleAsync(Ct))
+        (await read.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM identity.outbox_messages WHERE type LIKE '%OtpSmsRequested%' AND payload->>'Phone' = {phone}").SingleAsync(Ct))
             .ShouldBe(1);
     }
 }

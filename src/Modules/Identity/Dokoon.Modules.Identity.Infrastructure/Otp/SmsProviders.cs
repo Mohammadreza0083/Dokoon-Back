@@ -1,5 +1,5 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
+using System.Net.Http.Json;
+using System.Text.Json;
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.SharedKernel;
 using Microsoft.Extensions.Logging;
@@ -61,7 +61,14 @@ public sealed class KavenegarSmsSender(HttpClient http, KavenegarOptions options
 {
     public const string Name = "Kavenegar";
 
-    public Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct) => throw new NotImplementedException();
+    public async Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct)
+    {
+        var url = options.BaseUrl.TrimEnd('/') + "/v1/" + Uri.EscapeDataString(options.ApiKey!) + "/verify/lookup.json"
+            + "?receptor=" + Uri.EscapeDataString(phone.Value) + "&token=" + Uri.EscapeDataString(code)
+            + "&template=" + Uri.EscapeDataString(options.Template!);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        await SmsProviderResponse.SendAsync(http, request, Name, 200, "return", ct);
+    }
 }
 
 /// <summary>
@@ -73,14 +80,80 @@ public sealed class SmsIrSmsSender(HttpClient http, SmsIrOptions options) : ISms
 {
     public const string Name = "SmsIr";
 
-    public Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct) => throw new NotImplementedException();
+    public async Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, options.BaseUrl.TrimEnd('/') + "/v1/send/verify");
+        request.Headers.Add("X-API-KEY", options.ApiKey);
+        request.Content = JsonContent.Create(new
+        {
+            mobile = phone.Value,
+            templateId = options.TemplateId,
+            parameters = new[] { new { name = options.ParameterName, value = code } },
+        });
+        await SmsProviderResponse.SendAsync(http, request, Name, 1, null, ct);
+    }
 }
 
 /// <summary>
 /// Tries the primary, then the secondary on <see cref="SmsDeliveryException"/> or a transport failure. Logs
 /// which provider failed (never the phone or the code). Cancellation is never swallowed. Both failing rethrows.
 /// </summary>
-public sealed class FallbackSmsSender(ISmsSender primary, ISmsSender secondary, ILogger<FallbackSmsSender> logger) : ISmsSender
+public sealed partial class FallbackSmsSender(ISmsSender primary, ISmsSender secondary, ILogger<FallbackSmsSender> logger) : ISmsSender
 {
-    public Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct) => throw new NotImplementedException();
+    public async Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct)
+    {
+        try
+        {
+            await primary.SendOtpAsync(phone, code, ct);
+        }
+        catch (Exception error) when (error is SmsDeliveryException or HttpRequestException)
+        {
+            ct.ThrowIfCancellationRequested();
+            LogFallback(logger, primary.GetType().Name);
+            await secondary.SendOtpAsync(phone, code, ct);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SMS delivery through {Provider} failed. Trying the fallback.")]
+    private static partial void LogFallback(ILogger logger, string provider);
+}
+
+internal static class SmsProviderResponse
+{
+    public static async Task SendAsync(HttpClient http, HttpRequestMessage request, string provider, int success, string? envelope, CancellationToken ct)
+    {
+        int? httpStatus = null;
+        try
+        {
+            using var response = await http.SendAsync(request, ct);
+            httpStatus = (int)response.StatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new SmsDeliveryException(provider, httpStatus);
+            }
+
+            using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var body = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            var root = body.RootElement;
+            if (envelope is not null && !root.TryGetProperty(envelope, out root))
+            {
+                throw new SmsDeliveryException(provider, httpStatus);
+            }
+
+            int? status = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("status", out var value)
+                && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var parsed) ? parsed : null;
+            if (status != success)
+            {
+                throw new SmsDeliveryException(provider, status ?? httpStatus);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new SmsDeliveryException(provider, httpStatus);
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidOperationException)
+        {
+            throw new SmsDeliveryException(provider, httpStatus);
+        }
+    }
 }

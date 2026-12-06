@@ -37,8 +37,9 @@ public sealed class RequestAdminOtpCommandHandler(
         }
 
         var code = generator.Next();
-        challenges.Add(OtpChallenge.Issue(phone.Value, hasher.Hash(code), command.ClientIp, command.DeviceId, now));
-        await sms.SendOtpAsync(phone.Value, code, cancellationToken);
+        var challenge = OtpChallenge.Issue(phone.Value, hasher.Hash(code), command.ClientIp, command.DeviceId, now);
+        challenge.RequestSms(protector.Protect(code), now);
+        challenges.Add(challenge);
         return answer;
     }
 }

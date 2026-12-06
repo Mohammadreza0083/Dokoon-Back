@@ -83,15 +83,60 @@ internal sealed class IdentityOptionsValidator(IHostEnvironment environment) : I
             }
         }
 
-        if (options.SmsProvider is not (IdentityOptions.FakeSmsProvider or IdentityOptions.KavenegarSmsProvider))
+        foreach (var failure in ValidateProvider(options.SmsProvider, options))
         {
-            yield return "Identity:SmsProvider is not a known provider";
+            yield return failure;
         }
-        else if (options.SmsProvider == IdentityOptions.FakeSmsProvider && !IdentityOptions.FixedCodeAllowed(environment))
+
+        if (!string.IsNullOrWhiteSpace(options.SmsFallbackProvider))
         {
-            yield return "Identity:SmsProvider must not be Fake outside Development and Staging";
+            if (string.Equals(options.SmsProvider, options.SmsFallbackProvider, StringComparison.Ordinal))
+            {
+                yield return "The SMS fallback must differ from the primary provider";
+            }
+
+            foreach (var failure in ValidateProvider(options.SmsFallbackProvider, options))
+            {
+                yield return failure;
+            }
         }
     }
+
+    private IEnumerable<string> ValidateProvider(string provider, IdentityOptions options)
+    {
+        switch (provider)
+        {
+            case IdentityOptions.FakeSmsProvider:
+                if (!IdentityOptions.FixedCodeAllowed(environment))
+                {
+                    yield return "Identity:SmsProvider and Identity:SmsFallbackProvider allow Fake only in Development and Staging";
+                }
+                break;
+            case IdentityOptions.KavenegarSmsProvider:
+                if (!IsConfigured(options.Kavenegar.ApiKey) || !IsConfigured(options.Kavenegar.Template) ||
+                    !IsHttpsOrigin(options.Kavenegar.BaseUrl))
+                {
+                    yield return "Kavenegar requires an API key, a template and an HTTPS origin";
+                }
+                break;
+            case IdentityOptions.SmsIrSmsProvider:
+                if (!IsConfigured(options.SmsIr.ApiKey) || !IsConfigured(options.SmsIr.ParameterName) ||
+                    options.SmsIr.TemplateId is not > 0 || !IsHttpsOrigin(options.SmsIr.BaseUrl))
+                {
+                    yield return "SmsIr requires an API key, a positive template ID, a parameter name and an HTTPS origin";
+                }
+                break;
+            default:
+                yield return "The SMS provider is unknown";
+                break;
+        }
+    }
+
+    private static bool IsConfigured(string? value) => !string.IsNullOrWhiteSpace(value) && value != "CHANGE_ME";
+
+    private static bool IsHttpsOrigin(string value)
+        => Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
+            url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0 && url.AbsolutePath == "/";
 
     private static bool IsFourAsciiDigits(string value) => value.Length == 4 && value.All(char.IsAsciiDigit);
 }

@@ -11,7 +11,6 @@ public sealed class RequestOtpCommandHandlerTests
     private readonly IOtpChallengeRepository _challenges = Substitute.For<IOtpChallengeRepository>();
     private readonly IOtpCodeGenerator _generator = Substitute.For<IOtpCodeGenerator>();
     private readonly IOtpHasher _hasher = Substitute.For<IOtpHasher>();
-    private readonly ISmsSender _sms = Substitute.For<ISmsSender>();
     private readonly IOtpCodeProtector _protector = Substitute.For<IOtpCodeProtector>();
     private readonly IUserRepository _users = Substitute.For<IUserRepository>();
     private readonly FakeTimeProvider _clock = new(Now);
@@ -23,7 +22,7 @@ public sealed class RequestOtpCommandHandlerTests
         _protector.Protect("4821").Returns("protected-4821");
     }
 
-    private RequestOtpCommandHandler Handler() => new(_challenges, _generator, _hasher, _sms, _protector, _users, _clock);
+    private RequestOtpCommandHandler Handler() => new(_challenges, _generator, _hasher, _protector, _users, _clock);
 
     private static RequestOtpCommand Command(string phone = "09121234567") => new(phone, "10.0.0.1", "device-1");
 
@@ -39,8 +38,7 @@ public sealed class RequestOtpCommandHandlerTests
             && c.DeviceId == "device-1" && c.ExpiresAt == Now + OtpPolicy.Lifetime
             && c.DomainEvents.OfType<OtpSmsRequested>().Single().ProtectedCode == "protected-4821"));
 
-        // E3 T5: the SMS leaves through the outbox after commit, never from inside the transaction.
-        await _sms.DidNotReceiveWithAnyArgs().SendOtpAsync(default!, default!, default);
+        _protector.Received(1).Protect("4821");
     }
 
     [Fact]
@@ -59,7 +57,7 @@ public sealed class RequestOtpCommandHandlerTests
 
         result.Error.Code.ShouldBe("PHONE_INVALID");
         _challenges.DidNotReceive().Add(Arg.Any<OtpChallenge>());
-        await _sms.DidNotReceiveWithAnyArgs().SendOtpAsync(default!, default!, default);
+        _protector.DidNotReceiveWithAnyArgs().Protect(default!);
     }
 
     [Fact]
@@ -72,7 +70,7 @@ public sealed class RequestOtpCommandHandlerTests
         var result = await Handler().Handle(Command(), CancellationToken.None);
 
         result.Error.ShouldBe(OtpErrors.ResendTooSoon);
-        await _sms.DidNotReceiveWithAnyArgs().SendOtpAsync(default!, default!, default);
+        _protector.DidNotReceiveWithAnyArgs().Protect(default!);
     }
 
     [Fact]
@@ -143,7 +141,6 @@ public sealed class RequestOtpForSuspendedUserTests
     private readonly IOtpChallengeRepository _challenges = Substitute.For<IOtpChallengeRepository>();
     private readonly IOtpCodeGenerator _generator = Substitute.For<IOtpCodeGenerator>();
     private readonly IOtpHasher _hasher = Substitute.For<IOtpHasher>();
-    private readonly ISmsSender _sms = Substitute.For<ISmsSender>();
     private readonly IOtpCodeProtector _protector = Substitute.For<IOtpCodeProtector>();
     private readonly IUserRepository _users = Substitute.For<IUserRepository>();
     private readonly FakeTimeProvider _clock = new(Now);
@@ -155,7 +152,7 @@ public sealed class RequestOtpForSuspendedUserTests
         _protector.Protect("4821").Returns("protected-4821");
     }
 
-    private RequestOtpCommandHandler Handler() => new(_challenges, _generator, _hasher, _sms, _protector, _users, _clock);
+    private RequestOtpCommandHandler Handler() => new(_challenges, _generator, _hasher, _protector, _users, _clock);
 
     private static RequestOtpCommand Command() => new("09121234567", "10.0.0.1", "device-1");
 
@@ -174,7 +171,7 @@ public sealed class RequestOtpForSuspendedUserTests
         await Handler().Handle(Command(), CancellationToken.None);
 
         _challenges.DidNotReceive().Add(Arg.Any<OtpChallenge>());
-        await _sms.DidNotReceiveWithAnyArgs().SendOtpAsync(default!, default!, default);
+        _protector.DidNotReceiveWithAnyArgs().Protect(default!);
     }
 
     [Fact]

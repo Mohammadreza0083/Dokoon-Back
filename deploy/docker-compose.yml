@@ -24,6 +24,12 @@ services:
       Admin__BootstrapPhone: ${Admin__BootstrapPhone:-}
       Admin__BootstrapPassword: ${Admin__BootstrapPassword:-}
       Identity__SmsProvider: ${Identity__SmsProvider:-Fake}
+      Identity__SmsFallbackProvider: ${Identity__SmsFallbackProvider:-}
+      Identity__Kavenegar__ApiKey: ${Identity__Kavenegar__ApiKey:-}
+      Identity__Kavenegar__Template: ${Identity__Kavenegar__Template:-}
+      Identity__SmsIr__ApiKey: ${Identity__SmsIr__ApiKey:-}
+      Identity__SmsIr__TemplateId: ${Identity__SmsIr__TemplateId:-0}
+      DataProtection__KeyRingPath: /var/lib/dokoon/keys
       Customers__PushTokenHashKey: ${Customers__PushTokenHashKey:-}
       Identity__TokenHashKey: ${Identity__TokenHashKey:?}
       Serilog__LokiUrl: ${Serilog__LokiUrl:-}
@@ -43,6 +49,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    volumes:
+      - dpkeys:/var/lib/dokoon/keys
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -135,6 +143,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  dpkeys:
   pgdata:
   storagedata:
   lokidata:

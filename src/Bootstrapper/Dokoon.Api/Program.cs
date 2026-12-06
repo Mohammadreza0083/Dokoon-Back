@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Dokoon.Api.Health;
 using Dokoon.Api.Options;
 using Dokoon.BuildingBlocks.Application;
@@ -14,6 +15,7 @@ using Dokoon.Modules.Geo.Application.GetCities;
 using Dokoon.Modules.Geo.Endpoints;
 using Dokoon.Modules.Identity.Application.RequestOtp;
 using Dokoon.Modules.Identity.Endpoints;
+using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Media.Application.UploadImage;
 using Dokoon.Modules.Media.Endpoints;
 using Dokoon.SharedKernel;
@@ -24,7 +26,20 @@ if (args is [HealthProbe.Argument])
     return await HealthProbe.RunAsync();
 }
 
+if (args is [OtpSmsJobStorage.InstallArgument])
+{
+    await OtpSmsJobStorage.InstallAsync(Environment.GetEnvironmentVariable("Database__MigrationConnectionString")
+        ?? throw new InvalidOperationException("Database__MigrationConnectionString is required."));
+    return 0;
+}
+
 var builder = WebApplication.CreateBuilder(args);
+
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Dokoon");
+if (builder.Configuration["DataProtection:KeyRingPath"] is { Length: > 0 } keyRing)
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyRing));
+}
 
 // Real modules are listed here, one line each.
 IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule()];

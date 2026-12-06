@@ -61,6 +61,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
     private static async Task MigrateAsync(string owner)
     {
         await using (var identity = IdentityDbContext.Create(owner)) await identity.Database.MigrateAsync();
+        await Dokoon.Modules.Identity.Infrastructure.Otp.OtpSmsJobStorage.InstallAsync(owner);
         await using (var geo = GeoDbContext.Create(owner)) await geo.Database.MigrateAsync();
         await using (var content = Dokoon.Modules.Content.Infrastructure.Persistence.ContentDbContext.Create(owner)) await content.Database.MigrateAsync();
         await using (var media = Dokoon.Modules.Media.Infrastructure.Persistence.MediaDbContext.Create(owner)) await media.Database.MigrateAsync();

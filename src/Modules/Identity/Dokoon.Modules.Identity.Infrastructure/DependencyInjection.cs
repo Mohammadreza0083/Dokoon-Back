@@ -2,6 +2,7 @@ using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.BuildingBlocks.Infrastructure.Inbox;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Application.Admins;
@@ -10,6 +11,7 @@ using Dokoon.Modules.Identity.Application.VerifyOtp;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Admins;
+using Dokoon.Modules.Identity.Infrastructure.Maintenance;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Sessions;
@@ -69,8 +71,12 @@ public static class DependencyInjection
 
         services.AddSingleton<FakeSmsSender>();
         // The Kavenegar key is part of the URL path: its client logs nothing (E3 T5).
-        services.AddHttpClient<KavenegarSmsSender>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
-        services.AddHttpClient<SmsIrSmsSender>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
+        services.AddHttpClient<KavenegarSmsSender>(c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+        services.AddHttpClient<SmsIrSmsSender>(c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
         services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.Kavenegar);
         services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.SmsIr);
         services.AddTransient<ISmsSender>(sp =>
@@ -83,7 +89,11 @@ public static class DependencyInjection
         });
         services.AddDataProtection();
         services.AddSingleton<IOtpCodeProtector, DataProtectionOtpCodeProtector>();
-        // E3 T5: the implementation registers OtpSmsConsumer, AddOutboxDispatcher<IdentityDbContext>() and IdentityCleanup.
+        services.AddOtpSmsJobs(configuration);
+        services.AddOutboxDispatcher<IdentityDbContext>();
+        services.AddHostedService(sp => new IdentityCleanup(
+            sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<IdentityCleanup>>()));
 
         AddSessions(services, configuration);
         AddAdmins(services, configuration);

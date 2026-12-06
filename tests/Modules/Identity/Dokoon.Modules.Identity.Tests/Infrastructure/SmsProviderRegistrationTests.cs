@@ -53,7 +53,7 @@ public sealed class SmsProviderRegistrationTests
         services.AddLogging(b => { b.SetMinimumLevel(LogLevel.Trace); if (logs is not null) b.AddProvider(logs); });
         services.AddSingleton(TimeProvider.System);
         services.AddIdentityInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(all).Build(), env);
-        if (handler is not null) services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => handler));
+        if (handler is not null) services.AddHttpClient(nameof(KavenegarSmsSender)).ConfigurePrimaryHttpMessageHandler(() => handler);
         return services.BuildServiceProvider();
     }
 
@@ -155,7 +155,7 @@ public sealed class SmsProviderRegistrationTests
         using var sp = Build("Development", new() { ["Identity:SmsProvider"] = "Fake" });
         using var scope = sp.CreateScope();
 
-        scope.ServiceProvider.GetServices<IIntegrationEventConsumer<OtpSmsRequested>>().ShouldHaveSingleItem().ShouldBeOfType<OtpSmsConsumer>();
+        scope.ServiceProvider.GetServices<IIntegrationEventConsumer<OtpSmsRequested>>().ShouldHaveSingleItem().ShouldBeOfType<OtpSmsJobEnqueuer>();
         var hosted = sp.GetServices<IHostedService>().ToList();
         hosted.OfType<OutboxDispatcher<IdentityDbContext>>().Count().ShouldBe(1);
         hosted.OfType<IdentityCleanup>().Count().ShouldBe(1);

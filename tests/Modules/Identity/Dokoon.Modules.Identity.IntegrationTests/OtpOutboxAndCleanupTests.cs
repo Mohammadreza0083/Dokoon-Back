@@ -1,8 +1,12 @@
 using System.Text.Json;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.IntegrationTests;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Application.RequestOtp;
+using Dokoon.Modules.Identity.Infrastructure;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Domain.Sessions;
 using Dokoon.Modules.Identity.Infrastructure.Maintenance;
@@ -12,6 +16,9 @@ using Dokoon.Modules.Identity.Infrastructure.Sessions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Dokoon.Modules.Identity.IntegrationTests;
 
@@ -29,6 +36,47 @@ public sealed class OtpOutboxAndCleanupTests(PostgresFixture db) : IAsyncLifetim
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private sealed class RetryProbe(string recipient) : ISmsSender
+    {
+        private int _attempts;
+        public TaskCompletionSource Delivery { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Attempts => Volatile.Read(ref _attempts);
+
+        public Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct)
+        {
+            if (phone.Value != recipient) return Task.CompletedTask;
+            if (Interlocked.Increment(ref _attempts) == 1) throw new SmsDeliveryException("TestProvider", 503);
+            Delivery.TrySetResult();
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Hangfire_retries_a_failed_otp_delivery()
+    {
+        await OtpSmsJobStorage.InstallAsync(db.Owner, Ct);
+        var phone = NewPhone();
+        var probe = new RetryProbe(phone);
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Development" });
+        builder.Configuration["Database:ConnectionString"] = db.App;
+        builder.Configuration["Identity:TokenHashKey"] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddIdentityInfrastructure(builder.Configuration, builder.Environment);
+        builder.Services.RemoveAll<IIntegrationEventConsumer<SubjectSuspended>>();
+        builder.Services.RemoveAll<IIntegrationEventConsumer<SubjectReinstated>>();
+        builder.Services.AddSingleton<IOtpCodeProtector>(_protector);
+        builder.Services.AddSingleton<ISmsSender>(probe);
+        using var host = builder.Build();
+
+        var (_, result) = await RequestAsync(phone, commit: true);
+        result.IsSuccess.ShouldBeTrue();
+
+        await host.StartAsync(Ct);
+        await probe.Delivery.Task.WaitAsync(TimeSpan.FromSeconds(40), Ct);
+        probe.Attempts.ShouldBe(2);
+        await host.StopAsync(Ct);
+    }
 
     private sealed class Factory(string connection) : IDbContextFactory<IdentityDbContext>
     {
@@ -48,7 +96,7 @@ public sealed class OtpOutboxAndCleanupTests(PostgresFixture db) : IAsyncLifetim
         await using var context = IdentityDbContext.Create(db.App);
         var unitOfWork = new EfUnitOfWork<IdentityDbContext>(context);
         var handler = new RequestOtpCommandHandler(
-            new OtpChallengeRepository(context), new FixedOtpCodeGenerator("4821"), new OtpHasher(), sms, _protector, new UserRepository(context), TimeProvider.System);
+            new OtpChallengeRepository(context), new FixedOtpCodeGenerator("4821"), new OtpHasher(), _protector, new UserRepository(context), TimeProvider.System);
 
         await unitOfWork.BeginAsync(Ct);
         var result = await handler.Handle(new RequestOtpCommand(phone, null, null), Ct);

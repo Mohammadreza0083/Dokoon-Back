@@ -48,9 +48,18 @@ public sealed class SuspensionEndpointTests(IdentityApiFixture fx) : IClassFixtu
     {
         var c = fx.Api.Client();
         var phone = IdentityApiFixture.NewPhone();
-        var body = await (await c.SignIn("/v1/auth/otp/request", "/v1/auth/otp/verify", phone)).Json();
-        await SuspendAsync(Guid.Parse(body.GetProperty("user").GetProperty("id").GetString()!));
+        using var requested = await c.RequestCode("/v1/auth/otp/request", phone);
+        requested.IsSuccessStatusCode.ShouldBeTrue();
         var sms = fx.Api.Services.GetRequiredService<FakeSmsSender>();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        while (!sms.Sent.Any(s => s.Phone == phone))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), deadline.Token);
+        }
+
+        using var verified = await c.PostAsJsonAsync("/v1/auth/otp/verify", new { phone, code = IdentityApiFixture.Code, deviceId = "test-device" }, Ct);
+        await SuspendAsync(Guid.Parse((await verified.Json()).GetProperty("user").GetProperty("id").GetString()!));
         var before = sms.Sent.Count(s => s.Phone == phone);
 
         // Wait out the resend cooldown is not needed: the suspended branch answers before it.

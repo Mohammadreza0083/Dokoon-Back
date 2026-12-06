@@ -1,8 +1,8 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
+using System.Security.Cryptography;
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Domain.Otp;
+using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
@@ -16,18 +16,45 @@ public sealed class DataProtectionOtpCodeProtector(IDataProtectionProvider prote
 {
     public const string Purpose = "Dokoon.Identity.OtpSms.v1";
 
-    public string Protect(string code) => throw new NotImplementedException();
+    private readonly ITimeLimitedDataProtector _protector = protection.CreateProtector(Purpose).ToTimeLimitedDataProtector();
 
-    public string? Unprotect(string protectedCode) => throw new NotImplementedException();
+    public string Protect(string code) => _protector.Protect(code, clock.GetUtcNow() + OtpPolicy.Lifetime);
+
+    public string? Unprotect(string protectedCode)
+    {
+        try
+        {
+            var code = _protector.Unprotect(protectedCode, out var expiry);
+            return expiry > clock.GetUtcNow() ? code : null;
+        }
+        catch (Exception error) when (error is CryptographicException or FormatException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>
 /// Sends the code of an <see cref="OtpSmsRequested"/> after commit. A code that no longer unprotects (expired)
 /// is dropped with a warning: retrying cannot help and the user simply asks again. Provider failures throw,
-/// so the outbox retries. Never logs the phone or the code.
+/// so Hangfire retries. Never logs the phone or the code.
 /// </summary>
-public sealed class OtpSmsConsumer(ISmsSender sms, IOtpCodeProtector protector, ILogger<OtpSmsConsumer> logger)
+public sealed partial class OtpSmsConsumer(ISmsSender sms, IOtpCodeProtector protector, ILogger<OtpSmsConsumer> logger)
     : IIntegrationEventConsumer<OtpSmsRequested>
 {
-    public Task HandleAsync(OtpSmsRequested integrationEvent, CancellationToken ct) => throw new NotImplementedException();
+    public async Task HandleAsync(OtpSmsRequested integrationEvent, CancellationToken ct)
+    {
+        var phone = PhoneNumber.Create(integrationEvent.Phone);
+        var code = protector.Unprotect(integrationEvent.ProtectedCode);
+        if (code is null || phone.IsFailure)
+        {
+            LogSkipped(logger);
+            return;
+        }
+
+        await sms.SendOtpAsync(phone.Value, code, ct);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "An expired or invalid OTP delivery was discarded")]
+    private static partial void LogSkipped(ILogger logger);
 }
