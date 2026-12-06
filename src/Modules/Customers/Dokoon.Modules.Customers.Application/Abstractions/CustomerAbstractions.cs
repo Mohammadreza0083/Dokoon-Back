@@ -69,6 +69,9 @@ public interface IAddressRepository
 
     Task<int> CountLiveAsync(Guid userId, CancellationToken ct);
 
+    /// <summary>Deletes live and soft-deleted address records after account retention expires.</summary>
+    Task PurgeAsync(Guid userId, CancellationToken ct);
+
     /// <summary>Applies the specification (criteria, ordering, take) on the database.</summary>
     Task<IReadOnlyList<Dokoon.Modules.Customers.Domain.Addresses.Address>> ListAsync(
         Dokoon.BuildingBlocks.Application.Specifications.Specification<Dokoon.Modules.Customers.Domain.Addresses.Address> specification, CancellationToken ct);

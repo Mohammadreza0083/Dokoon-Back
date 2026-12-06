@@ -64,9 +64,11 @@ internal static class ProfileEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         me.MapPost("/devices", async (DeviceBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
-                => (await sender.Send(new RegisterDeviceCommand(AccessClaims.UserIdOf(user), body.Channel ?? string.Empty, body.Token ?? string.Empty, body.Platform), ct))
+                => (await sender.Send(new RegisterDeviceCommand(AccessClaims.UserIdOf(user), body.Channel ?? string.Empty, body.Token ?? string.Empty, body.Platform, AccessClaims.SessionIdOf(user)), ct))
                     .ToHttpResult(() => TypedResults.NoContent()))
+            .RequireRateLimiting(RateLimitPolicies.RegisterDevice)
             .WithSummary("Register a push token")
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 

@@ -30,6 +30,7 @@ public sealed class PushDevice : Entity<Guid>
     private PushDevice() { }
 
     public Guid UserId { get; private set; }
+    public Guid? SessionId { get; private set; }
     public string Channel { get; private set; } = string.Empty;
     public string? Platform { get; private set; }
     public string TokenHash { get; private set; } = string.Empty;
@@ -37,11 +38,12 @@ public sealed class PushDevice : Entity<Guid>
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset LastSeenAt { get; private set; }
 
-    public static PushDevice Register(Guid userId, string channel, string? platform, string tokenHash, string tokenCipher, DateTimeOffset now)
+    public static PushDevice Register(Guid userId, string channel, string? platform, string tokenHash, string tokenCipher, DateTimeOffset now, Guid? sessionId = null)
         => new()
         {
             Id = Ids.New(),
             UserId = userId,
+            SessionId = sessionId,
             Channel = channel,
             Platform = platform,
             TokenHash = tokenHash,
@@ -51,9 +53,10 @@ public sealed class PushDevice : Entity<Guid>
         };
 
     /// <summary>Same token registered again (possibly by another customer on a shared phone): moves it to <paramref name="userId"/>.</summary>
-    public void Refresh(Guid userId, string channel, string? platform, DateTimeOffset now)
+    public void Refresh(Guid userId, string channel, string? platform, DateTimeOffset now, Guid? sessionId = null)
     {
         UserId = userId;
+        SessionId = sessionId;
         Channel = channel;
         Platform = platform;
         LastSeenAt = now;

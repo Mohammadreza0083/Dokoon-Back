@@ -10,7 +10,7 @@ namespace Dokoon.Modules.Customers.Application.Devices;
 /// POST /me/devices: upsert on the token's hash. Over <see cref="PushDevice.MaxPerCustomer"/> the least
 /// recently seen device of the customer is removed. The token never reaches a log.
 /// </summary>
-public sealed record RegisterDeviceCommand(Guid UserId, string Channel, string Token, string? Platform) : ICommand<Result>
+public sealed record RegisterDeviceCommand(Guid UserId, string Channel, string Token, string? Platform, Guid? SessionId = null) : ICommand<Result>
 {
     /// <summary>The token is a secret: keep it out of logs and exception messages.</summary>
     public override string ToString() => $"RegisterDeviceCommand {{ UserId = {UserId}, Channel = {Channel}, Platform = {Platform} }}";
@@ -27,7 +27,7 @@ public sealed class RegisterDeviceCommandHandler(IPushDeviceRepository devices, 
         var current = await devices.FindByTokenHashAsync(hash, cancellationToken);
         if (current?.UserId == command.UserId)
         {
-            current.Refresh(command.UserId, command.Channel, command.Platform, now);
+            current.Refresh(command.UserId, command.Channel, command.Platform, now, command.SessionId);
             return Result.Success();
         }
 
@@ -40,11 +40,11 @@ public sealed class RegisterDeviceCommandHandler(IPushDeviceRepository devices, 
 
         if (current is null)
         {
-            devices.Add(PushDevice.Register(command.UserId, command.Channel, command.Platform, hash, protector.Protect(command.Token), now));
+            devices.Add(PushDevice.Register(command.UserId, command.Channel, command.Platform, hash, protector.Protect(command.Token), now, command.SessionId));
         }
         else
         {
-            current.Refresh(command.UserId, command.Channel, command.Platform, now);
+            current.Refresh(command.UserId, command.Channel, command.Platform, now, command.SessionId);
         }
 
         return Result.Success();

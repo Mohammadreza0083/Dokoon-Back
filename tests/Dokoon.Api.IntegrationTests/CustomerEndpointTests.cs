@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Dokoon.Modules.Customers.Domain.Devices;
+using Dokoon.Modules.Customers.Infrastructure.Persistence;
 using Dokoon.Modules.Geo.Domain.Cities;
 using Dokoon.Modules.Geo.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Api.IntegrationTests;
 
@@ -125,6 +128,33 @@ public sealed class CustomerEndpointTests(ApiStackFixture fx) : IClassFixture<Ap
         body.GetProperty("id").GetString().ShouldNotBe(oldId);
         body.GetProperty("phone").GetString().ShouldBe(phone);
         body.TryGetProperty("name", out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Logout_removes_the_session_push_device_only()
+    {
+        using var client = await fx.SignedInAsync();
+        var userId = Guid.Parse((await Json(await client.GetAsync("/v1/me", Ct))).GetProperty("id").GetString()!);
+        var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        using var registered = await client.PostAsJsonAsync("/v1/me/devices", new { channel = "fcm", token }, Ct);
+        registered.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        await using var db = CustomersDbContext.Create(fx.AppConnection);
+        var keep = PushDevice.Register(userId, PushChannels.Fcm, null, Ids.New().ToString("N"), "cipher", TimeProvider.System.GetUtcNow(), Ids.New());
+        db.Devices.Add(keep);
+        await db.SaveChangesAsync(Ct);
+
+        using var logout = await client.PostAsync("/v1/auth/logout", null, Ct);
+        logout.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        var owned = db.Devices.AsNoTracking().Where(device => device.UserId == userId);
+        while (await owned.CountAsync(deadline.Token) == 2)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), deadline.Token);
+        }
+
+        (await owned.Select(device => device.Id).ToListAsync(Ct)).ShouldBe([keep.Id]);
     }
 
     [Fact]

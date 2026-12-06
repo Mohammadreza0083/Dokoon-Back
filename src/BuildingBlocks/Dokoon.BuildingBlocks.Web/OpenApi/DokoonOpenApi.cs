@@ -68,7 +68,7 @@ public static class DokoonOpenApi
         Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
         {
             ["code"] = new OpenApiSchema { Type = JsonSchemaType.String, Description = "Machine-readable code, e.g. NOT_FOUND" },
-            ["message"] = new OpenApiSchema { Type = JsonSchemaType.String, Description = "User-facing text" },
+            ["message"] = new OpenApiSchema { Type = JsonSchemaType.String, Description = "English diagnostic text. Clients localize by code." },
             ["details"] = new OpenApiSchema { Type = JsonSchemaType.Object },
         },
     };

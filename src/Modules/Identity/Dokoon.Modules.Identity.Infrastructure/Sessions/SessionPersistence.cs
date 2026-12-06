@@ -1,4 +1,7 @@
+using System.Text.Json;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Sessions;
 using Dokoon.Modules.Identity.Domain.Users;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
@@ -62,13 +65,28 @@ public sealed partial class SessionRevoker(
     {
         await using var db = await contexts.CreateDbContextAsync(ct);
         var at = now.ToUniversalTime();
-        var hashes = await db.Database.SqlQuery<string>($"""
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var sessions = await db.Database.SqlQuery<LoggedOutSession>($"""
             UPDATE identity.sessions SET revoked_at = {at}, revoke_reason = {reason}
             WHERE family_id = (SELECT family_id FROM identity.sessions WHERE id = {sessionId}) AND revoked_at IS NULL
-            RETURNING access_token_hash AS "Value"
+            RETURNING id AS session_id, access_token_hash AS access_hash, user_id, audience AS audience_name
             """).ToListAsync(ct);
 
-        await EvictAsync(hashes, ct);
+        if (reason == "logout" && sessions.Count > 0 && string.Equals(sessions[0].AudienceName, nameof(Audience.Customer), StringComparison.OrdinalIgnoreCase))
+        {
+            var loggedOut = new CustomerSessionsLoggedOut(Ids.New(), at, sessions[0].UserId, sessions.Select(session => session.SessionId).ToArray());
+            db.Set<OutboxMessage>().Add(new OutboxMessage
+            {
+                Id = loggedOut.EventId,
+                OccurredAt = at,
+                Type = OutboxMessage.TypeNameOf(typeof(CustomerSessionsLoggedOut)),
+                Payload = JsonSerializer.Serialize(loggedOut),
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        await EvictAsync(sessions.Select(session => session.AccessHash).ToList(), ct);
     }
 
     public async Task RevokeFamilyExceptAsync(Guid familyId, Guid exceptSessionId, string reason, DateTimeOffset now, CancellationToken ct)
@@ -110,6 +128,8 @@ public sealed partial class SessionRevoker(
         await EvictAsync(hashes, ct);
         return hashes.Count;
     }
+
+    private sealed record LoggedOutSession(Guid SessionId, string AccessHash, Guid UserId, string AudienceName);
 
     // The revocation is already committed; a cache outage must not turn a logout into an error. The
     // entry can then live for at most its short TTL.

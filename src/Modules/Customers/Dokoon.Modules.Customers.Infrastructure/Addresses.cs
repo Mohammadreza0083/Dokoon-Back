@@ -30,6 +30,12 @@ public sealed class AddressRepository(CustomersDbContext db) : IAddressRepositor
     }
 
     public void Add(Address address) => db.Addresses.Add(address);
+
+    public async Task PurgeAsync(Guid userId, CancellationToken ct)
+    {
+        await LockOwnerAsync(userId, ct);
+        await db.Addresses.Where(address => address.UserId == userId).ExecuteDeleteAsync(ct);
+    }
 }
 
 /// <summary>For ordering (B-32), through <c>OwnedAddressSpec</c>.</summary>

@@ -192,6 +192,10 @@ namespace Dokoon.Modules.Customers.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("platform");
 
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
                     b.Property<string>("TokenCipher")
                         .IsRequired()
                         .HasColumnType("text")
@@ -216,6 +220,9 @@ namespace Dokoon.Modules.Customers.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "LastSeenAt")
                         .HasDatabaseName("ix_push_devices_user_id_last_seen_at");
+
+                    b.HasIndex("UserId", "SessionId")
+                        .HasDatabaseName("ix_push_devices_user_id_session_id");
 
                     b.ToTable("push_devices", "customers");
                 });

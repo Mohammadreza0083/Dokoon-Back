@@ -45,6 +45,7 @@ internal sealed class PushDeviceConfiguration : IEntityTypeConfiguration<PushDev
         builder.Property(x => x.TokenCipher).IsRequired();
         builder.HasIndex(x => x.TokenHash).IsUnique();
         builder.HasIndex(x => new { x.UserId, x.LastSeenAt });
+        builder.HasIndex(x => new { x.UserId, x.SessionId });
     }
 }
 

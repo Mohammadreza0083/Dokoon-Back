@@ -240,12 +240,14 @@ public sealed class ProfileHandlerTests
         _profiles.DueForAnonymizationAsync(Now - CustomerProfile.RetentionAfterDeletion, 100, Arg.Any<CancellationToken>()).Returns([old]);
         _devices.ForUserAsync(old.Id, Arg.Any<CancellationToken>()).Returns([device]);
 
-        var result = await new AnonymizeDeletedAccountsCommandHandler(_profiles, _devices, _clock)
+        var addresses = Substitute.For<IAddressRepository>();
+        var result = await new AnonymizeDeletedAccountsCommandHandler(_profiles, _devices, addresses, _clock)
             .Handle(new AnonymizeDeletedAccountsCommand(), CancellationToken.None);
 
         result.Value.ShouldBe(1);
         old.Name.ShouldBeNull();
         _devices.Received(1).Remove(device);
+        await addresses.Received(1).PurgeAsync(old.Id, Arg.Any<CancellationToken>());
     }
 }
 

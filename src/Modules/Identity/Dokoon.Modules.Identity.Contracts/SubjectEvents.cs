@@ -22,3 +22,6 @@ public sealed record SubjectSuspended(Guid EventId, DateTimeOffset OccurredAt, G
 
 /// <summary>Lifts a ban. Has no effect on a deleted account.</summary>
 public sealed record SubjectReinstated(Guid EventId, DateTimeOffset OccurredAt, Guid UserId) : IDomainEvent;
+
+/// <summary>Log out removes push registrations tied to any generation of a customer session.</summary>
+public sealed record CustomerSessionsLoggedOut(Guid EventId, DateTimeOffset OccurredAt, Guid UserId, Guid[] SessionIds) : IDomainEvent;
