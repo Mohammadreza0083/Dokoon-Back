@@ -13,5 +13,9 @@ public static class PagingEndpointExtensions
     /// that returns a plain array must say why with this marker; the guard-rail test refuses any other.
     /// </summary>
     public static RouteHandlerBuilder ExemptFromPaging(this RouteHandlerBuilder builder, string reason)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        return builder.WithMetadata(new PagingExemption(reason.Trim()));
+    }
 }
