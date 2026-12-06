@@ -26,6 +26,7 @@ public interface ICustomerSettingsRepository
 
 public interface IPushDeviceRepository
 {
+    Task LockRegistrationAsync(Guid userId, string tokenHash, CancellationToken ct);
     Task<PushDevice?> FindByTokenHashAsync(string tokenHash, CancellationToken ct);
     Task<IReadOnlyList<PushDevice>> ForUserAsync(Guid userId, CancellationToken ct);
     void Add(PushDevice device);

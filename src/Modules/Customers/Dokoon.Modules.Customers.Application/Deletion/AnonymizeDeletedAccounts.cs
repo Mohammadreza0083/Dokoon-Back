@@ -1,5 +1,3 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
 using Dokoon.Modules.Customers.Application.Abstractions;
 using Dokoon.Modules.Customers.Domain.Profiles;
 using Dokoon.SharedKernel;
@@ -18,8 +16,28 @@ public sealed record AnonymizeDeletedAccountsCommand(int BatchSize = 100) : ICom
 public sealed class AnonymizeDeletedAccountsCommandHandler(ICustomerProfileRepository profiles, IPushDeviceRepository devices, TimeProvider clock)
     : ICommandHandler<AnonymizeDeletedAccountsCommand, Result<int>>
 {
-    public ValueTask<Result<int>> Handle(AnonymizeDeletedAccountsCommand command, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async ValueTask<Result<int>> Handle(AnonymizeDeletedAccountsCommand command, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var due = await profiles.DueForAnonymizationAsync(now - CustomerProfile.RetentionAfterDeletion, command.BatchSize, cancellationToken);
+        var count = 0;
+        foreach (var profile in due)
+        {
+            if (!profile.TryAnonymize(now))
+            {
+                continue;
+            }
+
+            foreach (var device in await devices.ForUserAsync(profile.Id, cancellationToken))
+            {
+                devices.Remove(device);
+            }
+
+            count++;
+        }
+
+        return count;
+    }
 }
 
 public sealed class AnonymizeDeletedAccountsCommandValidator : AbstractValidator<AnonymizeDeletedAccountsCommand>

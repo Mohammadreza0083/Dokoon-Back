@@ -1,7 +1,9 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Customers.Application.Abstractions;
 using Dokoon.Modules.Customers.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,8 +16,6 @@ public static class DependencyInjection
     /// <summary>
     /// DbContext, unit of work (keyed "Customers"), repositories and helpers. Lazily resolved, so tests that
     /// override settings keep working.
-    /// E3 T2, still to register by the implementation: <c>AddOutboxDispatcher&lt;CustomersDbContext&gt;()</c>
-    /// (account deletion publishes SubjectSuspended) and the <see cref="AccountAnonymizer"/> hosted service.
     /// </summary>
     public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -36,6 +36,9 @@ public static class DependencyInjection
         services.AddSingleton<IPushTokenProtector, PushTokenProtector>();
         services.AddSingleton<ICustomerActivity, NoCustomerActivity>();
         services.AddSingleton<IInviteTemplate, OptionsInviteTemplate>();
+        services.AddDataProtection();
+        services.AddOutboxDispatcher<CustomersDbContext>();
+        services.AddHostedService<AccountAnonymizer>();
         return services;
     }
 }

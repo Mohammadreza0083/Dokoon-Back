@@ -1,5 +1,3 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
 using Dokoon.Modules.Customers.Application.Abstractions;
 using Dokoon.Modules.Customers.Domain.Devices;
 using Dokoon.SharedKernel;
@@ -21,7 +19,36 @@ public sealed record RegisterDeviceCommand(Guid UserId, string Channel, string T
 public sealed class RegisterDeviceCommandHandler(IPushDeviceRepository devices, IPushTokenProtector protector, TimeProvider clock)
     : ICommandHandler<RegisterDeviceCommand, Result>
 {
-    public ValueTask<Result> Handle(RegisterDeviceCommand command, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async ValueTask<Result> Handle(RegisterDeviceCommand command, CancellationToken cancellationToken)
+    {
+        var hash = protector.Hash(command.Token);
+        await devices.LockRegistrationAsync(command.UserId, hash, cancellationToken);
+        var now = clock.GetUtcNow();
+        var current = await devices.FindByTokenHashAsync(hash, cancellationToken);
+        if (current?.UserId == command.UserId)
+        {
+            current.Refresh(command.UserId, command.Channel, command.Platform, now);
+            return Result.Success();
+        }
+
+        var owned = await devices.ForUserAsync(command.UserId, cancellationToken);
+        var removeCount = owned.Count - PushDevice.MaxPerCustomer + 1;
+        foreach (var oldest in owned.OrderBy(d => d.LastSeenAt).ThenBy(d => d.Id).Take(removeCount))
+        {
+            devices.Remove(oldest);
+        }
+
+        if (current is null)
+        {
+            devices.Add(PushDevice.Register(command.UserId, command.Channel, command.Platform, hash, protector.Protect(command.Token), now));
+        }
+        else
+        {
+            current.Refresh(command.UserId, command.Channel, command.Platform, now);
+        }
+
+        return Result.Success();
+    }
 }
 
 public sealed class RegisterDeviceCommandValidator : AbstractValidator<RegisterDeviceCommand>

@@ -1,6 +1,5 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
 using Dokoon.Modules.Customers.Application.Abstractions;
+using Dokoon.Modules.Customers.Domain;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -15,7 +14,12 @@ public sealed record GetInviteQuery(Guid UserId) : IQuery<Result<InviteDto>>;
 public sealed class GetInviteQueryHandler(ICustomerProfileRepository profiles, IInviteTemplate template)
     : IQueryHandler<GetInviteQuery, Result<InviteDto>>
 {
-    public ValueTask<Result<InviteDto>> Handle(GetInviteQuery query, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async ValueTask<Result<InviteDto>> Handle(GetInviteQuery query, CancellationToken cancellationToken)
+    {
+        var profile = await profiles.GetOrCreateAsync(query.UserId, cancellationToken);
+        var code = profile.ReferralCode;
+        return profile.IsDeleted ? CustomerErrors.AccountDeleted : new InviteDto(code, template.LinkFor(code), template.TextFor(code));
+    }
 }
 
 public sealed class GetInviteQueryValidator : AbstractValidator<GetInviteQuery>

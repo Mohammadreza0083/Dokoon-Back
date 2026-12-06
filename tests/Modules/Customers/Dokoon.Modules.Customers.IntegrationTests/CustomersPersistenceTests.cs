@@ -82,7 +82,10 @@ public sealed class CustomersPersistenceTests(PostgresFixture db) : IAsyncLifeti
         }
 
         await using var read = App();
-        var message = await read.Set<OutboxMessage>().SingleAsync(m => m.Payload.Contains(userId.ToString()), Ct);
+        var message = (await read.Set<OutboxMessage>()
+            .Where(m => m.Type.StartsWith("Dokoon.Modules.Identity.Contracts.SubjectSuspended"))
+            .ToListAsync(Ct))
+            .Single(m => System.Text.Json.JsonSerializer.Deserialize<Dokoon.Modules.Identity.Contracts.SubjectSuspended>(m.Payload)!.UserId == userId);
         message.Type.ShouldStartWith("Dokoon.Modules.Identity.Contracts.SubjectSuspended");
         message.Payload.ShouldContain("account-deleted");
     }

@@ -7,5 +7,6 @@
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Application/Dokoon.BuildingBlocks.Application.csproj" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
   </ItemGroup>
 </Project>

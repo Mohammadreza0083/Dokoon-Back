@@ -17,6 +17,13 @@ public sealed class UserRepository(IdentityDbContext db) : IUserRepository
 
     public Task<User?> GetByIdAsync(Guid id, CancellationToken ct)
         => db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
+
+    public async Task RetirePhoneChallengesAsync(string canonicalPhone, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"otp:" + canonicalPhone}, 0))", ct);
+        await db.OtpChallenges.Where(challenge => challenge.Phone == canonicalPhone)
+            .ExecuteUpdateAsync(update => update.SetProperty(c => c.ExpiresAt, c => c.CreatedAt), ct);
+    }
 }
 
 public sealed class SessionRepository(IdentityDbContext db) : ISessionRepository

@@ -22,6 +22,7 @@ services:
       Storage__PublicEndpoint: ${Storage__PublicEndpoint:?}
       Identity__FixedOtpCode: ${Identity__FixedOtpCode:-}
       Identity__SmsProvider: ${Identity__SmsProvider:-Fake}
+      Customers__PushTokenHashKey: ${Customers__PushTokenHashKey:-}
       Identity__TokenHashKey: ${Identity__TokenHashKey:?}
       Serilog__LokiUrl: ${Serilog__LokiUrl:-}
       # Staging/production sit behind a TLS proxy: set its IP, or every request is redirected forever.

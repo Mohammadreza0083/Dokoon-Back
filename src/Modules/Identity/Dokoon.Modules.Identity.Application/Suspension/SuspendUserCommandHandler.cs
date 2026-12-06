@@ -1,5 +1,6 @@
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Contracts;
+using Dokoon.Modules.Identity.Domain.Users;
 using Dokoon.SharedKernel;
 using Mediator;
 
@@ -24,7 +25,11 @@ public sealed class SuspendUserCommandHandler(IUserRepository users, ISessionRev
         var now = clock.GetUtcNow();
         if (command.Reason == SuspensionReasons.AccountDeleted)
         {
-            user.Delete(now);
+            if (user.Status != UserStatus.Deleted)
+            {
+                await users.RetirePhoneChallengesAsync(user.Phone, cancellationToken);
+                user.Delete(now);
+            }
         }
         else
         {

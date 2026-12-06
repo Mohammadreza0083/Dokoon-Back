@@ -19,6 +19,7 @@ public interface IUserRepository
     /// <summary>The live user of the number. Deleted users are skipped: their number belongs to the next sign-up.</summary>
     Task<User?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct);
     Task<User?> GetByIdAsync(Guid id, CancellationToken ct);
+    Task RetirePhoneChallengesAsync(string canonicalPhone, CancellationToken ct);
 }
 
 public interface ISessionRepository

@@ -38,8 +38,24 @@ public sealed class PushDevice : Entity<Guid>
     public DateTimeOffset LastSeenAt { get; private set; }
 
     public static PushDevice Register(Guid userId, string channel, string? platform, string tokenHash, string tokenCipher, DateTimeOffset now)
-        => throw new NotImplementedException();
+        => new()
+        {
+            Id = Ids.New(),
+            UserId = userId,
+            Channel = channel,
+            Platform = platform,
+            TokenHash = tokenHash,
+            TokenCipher = tokenCipher,
+            CreatedAt = now,
+            LastSeenAt = now,
+        };
 
     /// <summary>Same token registered again (possibly by another customer on a shared phone): moves it to <paramref name="userId"/>.</summary>
-    public void Refresh(Guid userId, string channel, string? platform, DateTimeOffset now) => throw new NotImplementedException();
+    public void Refresh(Guid userId, string channel, string? platform, DateTimeOffset now)
+    {
+        UserId = userId;
+        Channel = channel;
+        Platform = platform;
+        LastSeenAt = now;
+    }
 }

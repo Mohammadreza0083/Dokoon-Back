@@ -1,5 +1,7 @@
 using Dokoon.Modules.Identity.Contracts;
+using Dokoon.Modules.Identity.Domain.Users;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Sessions;
 
@@ -7,8 +9,6 @@ namespace Dokoon.Modules.Identity.Infrastructure.Sessions;
 public sealed class UserDirectory(IdentityDbContext db) : IUserDirectory
 {
     public Task<string?> PhoneOfAsync(Guid userId, CancellationToken ct)
-    {
-        _ = db;
-        throw new NotImplementedException();
-    }
+        => db.Users.AsNoTracking().Where(u => u.Id == userId && u.Status == UserStatus.Active)
+            .Select(u => u.Phone).SingleOrDefaultAsync(ct);
 }

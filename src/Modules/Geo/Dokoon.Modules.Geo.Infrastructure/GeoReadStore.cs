@@ -12,7 +12,8 @@ namespace Dokoon.Modules.Geo.Infrastructure;
 public sealed class GeoReadStore(GeoDbContext db) : IGeoReadStore, IServiceAreaQuery, ICityDirectory
 {
     /// <summary>E3 T2: exists and is active.</summary>
-    public Task<bool> IsActiveAsync(Guid cityId, CancellationToken ct) => throw new NotImplementedException();
+    public Task<bool> IsActiveAsync(Guid cityId, CancellationToken ct)
+        => db.Cities.AnyAsync(city => city.Id == cityId && city.IsActive, ct);
 
     private static readonly GeometryFactory Factory = new(new PrecisionModel(), City.Srid);
 

@@ -1,3 +1,4 @@
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Customers.Domain.Profiles;
@@ -30,28 +31,74 @@ public sealed class CustomerProfile : AggregateRoot<Guid>
 
     public bool IsDeleted => DeletedAt is not null;
 
-    public static CustomerProfile Create(Guid userId, string referralCode, DateTimeOffset now) => throw new NotImplementedException();
+    public static CustomerProfile Create(Guid userId, string referralCode, DateTimeOffset now)
+        => new() { Id = userId, ReferralCode = referralCode.ToUpperInvariant(), CreatedAt = now };
 
     /// <summary>Trimmed; 1..60 characters; otherwise <see cref="CustomerErrors.NameInvalid"/>.</summary>
-    public Result Rename(string name) => throw new NotImplementedException();
+    public Result Rename(string name)
+    {
+        var trimmed = name?.Trim();
+        if (trimmed is null || trimmed.Length is < 1 or > NameMaxLength)
+        {
+            return CustomerErrors.NameInvalid;
+        }
+
+        Name = trimmed;
+        return Result.Success();
+    }
 
     /// <summary>The city must already be checked as active by the caller.</summary>
-    public void MoveTo(Guid cityId) => throw new NotImplementedException();
+    public void MoveTo(Guid cityId) => CityId = cityId;
 
     /// <summary>
     /// Once only, before the first order, never the customer's own code (compared case-insensitively).
     /// The caller checks that the code exists.
     /// </summary>
-    public Result UseReferral(string code, bool hasOrdered) => throw new NotImplementedException();
+    public Result UseReferral(string code, bool hasOrdered)
+    {
+        if (hasOrdered || ReferredBy is not null)
+        {
+            return CustomerErrors.ReferralLocked;
+        }
+
+        if (string.IsNullOrWhiteSpace(code) || string.Equals(code, ReferralCode, StringComparison.OrdinalIgnoreCase))
+        {
+            return CustomerErrors.ReferralInvalid;
+        }
+
+        ReferredBy = code.ToUpperInvariant();
+        return Result.Success();
+    }
 
     /// <summary>
     /// Idempotent. Raises Identity's <c>SubjectSuspended(reason: account-deleted)</c> once, so every session
     /// ends and the phone number is freed.
     /// </summary>
-    public void Delete(DateTimeOffset now) => throw new NotImplementedException();
+    public void Delete(DateTimeOffset now)
+    {
+        if (DeletedAt is not null)
+        {
+            return;
+        }
+
+        DeletedAt = now;
+        Raise(new SubjectSuspended(Ids.New(), now, Id, SuspensionReasons.AccountDeleted));
+    }
 
     /// <summary>Only for a profile deleted at least <see cref="RetentionAfterDeletion"/> ago: clears the name and city. Idempotent.</summary>
-    public bool TryAnonymize(DateTimeOffset now) => throw new NotImplementedException();
+    public bool TryAnonymize(DateTimeOffset now)
+    {
+        if (DeletedAt is not { } deleted || now - deleted < RetentionAfterDeletion || AnonymizedAt is not null)
+        {
+            return false;
+        }
+
+        Name = null;
+        CityId = null;
+        ReferredBy = null;
+        AnonymizedAt = now;
+        return true;
+    }
 }
 
 /// <summary>Notification switches (B-19). PUT replaces the whole object.</summary>
@@ -64,7 +111,13 @@ public sealed class CustomerSettings : Entity<Guid>
     public bool NotifyNews { get; private set; }
 
     /// <summary>Orders on, promos on, news off.</summary>
-    public static CustomerSettings Default(Guid userId) => throw new NotImplementedException();
+    public static CustomerSettings Default(Guid userId)
+        => new() { Id = userId, NotifyOrders = true, NotifyPromos = true };
 
-    public void Replace(bool notifyOrders, bool notifyPromos, bool notifyNews) => throw new NotImplementedException();
+    public void Replace(bool notifyOrders, bool notifyPromos, bool notifyNews)
+    {
+        NotifyOrders = notifyOrders;
+        NotifyPromos = notifyPromos;
+        NotifyNews = notifyNews;
+    }
 }

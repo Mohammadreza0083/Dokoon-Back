@@ -1,9 +1,9 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
 using Dokoon.Modules.Customers.Application.Abstractions;
+using Dokoon.Modules.Customers.Domain.Profiles;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
+using Riok.Mapperly.Abstractions;
 
 namespace Dokoon.Modules.Customers.Application.Settings;
 
@@ -17,12 +17,29 @@ public sealed record UpdateSettingsCommand(Guid UserId, bool? NotifyOrders, bool
 
 public sealed class GetSettingsQueryHandler(ICustomerSettingsRepository settings) : IQueryHandler<GetSettingsQuery, Result<SettingsDto>>
 {
-    public ValueTask<Result<SettingsDto>> Handle(GetSettingsQuery query, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async ValueTask<Result<SettingsDto>> Handle(GetSettingsQuery query, CancellationToken cancellationToken)
+        => SettingsMapping.ToDto(await settings.GetOrCreateAsync(query.UserId, cancellationToken));
 }
 
 public sealed class UpdateSettingsCommandHandler(ICustomerSettingsRepository settings) : ICommandHandler<UpdateSettingsCommand, Result<SettingsDto>>
 {
-    public ValueTask<Result<SettingsDto>> Handle(UpdateSettingsCommand command, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async ValueTask<Result<SettingsDto>> Handle(UpdateSettingsCommand command, CancellationToken cancellationToken)
+    {
+        if (command.NotifyOrders is not { } orders || command.NotifyPromos is not { } promos || command.NotifyNews is not { } news)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        var current = await settings.GetOrCreateAsync(command.UserId, cancellationToken);
+        current.Replace(orders, promos, news);
+        return SettingsMapping.ToDto(current);
+    }
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+internal static partial class SettingsMapping
+{
+    public static partial SettingsDto ToDto(CustomerSettings value);
 }
 
 public sealed class GetSettingsQueryValidator : AbstractValidator<GetSettingsQuery>
