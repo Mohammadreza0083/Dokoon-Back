@@ -114,8 +114,13 @@ public sealed class AuditEntry : Entity<Guid>
     public static AuditEntry Record(Guid? actorId, string action, string? targetType, string? targetId, string? details, DateTimeOffset now)
         => new()
         {
-            Id = Ids.New(), ActorId = actorId, Action = action, TargetType = targetType, TargetId = targetId,
-            Details = details, OccurredAt = now,
+            Id = Ids.New(),
+            ActorId = actorId,
+            Action = action,
+            TargetType = targetType,
+            TargetId = targetId,
+            Details = details,
+            OccurredAt = now,
         };
 }
 

@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.DataProtection;
 using Dokoon.Api.Health;
 using Dokoon.Api.Options;
 using Dokoon.BuildingBlocks.Application;
@@ -19,9 +18,10 @@ using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Media.Application.UploadImage;
 using Dokoon.Modules.Media.Endpoints;
 using Dokoon.Modules.Media.Infrastructure;
-using Microsoft.AspNetCore.Http.Metadata;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Metadata;
 
 if (args is [HealthProbe.Argument])
 {
