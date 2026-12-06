@@ -45,11 +45,31 @@ public sealed class Address : AggregateRoot<Guid>
     public bool IsDeleted => DeletedAt is not null;
 
     /// <summary>Texts are trimmed; empty optional texts become null.</summary>
-    public static Address Create(Guid userId, AddressDetails details, Guid cityId, DateTimeOffset now) => throw new NotImplementedException();
+    public static Address Create(Guid userId, AddressDetails details, Guid cityId, DateTimeOffset now)
+    {
+        var address = new Address { Id = Ids.New(), UserId = userId, CreatedAt = now };
+        address.Update(details, cityId, now);
+        return address;
+    }
 
     /// <summary>Replaces every field (PATCH sends the whole AddressInput, as the contract says).</summary>
-    public void Update(AddressDetails details, Guid cityId, DateTimeOffset now) => throw new NotImplementedException();
+    public void Update(AddressDetails details, Guid cityId, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        Title = details.Title.Trim();
+        FullText = details.FullText.Trim();
+        Plaque = TrimOptional(details.Plaque);
+        Unit = TrimOptional(details.Unit);
+        Lat = details.Location.Lat;
+        Lng = details.Location.Lng;
+        RecipientName = details.RecipientName.Trim();
+        RecipientPhone = details.RecipientPhone.Value;
+        CityId = cityId;
+        UpdatedAt = now;
+    }
+
+    private static string? TrimOptional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     /// <summary>Idempotent: keeps the first time.</summary>
-    public void Delete(DateTimeOffset now) => throw new NotImplementedException();
+    public void Delete(DateTimeOffset now) => DeletedAt ??= now;
 }

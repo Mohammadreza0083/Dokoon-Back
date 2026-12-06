@@ -1,27 +1,44 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
 using Dokoon.BuildingBlocks.Application.Specifications;
 using Dokoon.Modules.Customers.Application.Abstractions;
+using Dokoon.Modules.Customers.Application.Addresses;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Customers.Domain.Addresses;
 using Dokoon.Modules.Customers.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Customers.Infrastructure;
 
 public sealed class AddressRepository(CustomersDbContext db) : IAddressRepository
 {
-    /// <summary><c>pg_advisory_xact_lock</c> on a key derived from the user id; released at commit or rollback.</summary>
-    public Task LockOwnerAsync(Guid userId, CancellationToken ct) => throw new NotImplementedException();
+    public async Task LockOwnerAsync(Guid userId, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Address mutations require an active transaction.");
+        }
 
-    public Task<int> CountLiveAsync(Guid userId, CancellationToken ct) => throw new NotImplementedException();
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(172833, hashtext({userId.ToString()}))", ct);
+    }
 
-    public Task<IReadOnlyList<Address>> ListAsync(Specification<Address> specification, CancellationToken ct) => throw new NotImplementedException();
+    public Task<int> CountLiveAsync(Guid userId, CancellationToken ct)
+        => db.Addresses.CountAsync(address => address.UserId == userId && address.DeletedAt == null, ct);
 
-    public void Add(Address address) => throw new NotImplementedException();
+    public async Task<IReadOnlyList<Address>> ListAsync(Specification<Address> specification, CancellationToken ct)
+    {
+        var query = db.Database.CurrentTransaction is null ? db.Addresses.AsNoTracking() : db.Addresses.AsTracking();
+        return await query.Apply(specification).ToListAsync(ct);
+    }
+
+    public void Add(Address address) => db.Addresses.Add(address);
 }
 
 /// <summary>For ordering (B-32), through <c>OwnedAddressSpec</c>.</summary>
 public sealed class CustomerAddressQuery(CustomersDbContext db) : ICustomerAddressQuery
 {
-    public Task<CustomerAddressSnapshot?> GetOwnedAsync(Guid addressId, Guid userId, CancellationToken ct) => throw new NotImplementedException();
+    public async Task<CustomerAddressSnapshot?> GetOwnedAsync(Guid addressId, Guid userId, CancellationToken ct)
+    {
+        var address = await db.Addresses.AsNoTracking().Apply(new OwnedAddressSpec(userId, addressId)).SingleOrDefaultAsync(ct);
+        return address is null ? null : new CustomerAddressSnapshot(address.Id, address.Title, address.FullText, address.Plaque,
+            address.Unit, address.Location, address.RecipientName, address.RecipientPhone, address.CityId);
+    }
 }
