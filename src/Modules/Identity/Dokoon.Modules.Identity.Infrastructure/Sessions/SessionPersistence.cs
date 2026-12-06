@@ -13,7 +13,7 @@ public sealed class UserRepository(IdentityDbContext db) : IUserRepository
     public void Add(User user) => db.Users.Add(user);
 
     public Task<User?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct)
-        => db.Users.FirstOrDefaultAsync(u => u.Phone == phone.Value, ct);
+        => db.Users.FirstOrDefaultAsync(u => u.Phone == phone.Value && u.Status != UserStatus.Deleted, ct);
 
     public Task<User?> GetByIdAsync(Guid id, CancellationToken ct)
         => db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
@@ -78,8 +78,18 @@ public sealed partial class SessionRevoker(
     }
 
     /// <summary>Ban or deletion: every family of the user, on this factory's own connection.</summary>
-    public Task<int> RevokeAllForUserAsync(Guid userId, string reason, DateTimeOffset now, CancellationToken ct)
-        => throw new NotImplementedException();
+    public async Task<int> RevokeAllForUserAsync(Guid userId, string reason, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        var hashes = await db.Database.SqlQuery<string>($"""
+            UPDATE identity.sessions SET revoked_at = {now.ToUniversalTime()}, revoke_reason = {reason}
+            WHERE user_id = {userId} AND revoked_at IS NULL
+            RETURNING access_token_hash AS "Value"
+            """).ToListAsync(ct);
+
+        await EvictAsync(hashes, ct);
+        return hashes.Count;
+    }
 
     // The revocation is already committed; a cache outage must not turn a logout into an error. The
     // entry can then live for at most its short TTL.

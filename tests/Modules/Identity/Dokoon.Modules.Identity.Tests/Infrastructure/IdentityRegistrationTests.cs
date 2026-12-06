@@ -30,6 +30,7 @@ public sealed class IdentityRegistrationTests
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton(Substitute.For<Mediator.ISender>());
         services.AddSingleton(TimeProvider.System);
         services.AddIdentityInfrastructure(configuration, env);
         return services.BuildServiceProvider();

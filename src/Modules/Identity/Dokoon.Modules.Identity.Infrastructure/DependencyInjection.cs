@@ -1,10 +1,12 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.BuildingBlocks.Infrastructure.Inbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Application.Sessions;
 using Dokoon.Modules.Identity.Application.VerifyOtp;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
@@ -87,6 +89,8 @@ public static class DependencyInjection
         services.AddScoped<ISessionRevoker, SessionRevoker>();
         services.AddScoped<InboxGuard<IdentityDbContext>>();
         services.AddScoped<IMessageInbox, IdentityMessageInbox>();
+        services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, SubjectSuspendedConsumer>();
+        services.AddScoped<IIntegrationEventConsumer<SubjectReinstated>, SubjectReinstatedConsumer>();
         // E3 T1: the SubjectSuspended/SubjectReinstated consumers are registered by the implementation.
         services.AddScoped<SessionIssuer>();
         services.AddSingleton<IPartnerStatusReader, PendingPartnerStatusReader>();

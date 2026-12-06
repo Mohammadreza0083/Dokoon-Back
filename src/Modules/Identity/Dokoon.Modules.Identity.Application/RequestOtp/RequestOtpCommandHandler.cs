@@ -1,7 +1,6 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Domain.Otp;
+using Dokoon.Modules.Identity.Domain.Users;
 using Dokoon.SharedKernel;
 using Mediator;
 
@@ -10,7 +9,6 @@ namespace Dokoon.Modules.Identity.Application.RequestOtp;
 /// <remarks>
 /// E3 T1: a suspended user gets exactly the answer an unknown number gets (no enumeration), but no
 /// challenge is stored and no SMS is sent. A deleted user's number counts as unknown (it signs up anew).
-/// <c>users</c> is not consulted yet: that is the T1 red test.
 /// </remarks>
 public sealed class RequestOtpCommandHandler(
     IOtpChallengeRepository challenges,
@@ -32,6 +30,11 @@ public sealed class RequestOtpCommandHandler(
         var since = now - OtpPolicy.ThrottleWindow;
 
         await challenges.LockPhoneForIssueAsync(phone.Value, cancellationToken);
+
+        if (await users.GetByPhoneAsync(phone.Value, cancellationToken) is { Status: UserStatus.Suspended })
+        {
+            return new OtpRequested((int)OtpPolicy.ResendAfter.TotalSeconds, OtpPolicy.CodeLength);
+        }
 
         var latest = await challenges.GetLatestAsync(phone.Value, cancellationToken);
         if (latest is not null && !latest.CanResend(now))

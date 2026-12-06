@@ -1,8 +1,7 @@
-// TDD skeleton (E3): parameters are used by the implementation; remove this pragma with it.
-#pragma warning disable CS9113
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Inbox;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Application.Suspension;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Mediator;
@@ -13,7 +12,7 @@ namespace Dokoon.Modules.Identity.Infrastructure.Sessions;
 public sealed class IdentityMessageInbox(InboxGuard<IdentityDbContext> guard) : IMessageInbox
 {
     public Task<bool> TryMarkProcessedAsync(Guid messageId, string consumer, CancellationToken ct)
-        => throw new NotImplementedException();
+        => guard.TryMarkProcessedAsync(messageId, consumer, ct);
 }
 
 /// <summary>
@@ -22,10 +21,24 @@ public sealed class IdentityMessageInbox(InboxGuard<IdentityDbContext> guard) : 
 /// </summary>
 public sealed class SubjectSuspendedConsumer(ISender sender) : IIntegrationEventConsumer<SubjectSuspended>
 {
-    public Task HandleAsync(SubjectSuspended integrationEvent, CancellationToken ct) => throw new NotImplementedException();
+    public async Task HandleAsync(SubjectSuspended integrationEvent, CancellationToken ct)
+    {
+        var result = await sender.Send(new SuspendUserCommand(integrationEvent.UserId, integrationEvent.Reason, integrationEvent.EventId), ct);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException("The suspension event could not be applied.");
+        }
+    }
 }
 
 public sealed class SubjectReinstatedConsumer(ISender sender) : IIntegrationEventConsumer<SubjectReinstated>
 {
-    public Task HandleAsync(SubjectReinstated integrationEvent, CancellationToken ct) => throw new NotImplementedException();
+    public async Task HandleAsync(SubjectReinstated integrationEvent, CancellationToken ct)
+    {
+        var result = await sender.Send(new ReinstateUserCommand(integrationEvent.UserId, integrationEvent.EventId), ct);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException("The reinstatement event could not be applied.");
+        }
+    }
 }

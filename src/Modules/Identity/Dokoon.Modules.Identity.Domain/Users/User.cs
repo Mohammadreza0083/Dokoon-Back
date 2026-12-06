@@ -31,13 +31,23 @@ public sealed class User : AggregateRoot<Guid>
     }
 
     /// <summary>Lifts a ban. No effect on an active or a deleted user.</summary>
-    public void Reinstate() => throw new NotImplementedException();
+    public void Reinstate()
+    {
+        if (Status == UserStatus.Suspended)
+        {
+            Status = UserStatus.Active;
+        }
+    }
 
     /// <summary>
     /// The customer deleted the account. Idempotent: a second call keeps the first <see cref="DeletedAt"/>.
     /// The phone stays on the row for audit; lookups by phone skip deleted users.
     /// </summary>
-    public void Delete(DateTimeOffset now) => throw new NotImplementedException();
+    public void Delete(DateTimeOffset now)
+    {
+        Status = UserStatus.Deleted;
+        DeletedAt ??= now;
+    }
 
     public static User Register(PhoneNumber phone, DateTimeOffset now)
     {
