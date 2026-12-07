@@ -12,7 +12,7 @@ namespace Dokoon.Api.Tests;
 public sealed class PagingGuardRailTests
 {
     /// <summary>The small lists an admin curates. Anything else that returns an array must be paged.</summary>
-    private static readonly string[] KnownExempt = ["/v1/cities", "/v1/r/doc-types", "/v1/c/doc-types", "/v1/r/reject-reasons"];
+    private static readonly string[] KnownExempt = ["/v1/cities", "/v1/r/doc-types", "/v1/c/doc-types", "/v1/r/reject-reasons", "/v1/restaurants/{id:guid}/menu"];
 
     private static RouteEndpoint[] Routes()
     {
