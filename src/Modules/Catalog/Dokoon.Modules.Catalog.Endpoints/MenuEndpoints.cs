@@ -4,6 +4,7 @@ using Dokoon.BuildingBlocks.Web.OpenApi;
 using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Catalog.Application.Panel;
+using Dokoon.Modules.Catalog.Application.Photos;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -58,5 +59,13 @@ internal static class MenuEndpoints
                 => (await sender.Send(new DeleteFoodCommand(AccessClaims.UserIdOf(user), id), ct)).ToHttpResult(TypedResults.NoContent))
             .WithSummary("Remove a food from the manager's menu").Produces(StatusCodes.Status204NoContent).WithStandardErrors()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        panel.MapPut("/foods/{id:guid}/photo", async (Guid id, SubmitPhotoInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new SubmitFoodPhotoCommand(AccessClaims.UserIdOf(user), id, body.UploadId), ct))
+                    .ToHttpResult(() => TypedResults.StatusCode(StatusCodes.Status202Accepted)))
+            .WithSummary("Submit a food photo for review").Produces(StatusCodes.Status202Accepted).WithStandardErrors()
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
     }
+
+    internal sealed record SubmitPhotoInput(Guid? UploadId);
 }

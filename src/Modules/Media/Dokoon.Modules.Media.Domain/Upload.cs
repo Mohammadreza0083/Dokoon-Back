@@ -13,6 +13,7 @@ public sealed class Upload : AggregateRoot<Guid>
 
     /// <summary>uploads/{yyyy}/{MM}/{id}.{ext}: built from server values only, never from user input.</summary>
     public string StorageKey { get; private set; } = string.Empty;
+    public string? PublicImageKey { get; private set; }
 
     public long SizeBytes { get; private set; }
     public int Width { get; private set; }

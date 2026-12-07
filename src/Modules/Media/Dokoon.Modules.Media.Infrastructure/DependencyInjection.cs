@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<UploadRepository>();
         services.AddScoped<IUploadRepository>(sp => sp.GetRequiredService<UploadRepository>());
         services.AddScoped<IUploadQuery>(sp => sp.GetRequiredService<UploadRepository>());
+        services.AddScoped<IImagePublisher, ImagePublisher>();
         services.AddSingleton<IImageProcessor>(_ => new ThrottledImageProcessor(new SkiaImageProcessor(), MediaPolicy.MaxConcurrentDecodes));
         services.AddSingleton<IObjectStorage>(sp => new S3ObjectStorage(
             configuration.GetSection("Storage").Get<MediaStorageOptions>() ?? throw new InvalidOperationException("Storage settings are required."),

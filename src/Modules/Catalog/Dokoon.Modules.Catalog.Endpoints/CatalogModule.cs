@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Application.Panel;
+using Dokoon.Modules.Catalog.Application.Photos;
 using Dokoon.Modules.Catalog.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
@@ -37,6 +38,7 @@ public sealed class CatalogModule : IModule
         services.AddScoped<CatalogPresentation>();
         services.AddScoped<IManagedRestaurants, ManagedRestaurants>();
         services.AddScoped<IManagedMenu, ManagedMenuStore>();
+        services.AddScoped<IPhotoOwners, PhotoOwners>();
         services.AddHostedService<ExpiredDiscountSweeper>();
         services.AddScoped<IAuthorizationHandler, ManagedRestaurantAuthorization>();
         services.AddAuthorizationBuilder().AddPolicy(ManagedRestaurantRequirement.Policy,

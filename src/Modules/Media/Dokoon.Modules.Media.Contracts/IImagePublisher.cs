@@ -1,4 +1,3 @@
-// TDD skeleton (E4): signatures only; ImagePublisherTests define the behavior.
 namespace Dokoon.Modules.Media.Contracts;
 
 /// <summary>Public, unsigned and stable URLs of the three WebP sizes (longest edge 256, 640, 1280).</summary>

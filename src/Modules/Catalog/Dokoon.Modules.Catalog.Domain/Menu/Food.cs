@@ -217,11 +217,37 @@ public sealed class Food : AggregateRoot<Guid>
     }
 
     /// <summary>B-26: a new photo waits for review (replaces a pending one; keeps the approved URL).</summary>
-    public void SubmitPhoto(Guid uploadId, DateTimeOffset now) => throw new NotImplementedException();
+    public void SubmitPhoto(Guid uploadId, DateTimeOffset now)
+        => (PendingPhotoUploadId, PhotoStatus, PhotoRejectReason, UpdatedAt) = (uploadId, PhotoStatus.Pending, null, now);
 
     /// <returns><c>PHOTO_NOT_PENDING</c> when nothing waits for review.</returns>
-    public Result ApprovePhoto(string publicUrl, DateTimeOffset now) => throw new NotImplementedException();
+    public Result ApprovePhoto(string publicUrl, DateTimeOffset now)
+    {
+        if (PhotoStatus != PhotoStatus.Pending || PendingPhotoUploadId is null)
+        {
+            return CatalogErrors.PhotoNotPending;
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(publicUrl);
+        (PhotoUrl, PhotoStatus, PendingPhotoUploadId, PhotoRejectReason, UpdatedAt) = (publicUrl, PhotoStatus.Approved, null, null, now);
+        return Result.Success();
+    }
 
     /// <returns><c>PHOTO_NOT_PENDING</c> when nothing waits for review; the reason is trimmed, 1..200.</returns>
-    public Result RejectPhoto(string reason, DateTimeOffset now) => throw new NotImplementedException();
+    public Result RejectPhoto(string reason, DateTimeOffset now)
+    {
+        if (PhotoStatus != PhotoStatus.Pending || PendingPhotoUploadId is null)
+        {
+            return CatalogErrors.PhotoNotPending;
+        }
+
+        var trimmed = reason?.Trim();
+        if (trimmed is not { Length: > 0 and <= RejectReasonMaxLength })
+        {
+            return CommonErrors.Validation(new Dictionary<string, string[]> { ["rejectReason"] = ["A valid reason is required."] });
+        }
+
+        (PhotoStatus, PendingPhotoUploadId, PhotoRejectReason, UpdatedAt) = (PhotoStatus.Rejected, null, trimmed, now);
+        return Result.Success();
+    }
 }
