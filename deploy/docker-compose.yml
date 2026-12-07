@@ -25,10 +25,12 @@ services:
       Admin__BootstrapPassword: ${Admin__BootstrapPassword:-}
       Identity__SmsProvider: ${Identity__SmsProvider:-Fake}
       Identity__SmsFallbackProvider: ${Identity__SmsFallbackProvider:-}
+      Identity__Sms__AndroidAppHash: ${Identity__Sms__AndroidAppHash:-}
       Identity__Kavenegar__ApiKey: ${Identity__Kavenegar__ApiKey:-}
       Identity__Kavenegar__Template: ${Identity__Kavenegar__Template:-}
       Identity__SmsIr__ApiKey: ${Identity__SmsIr__ApiKey:-}
       Identity__SmsIr__TemplateId: ${Identity__SmsIr__TemplateId:-0}
+      Identity__SmsIr__AppHashParameterName: ${Identity__SmsIr__AppHashParameterName:-APPHASH}
       DataProtection__KeyRingPath: /var/lib/dokoon/keys
       Customers__PushTokenHashKey: ${Customers__PushTokenHashKey:-}
       Identity__TokenHashKey: ${Identity__TokenHashKey:?}

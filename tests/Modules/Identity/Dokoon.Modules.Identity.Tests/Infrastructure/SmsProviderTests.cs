@@ -29,10 +29,10 @@ public sealed class SmsProviderTests
     private const string SmsIrOk = """{"status":1,"message":"ok","data":{"messageId":1,"cost":1}}""";
 
     private static KavenegarSmsSender Kavenegar(StubHandler handler)
-        => new(new HttpClient(handler), new KavenegarOptions { ApiKey = Key, Template = "dokoon-verify" });
+        => new(new HttpClient(handler), new KavenegarOptions { ApiKey = Key, Template = "dokoon-verify" }, new SmsOptions());
 
     private static SmsIrSmsSender SmsIr(StubHandler handler)
-        => new(new HttpClient(handler), new SmsIrOptions { ApiKey = Key, TemplateId = 123456, ParameterName = "CODE" });
+        => new(new HttpClient(handler), new SmsIrOptions { ApiKey = Key, TemplateId = 123456, ParameterName = "CODE" }, new SmsOptions());
 
     [Fact]
     public async Task Kavenegar_sends_a_verify_lookup_with_the_key_in_the_path()
@@ -101,7 +101,7 @@ public sealed class SmsProviderTests
     [Fact]
     public async Task A_transport_failure_becomes_a_delivery_failure()
     {
-        var sender = new SmsIrSmsSender(new HttpClient(new Throwing(new HttpRequestException("connection refused"))), new SmsIrOptions { ApiKey = Key, TemplateId = 1 });
+        var sender = new SmsIrSmsSender(new HttpClient(new Throwing(new HttpRequestException("connection refused"))), new SmsIrOptions { ApiKey = Key, TemplateId = 1 }, new SmsOptions());
 
         await Should.ThrowAsync<SmsDeliveryException>(() => sender.SendOtpAsync(Phone, "4821", Ct));
     }

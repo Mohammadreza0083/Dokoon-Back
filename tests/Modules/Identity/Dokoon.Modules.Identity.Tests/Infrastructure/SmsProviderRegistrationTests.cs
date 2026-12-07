@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Text.Json;
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.Modules.Identity.Application.Abstractions;
@@ -53,7 +54,11 @@ public sealed class SmsProviderRegistrationTests
         services.AddLogging(b => { b.SetMinimumLevel(LogLevel.Trace); if (logs is not null) b.AddProvider(logs); });
         services.AddSingleton(TimeProvider.System);
         services.AddIdentityInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(all).Build(), env);
-        if (handler is not null) services.AddHttpClient(nameof(KavenegarSmsSender)).ConfigurePrimaryHttpMessageHandler(() => handler);
+        if (handler is not null)
+        {
+            var clientName = all["Identity:SmsProvider"] == "SmsIr" ? nameof(SmsIrSmsSender) : nameof(KavenegarSmsSender);
+            services.AddHttpClient(clientName).ConfigurePrimaryHttpMessageHandler(() => handler);
+        }
         return services.BuildServiceProvider();
     }
 
@@ -84,6 +89,52 @@ public sealed class SmsProviderRegistrationTests
 
         Validate(sp).ShouldBeNull();
         sp.GetRequiredService<ISmsSender>().ShouldBeOfType<SmsIrSmsSender>();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Abc123+/xyz")]
+    public async Task Kavenegar_only_sends_token2_when_configured_and_escapes_query_characters(string? hash)
+    {
+        var settings = Kavenegar();
+        settings["Identity:Sms:AndroidAppHash"] = hash;
+        var handler = new StubHandler(HttpStatusCode.OK, """{"return":{"status":200}}""");
+        await using var sp = Build("Production", settings, handler: handler);
+
+        await sp.GetRequiredService<ISmsSender>().SendOtpAsync(
+            PhoneNumber.Create("09121234567").Value, "0123", TestContext.Current.CancellationToken);
+
+        var query = handler.Requests.ShouldHaveSingleItem().Request.RequestUri!.Query;
+        query.ShouldContain("&token=0123&");
+        if (string.IsNullOrEmpty(hash)) query.ShouldNotContain("token2=");
+        else query.ShouldContain("&token2=Abc123%2B%2Fxyz");
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("Abc123+/xyz", null)]
+    [InlineData("Abc123+/xyz", "ANDROIDHASH")]
+    public async Task Sms_ir_sends_the_named_hash_as_json_only_when_configured(string? hash, string? parameterName)
+    {
+        var settings = SmsIr();
+        settings["Identity:Sms:AndroidAppHash"] = hash;
+        if (parameterName is not null) settings["Identity:SmsIr:AppHashParameterName"] = parameterName;
+        var handler = new StubHandler(HttpStatusCode.OK, """{"status":1}""");
+        await using var sp = Build("Production", settings, handler: handler);
+
+        await sp.GetRequiredService<ISmsSender>().SendOtpAsync(
+            PhoneNumber.Create("09121234567").Value, "0123", TestContext.Current.CancellationToken);
+
+        var (request, body) = handler.Requests.ShouldHaveSingleItem();
+        request.RequestUri!.Query.ShouldBeEmpty();
+        using var json = JsonDocument.Parse(body!);
+        var parameters = json.RootElement.GetProperty("parameters").EnumerateArray()
+            .ToDictionary(parameter => parameter.GetProperty("name").GetString()!, parameter => parameter.GetProperty("value").GetString());
+        parameters["CODE"].ShouldBe("0123");
+        parameters.Count.ShouldBe(string.IsNullOrEmpty(hash) ? 1 : 2);
+        if (!string.IsNullOrEmpty(hash)) parameters[parameterName ?? "APPHASH"].ShouldBe(hash);
     }
 
     [Theory]
@@ -138,15 +189,20 @@ public sealed class SmsProviderRegistrationTests
     [Fact]
     public async Task Provider_key_never_reaches_a_log()
     {
+        const string hash = "Abc123+/xyz";
+        var settings = Kavenegar();
+        settings["Identity:Sms:AndroidAppHash"] = hash;
         var logs = new CapturingLogs();
         var handler = new StubHandler(HttpStatusCode.OK, """{"return":{"status":200,"message":"ok"},"entries":[]}""");
-        await using var sp = Build("Production", Kavenegar(), logs, handler);
+        await using var sp = Build("Production", settings, logs, handler);
 
         await sp.GetRequiredService<ISmsSender>().SendOtpAsync(PhoneNumber.Create("09121234567").Value, "4821", TestContext.Current.CancellationToken);
 
         handler.Requests.ShouldHaveSingleItem();
         logs.Lines.ShouldNotContain(l => l.Contains(ProviderKey, StringComparison.Ordinal));
         logs.Lines.ShouldNotContain(l => l.Contains("09121234567", StringComparison.Ordinal));
+        logs.Lines.ShouldNotContain(l => l.Contains("4821", StringComparison.Ordinal));
+        logs.Lines.ShouldNotContain(l => l.Contains(hash, StringComparison.Ordinal) || l.Contains(Uri.EscapeDataString(hash), StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

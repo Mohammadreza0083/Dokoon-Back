@@ -21,7 +21,7 @@ public sealed class IdentityOptions
     /// <summary>Fixed OTP code for Development/Staging only. Must be empty in Production, or start-up fails.</summary>
     public string? FixedOtpCode { get; set; }
 
-    /// <summary>"Fake" outside Production; the real provider is an owner decision (B-11 is blocked-by-decision).</summary>
+    /// <summary>Primary SMS provider: Fake in Development/Staging, Kavenegar or SmsIr.</summary>
     public string SmsProvider { get; set; } = FakeSmsProvider;
 
     /// <summary>
@@ -31,6 +31,7 @@ public sealed class IdentityOptions
     /// </summary>
     public string? SmsFallbackProvider { get; set; }
 
+    public SmsOptions Sms { get; set; } = new();
     public KavenegarOptions Kavenegar { get; set; } = new();
     public SmsIrOptions SmsIr { get; set; } = new();
 
@@ -83,6 +84,12 @@ internal sealed class IdentityOptionsValidator(IHostEnvironment environment) : I
             }
         }
 
+        if (options.Sms.AndroidAppHash is { Length: > 0 } hash &&
+            (hash.Length != 11 || !hash.All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '/')))
+        {
+            yield return "Identity:Sms:AndroidAppHash must be exactly 11 characters from [A-Za-z0-9+/]";
+        }
+
         foreach (var failure in ValidateProvider(options.SmsProvider, options))
         {
             yield return failure;
@@ -124,6 +131,12 @@ internal sealed class IdentityOptionsValidator(IHostEnvironment environment) : I
                     options.SmsIr.TemplateId is not > 0 || !IsHttpsOrigin(options.SmsIr.BaseUrl))
                 {
                     yield return "SmsIr requires an API key, a positive template ID, a parameter name and an HTTPS origin";
+                }
+                if (!string.IsNullOrEmpty(options.Sms.AndroidAppHash) &&
+                    (!IsConfigured(options.SmsIr.AppHashParameterName) ||
+                        string.Equals(options.SmsIr.ParameterName, options.SmsIr.AppHashParameterName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    yield return "Identity:SmsIr:AppHashParameterName must name a separate template parameter";
                 }
                 break;
             default:

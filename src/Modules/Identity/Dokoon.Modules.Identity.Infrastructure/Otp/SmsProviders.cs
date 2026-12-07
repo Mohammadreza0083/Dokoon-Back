@@ -6,13 +6,20 @@ using Microsoft.Extensions.Logging;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Otp;
 
+/// <summary>Shared settings under "Identity:Sms".</summary>
+public sealed class SmsOptions
+{
+    /// <summary>Optional 11-character Android SMS Retriever hash of the signed application.</summary>
+    public string? AndroidAppHash { get; set; }
+}
+
 /// <summary>Section "Identity:Kavenegar". The key comes only from the environment (Identity__Kavenegar__ApiKey).</summary>
 public sealed class KavenegarOptions
 {
     public string BaseUrl { get; set; } = "https://api.kavenegar.com";
     public string? ApiKey { get; set; }
 
-    /// <summary>Name of the verify template registered in the Kavenegar panel; the code fills its %token%.</summary>
+    /// <summary>Name of the verify template registered in the Kavenegar panel; the code fills its %token.</summary>
     public string? Template { get; set; }
 }
 
@@ -27,6 +34,9 @@ public sealed class SmsIrOptions
 
     /// <summary>Template parameter that receives the code (as named in the panel).</summary>
     public string ParameterName { get; set; } = "CODE";
+
+    /// <summary>The second parameter in templates that include an Android SMS Retriever hash.</summary>
+    public string AppHashParameterName { get; set; } = "APPHASH";
 }
 
 /// <summary>
@@ -57,7 +67,7 @@ public sealed class SmsDeliveryException : Exception
 /// (values URL-encoded). Success is HTTP 200 with return.status 200. The key sits in the URL path, so the
 /// client is registered with its HTTP logging removed. Verify the details against the official docs.
 /// </summary>
-public sealed class KavenegarSmsSender(HttpClient http, KavenegarOptions options) : ISmsSender
+public sealed class KavenegarSmsSender(HttpClient http, KavenegarOptions options, SmsOptions sms) : ISmsSender
 {
     public const string Name = "Kavenegar";
 
@@ -66,6 +76,11 @@ public sealed class KavenegarSmsSender(HttpClient http, KavenegarOptions options
         var url = options.BaseUrl.TrimEnd('/') + "/v1/" + Uri.EscapeDataString(options.ApiKey!) + "/verify/lookup.json"
             + "?receptor=" + Uri.EscapeDataString(phone.Value) + "&token=" + Uri.EscapeDataString(code)
             + "&template=" + Uri.EscapeDataString(options.Template!);
+        if (sms.AndroidAppHash is { Length: > 0 } hash)
+        {
+            url += "&token2=" + Uri.EscapeDataString(hash);
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         await SmsProviderResponse.SendAsync(http, request, Name, 200, "return", ct);
     }
@@ -76,7 +91,7 @@ public sealed class KavenegarSmsSender(HttpClient http, KavenegarOptions options
 /// {"mobile","templateId","parameters":[{"name","value"}]}. Success is HTTP 200 with status 1.
 /// Verify the details against the official docs.
 /// </summary>
-public sealed class SmsIrSmsSender(HttpClient http, SmsIrOptions options) : ISmsSender
+public sealed class SmsIrSmsSender(HttpClient http, SmsIrOptions options, SmsOptions sms) : ISmsSender
 {
     public const string Name = "SmsIr";
 
@@ -84,11 +99,15 @@ public sealed class SmsIrSmsSender(HttpClient http, SmsIrOptions options) : ISms
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, options.BaseUrl.TrimEnd('/') + "/v1/send/verify");
         request.Headers.Add("X-API-KEY", options.ApiKey);
+        var codeParameter = new { name = options.ParameterName, value = code };
+        var parameters = sms.AndroidAppHash is { Length: > 0 } hash
+            ? new[] { codeParameter, new { name = options.AppHashParameterName, value = hash } }
+            : [codeParameter];
         request.Content = JsonContent.Create(new
         {
             mobile = phone.Value,
             templateId = options.TemplateId,
-            parameters = new[] { new { name = options.ParameterName, value = code } },
+            parameters,
         });
         await SmsProviderResponse.SendAsync(http, request, Name, 1, null, ct);
     }

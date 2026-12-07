@@ -77,6 +77,7 @@ public static class DependencyInjection
         services.AddHttpClient<SmsIrSmsSender>(c => c.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RemoveAllLoggers();
+        services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.Sms);
         services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.Kavenegar);
         services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.SmsIr);
         services.AddTransient<ISmsSender>(sp =>

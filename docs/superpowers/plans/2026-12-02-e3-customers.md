@@ -214,12 +214,35 @@ Epic E1 (KAN-5) در Jira «In Progress» می‌ماند چون KAN-30 و KAN-3
 - `dotnet format` قبل از commit (ENDOFLINE/IMPORTS).
 
 ### Rulings (هنگام تست‌نویسی)
+- Exception approved by the owner: Hangfire (LGPL v3), used unmodified from NuGet.
 - ارائه‌دهنده‌ی پیامک: کاوه‌نگار (اصلی) و sms.ir (fallback) به انتخاب مالک؛ `Fake` فقط توسعه/تست.
 - آداپتورهای نقشه (نشان/بلد) با اینکه متن بالای این سند آن‌ها را خارج از E3 می‌دانست، به درخواست مالک در E3 آمدند (برانچ ۸). Contract در `Geo.Contracts/Maps.cs`؛ فراخوانی از ماژول‌های دیگر فقط از همین interfaceها.
 - challengeهای OTP ادمین در همان `otp_challenges` مشترک‌اند (به audience بسته نیستند)؛ عامل دوم ادمین رمز عبور است.
 - ادمین اول از env (`Admin__BootstrapPhone`/`Admin__BootstrapPassword`)؛ ادمین‌های بعدی بعد از اولین ورود با setup token (۱۰ دقیقه) رمز می‌گذارند. hash رمز: PBKDF2-SHA256، ۶۰۰٬۰۰۰ دور، قالب `v1$iter$salt$hash`، مقایسه‌ی زمان-ثابت.
 - تغییر رمز ادمین همه‌ی نشست‌های دیگرش را باطل می‌کند (`RevokeAllForUserExceptAsync`).
 - مسیرهای ناشناس مجاز در `AuthorizationGuardRailTests`/`AnonymousAllowListTests` فهرست صریح دارند؛ هر مسیر ناشناس تازه باید آگاهانه به آن فهرست اضافه شود.
+
+### قالب پیامک برای تکمیل خودکار OTP (KAN-5)
+
+متن پیامک در پنل ارائه‌دهنده ثبت و تأیید می‌شود. بک‌اند کد را با رقم‌های ASCII می‌فرستد. برای نسخهٔ Android، مقدار `Identity__Sms__AndroidAppHash` هش ۱۱کاراکتری همان بسته و گواهی امضای انتشار است. قالب باید کد را در خط اول و هش را در آخرین خط، بدون متن یا فاصلهٔ اضافه، قرار دهد. برای حالت بدون هش، قالبی انتخاب کنید که خط دوم را ندارد.
+
+کاوه‌نگار از نگارش `%token` و `%token2` استفاده می‌کند.
+
+```text
+کد ورود دکون: %token
+%token2
+```
+
+در پنل sms.ir، نام پارامتر دوم باید با `Identity__SmsIr__AppHashParameterName` یکی باشد. مقدار پیش‌فرض `APPHASH` است.
+
+```text
+کد ورود دکون: #CODE#
+#APPHASH#
+```
+
+- Android در فرانت از SMS Retriever استفاده می‌کند. هش امضای debug با release فرق دارد. برای انتشار در Google Play از گواهی Play App Signing استفاده کنید. پیام نهایی باید حداکثر ۱۴۰ بایت باشد.
+- iOS در فیلد ورود رمز از `textContentType = .oneTimeCode`، در وب از `autocomplete="one-time-code"` یا در Flutter از `AutofillHints.oneTimeCode` استفاده می‌کند.
+- کاوه‌نگار برای `token2` فاصله را مجاز نمی‌داند و سقف ۱۰۰ کاراکتر دارد. بک‌اند `+` و `/` را در query به `%2B` و `%2F` تبدیل می‌کند. sms.ir پارامترها را به‌شکل رشته در بدنهٔ JSON می‌گیرد و مقدار پس از خواندن JSON همان هش اصلی است. مستندات عمومی، پذیرش این دو کاراکتر را برای همهٔ قالب‌های تأییدشده تضمین نمی‌کنند. قالب واقعی را در هر پنل با هش انتشار آزمایش کنید. [کاوه‌نگار](https://kavenegar.com/rest.html) · [راهنمای رسمی sms.ir](https://github.com/IPeCompany/SmsPanelV2.DotNet#verify-send) · [Android SMS Retriever](https://developers.google.com/identity/sms-retriever/verify)
 
 ### ثبت اجرا در ۲۰۲۶-۱۲-۰۷
 
