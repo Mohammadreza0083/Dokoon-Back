@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Content.Application;
 using Dokoon.Modules.Content.Application.Abstractions;
@@ -48,6 +49,7 @@ internal static class ContentEndpoints
                 => (await sender.Send(new GetDocTypesQuery(PartnerAudience.Restaurant), ct))
                     .ToHttpResult(list => TypedResults.Ok(list.Select(RestaurantDocTypeResponse.From).ToList())))
             .Partner("Documents a restaurant uploads", "Managed from the admin panel. Active types only, in display order.")
+            .ExemptFromPaging("Admin-curated restaurant document checklist.")
             .Produces<IReadOnlyList<RestaurantDocTypeResponse>>();
 
         r.MapGet("/reject-reasons", async (ISender sender, CancellationToken ct)
@@ -55,6 +57,7 @@ internal static class ContentEndpoints
                     .ToHttpResult(list => TypedResults.Ok(list.Select(x => new RejectReasonResponse(x.Id.ToString(), x.Label)).ToList())))
             .WithTags("orders")
             .Partner("Reasons to reject an order", "Managed from the admin panel. Active reasons only, in display order.")
+            .ExemptFromPaging("Admin-curated order rejection menu.")
             .Produces<IReadOnlyList<RejectReasonResponse>>();
     }
 
@@ -63,6 +66,7 @@ internal static class ContentEndpoints
                 => (await sender.Send(new GetDocTypesQuery(PartnerAudience.Courier), ct))
                     .ToHttpResult(list => TypedResults.Ok(list.Select(CourierDocTypeResponse.From).ToList())))
             .Partner("Documents a courier uploads", "Managed from the admin panel. Active types only, in display order.")
+            .ExemptFromPaging("Admin-curated courier document checklist.")
             .Produces<IReadOnlyList<CourierDocTypeResponse>>();
 
     private static RouteHandlerBuilder Public(this RouteHandlerBuilder b, string summary, string description)

@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.Modules.Identity.Domain.Admins;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Domain.Sessions;
 using Dokoon.Modules.Identity.Domain.Users;
@@ -14,6 +15,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     public static IdentityDbContext Create(string connectionString)
         => new(new DbContextOptionsBuilder<IdentityDbContext>()

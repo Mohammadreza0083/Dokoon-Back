@@ -61,9 +61,11 @@ public sealed class ApiStackFixture : IAsyncLifetime
     private static async Task MigrateAsync(string owner)
     {
         await using (var identity = IdentityDbContext.Create(owner)) await identity.Database.MigrateAsync();
+        await Dokoon.Modules.Identity.Infrastructure.Otp.OtpSmsJobStorage.InstallAsync(owner);
         await using (var geo = GeoDbContext.Create(owner)) await geo.Database.MigrateAsync();
         await using (var content = Dokoon.Modules.Content.Infrastructure.Persistence.ContentDbContext.Create(owner)) await content.Database.MigrateAsync();
         await using (var media = Dokoon.Modules.Media.Infrastructure.Persistence.MediaDbContext.Create(owner)) await media.Database.MigrateAsync();
+        await using (var customers = Dokoon.Modules.Customers.Infrastructure.Persistence.CustomersDbContext.Create(owner)) await customers.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -78,7 +80,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
         => "0912" + Random.Shared.Next(0, 9_999_999).ToString("D7", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A client signed in to the given app (customer, restaurant or courier bearer).</summary>
-    public async Task<HttpClient> SignedInAsync(string app = "customer")
+    public async Task<HttpClient> SignedInAsync(string app = "customer", string? phone = null)
     {
         var (request, verify) = app switch
         {
@@ -88,7 +90,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
         };
 
         var c = Api.Client();
-        var phone = NewPhone();
+        phone ??= NewPhone();
         (await c.PostAsJsonAsync(request, new { phone })).StatusCode.ShouldBe(HttpStatusCode.OK);
         var res = await c.PostAsJsonAsync(verify, new { phone, code = Code });
         res.StatusCode.ShouldBe(HttpStatusCode.OK);

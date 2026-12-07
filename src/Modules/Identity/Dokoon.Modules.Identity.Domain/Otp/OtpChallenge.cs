@@ -61,6 +61,16 @@ public sealed class OtpChallenge : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    /// <summary>E3 T5: raises <see cref="OtpSmsRequested"/> once; the outbox delivers it after commit.</summary>
+    public void RequestSms(string protectedCode, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(protectedCode);
+        if (!DomainEvents.OfType<OtpSmsRequested>().Any())
+        {
+            Raise(new OtpSmsRequested(Ids.New(), now, Id, Phone, protectedCode));
+        }
+    }
+
     public bool CanResend(DateTimeOffset now) => now >= CreatedAt + OtpPolicy.ResendAfter;
 
     private Result EnsureUsable(DateTimeOffset now)

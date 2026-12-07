@@ -1,3 +1,4 @@
+using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -9,6 +10,7 @@ public sealed class IdentityOptions
     public const string Section = "Identity";
     public const string FakeSmsProvider = "Fake";
     public const string KavenegarSmsProvider = "Kavenegar";
+    public const string SmsIrSmsProvider = "SmsIr";
 
     /// <summary>
     /// Server-side key of the token hashes, base64 of at least 32 random bytes. Required in every environment.
@@ -19,8 +21,19 @@ public sealed class IdentityOptions
     /// <summary>Fixed OTP code for Development/Staging only. Must be empty in Production, or start-up fails.</summary>
     public string? FixedOtpCode { get; set; }
 
-    /// <summary>"Fake" outside Production; the real provider is an owner decision (B-11 is blocked-by-decision).</summary>
+    /// <summary>Primary SMS provider: Fake in Development/Staging, Kavenegar or SmsIr.</summary>
     public string SmsProvider { get; set; } = FakeSmsProvider;
+
+    /// <summary>
+    /// Optional second provider, tried when the first fails (owner decision 10: Kavenegar first, sms.ir second).
+    /// Must differ from <see cref="SmsProvider"/>, must not be Fake outside Development and Staging, and needs
+    /// its own key and template (fail-closed). E3 T5: validated by the implementation.
+    /// </summary>
+    public string? SmsFallbackProvider { get; set; }
+
+    public SmsOptions Sms { get; set; } = new();
+    public KavenegarOptions Kavenegar { get; set; } = new();
+    public SmsIrOptions SmsIr { get; set; } = new();
 
     public const int MinTokenHashKeyBytes = 32;
 
@@ -71,15 +84,72 @@ internal sealed class IdentityOptionsValidator(IHostEnvironment environment) : I
             }
         }
 
-        if (options.SmsProvider is not (IdentityOptions.FakeSmsProvider or IdentityOptions.KavenegarSmsProvider))
+        if (options.Sms.AndroidAppHash is { Length: > 0 } hash &&
+            (hash.Length != 11 || !hash.All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '/')))
         {
-            yield return "Identity:SmsProvider is not a known provider";
+            yield return "Identity:Sms:AndroidAppHash must be exactly 11 characters from [A-Za-z0-9+/]";
         }
-        else if (options.SmsProvider == IdentityOptions.FakeSmsProvider && !IdentityOptions.FixedCodeAllowed(environment))
+
+        foreach (var failure in ValidateProvider(options.SmsProvider, options))
         {
-            yield return "Identity:SmsProvider must not be Fake outside Development and Staging";
+            yield return failure;
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.SmsFallbackProvider))
+        {
+            if (string.Equals(options.SmsProvider, options.SmsFallbackProvider, StringComparison.Ordinal))
+            {
+                yield return "The SMS fallback must differ from the primary provider";
+            }
+
+            foreach (var failure in ValidateProvider(options.SmsFallbackProvider, options))
+            {
+                yield return failure;
+            }
         }
     }
+
+    private IEnumerable<string> ValidateProvider(string provider, IdentityOptions options)
+    {
+        switch (provider)
+        {
+            case IdentityOptions.FakeSmsProvider:
+                if (!IdentityOptions.FixedCodeAllowed(environment))
+                {
+                    yield return "Identity:SmsProvider and Identity:SmsFallbackProvider allow Fake only in Development and Staging";
+                }
+                break;
+            case IdentityOptions.KavenegarSmsProvider:
+                if (!IsConfigured(options.Kavenegar.ApiKey) || !IsConfigured(options.Kavenegar.Template) ||
+                    !IsHttpsOrigin(options.Kavenegar.BaseUrl))
+                {
+                    yield return "Kavenegar requires an API key, a template and an HTTPS origin";
+                }
+                break;
+            case IdentityOptions.SmsIrSmsProvider:
+                if (!IsConfigured(options.SmsIr.ApiKey) || !IsConfigured(options.SmsIr.ParameterName) ||
+                    options.SmsIr.TemplateId is not > 0 || !IsHttpsOrigin(options.SmsIr.BaseUrl))
+                {
+                    yield return "SmsIr requires an API key, a positive template ID, a parameter name and an HTTPS origin";
+                }
+                if (!string.IsNullOrEmpty(options.Sms.AndroidAppHash) &&
+                    (!IsConfigured(options.SmsIr.AppHashParameterName) ||
+                        string.Equals(options.SmsIr.ParameterName, options.SmsIr.AppHashParameterName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    yield return "Identity:SmsIr:AppHashParameterName must name a separate template parameter";
+                }
+                break;
+            default:
+                yield return "The SMS provider is unknown";
+                break;
+        }
+    }
+
+    private static bool IsConfigured(string? value) => !string.IsNullOrWhiteSpace(value) && value != "CHANGE_ME";
+
+    private static bool IsHttpsOrigin(string value)
+        => Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
+            url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0 && url.AbsolutePath == "/";
 
     private static bool IsFourAsciiDigits(string value) => value.Length == 4 && value.All(char.IsAsciiDigit);
 }

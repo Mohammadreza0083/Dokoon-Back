@@ -23,7 +23,7 @@ public sealed class OtpChallengeRepository(IdentityDbContext db) : IOtpChallenge
     public Task<OtpChallenge?> GetLatestAsync(PhoneNumber phone, CancellationToken ct)
         => db.OtpChallenges
             .AsNoTracking()
-            .Where(c => c.Phone == phone.Value)
+            .Where(c => c.Phone == phone.Value && c.ExpiresAt > c.CreatedAt)
             .OrderByDescending(c => c.CreatedAt)
             .FirstOrDefaultAsync(ct);
 

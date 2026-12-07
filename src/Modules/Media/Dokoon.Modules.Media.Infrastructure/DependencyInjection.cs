@@ -6,6 +6,7 @@ using Dokoon.Modules.Media.Domain;
 using Dokoon.Modules.Media.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Dokoon.Modules.Media.Infrastructure;
 
@@ -35,6 +36,11 @@ public static class DependencyInjection
         services.AddSingleton<IObjectStorage>(sp => new S3ObjectStorage(
             configuration.GetSection("Storage").Get<MediaStorageOptions>() ?? throw new InvalidOperationException("Storage settings are required."),
             sp.GetService<TimeProvider>()));
+        services.AddHostedService(sp => new StorageBucketInitializer(
+            () => sp.GetRequiredService<IObjectStorage>(), sp.GetRequiredService<ILogger<StorageBucketInitializer>>()));
+        services.AddHostedService(sp => new OrphanObjectCleanup(
+            sp.GetRequiredService<IServiceScopeFactory>(), () => sp.GetRequiredService<IObjectStorage>(),
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<OrphanObjectCleanup>>()));
         return services;
     }
 }

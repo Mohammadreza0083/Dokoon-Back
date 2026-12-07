@@ -1,4 +1,6 @@
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Infrastructure;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Sessions;
@@ -28,6 +30,7 @@ public sealed class IdentityRegistrationTests
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton(Substitute.For<Mediator.ISender>());
         services.AddSingleton(TimeProvider.System);
         services.AddIdentityInfrastructure(configuration, env);
         return services.BuildServiceProvider();
@@ -97,5 +100,29 @@ public sealed class IdentityRegistrationTests
         using var sp = Build("Development", null);
         using var scope = sp.CreateScope();
         scope.ServiceProvider.GetKeyedService<Dokoon.BuildingBlocks.Application.IUnitOfWork>("Identity").ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Suspension_events_have_consumers_and_the_inbox_is_registered()
+    {
+        using var sp = Build("Development", null);
+        using var scope = sp.CreateScope();
+
+        scope.ServiceProvider.GetServices<IIntegrationEventConsumer<SubjectSuspended>>().ShouldHaveSingleItem().ShouldBeOfType<SubjectSuspendedConsumer>();
+        scope.ServiceProvider.GetServices<IIntegrationEventConsumer<SubjectReinstated>>().ShouldHaveSingleItem().ShouldBeOfType<SubjectReinstatedConsumer>();
+        scope.ServiceProvider.GetRequiredService<IMessageInbox>().ShouldBeOfType<IdentityMessageInbox>();
+    }
+
+    [Fact]
+    public void Admin_services_are_registered_and_the_bootstrapper_runs_at_start()
+    {
+        using var sp = Build("Development", null);
+        using var scope = sp.CreateScope();
+
+        scope.ServiceProvider.GetRequiredService<Dokoon.BuildingBlocks.Application.Security.IPermissionChecker>()
+            .ShouldBeOfType<Dokoon.Modules.Identity.Infrastructure.Admins.AdminPermissionChecker>();
+        scope.ServiceProvider.GetRequiredService<Dokoon.Modules.Identity.Application.Admins.IPasswordHasher>()
+            .ShouldBeOfType<Dokoon.Modules.Identity.Infrastructure.Admins.Pbkdf2PasswordHasher>();
+        sp.GetServices<IHostedService>().OfType<Dokoon.Modules.Identity.Infrastructure.Admins.AdminBootstrapper>().Count().ShouldBe(1);
     }
 }

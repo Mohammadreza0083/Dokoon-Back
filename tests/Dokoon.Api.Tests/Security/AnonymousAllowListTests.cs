@@ -1,0 +1,70 @@
+using Dokoon.Api.Tests.Infrastructure;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dokoon.Api.Tests.Security;
+
+/// <summary>
+/// E3 T6: deny by default means every anonymous route is a decision. A new AllowAnonymous fails this test until
+/// it is added here, in review, with its reason.
+/// </summary>
+public sealed class AnonymousAllowListTests
+{
+    private static readonly Dictionary<string, string> Allowed = new(StringComparer.Ordinal)
+    {
+        ["* /health/live"] = "liveness probe",
+        ["* /health/ready"] = "readiness probe",
+        ["* {*path}"] = "fallback 404 for unknown routes",
+        ["GET /scalar/scalar.js"] = "API docs UI library file; the document itself needs the admin policy in Production",
+        ["GET /scalar/scalar.aspnetcore.js"] = "API docs UI library file",
+        ["GET /scalar/favicon.svg"] = "API docs UI icon",
+        ["GET /v1/cities"] = "public city list before sign-in",
+        ["GET /v1/app/config"] = "app start-up configuration",
+        ["GET /v1/content/{key}"] = "public static pages",
+        ["GET /v1/support/info"] = "support contact before sign-in",
+        ["POST /v1/auth/otp/request"] = "customer sign-in step 1",
+        ["POST /v1/auth/otp/verify"] = "customer sign-in step 2",
+        ["POST /v1/auth/refresh"] = "token refresh (the refresh token is the credential)",
+        ["POST /v1/r/auth/otp/request"] = "restaurant sign-in step 1",
+        ["POST /v1/r/auth/otp/verify"] = "restaurant sign-in step 2",
+        ["POST /v1/r/auth/refresh"] = "token refresh",
+        ["POST /v1/c/auth/otp"] = "courier sign-in step 1",
+        ["POST /v1/c/auth/verify"] = "courier sign-in step 2",
+        ["POST /v1/c/auth/refresh"] = "cookie refresh (CSRF-checked)",
+        ["POST /v1/admin/auth/otp/request"] = "admin sign-in step 1",
+        ["POST /v1/admin/auth/verify"] = "admin sign-in step 2 (code and password)",
+        ["POST /v1/admin/auth/password"] = "first admin password with the one-time setup token",
+    };
+
+    private static string Describe(RouteEndpoint e)
+    {
+        var methods = e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods;
+        return $"{(methods is { Count: > 0 } ? string.Join(',', methods) : "*")} {e.RoutePattern.RawText}";
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    public void Every_anonymous_route_is_on_the_allow_list(string environment)
+    {
+        using var f = new DokoonApiFactory(environment);
+        _ = f.CreateClient();
+
+        var anonymous = f.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+            .Select(Describe)
+            .Where(d => !d.Contains("/__test/", StringComparison.Ordinal))
+            .ToList();
+
+        // API docs are anonymous only outside Production (see DokoonOpenApi); everything else must be listed.
+        var unexpected = anonymous.Where(d => !Allowed.ContainsKey(d) && !(environment != "Production" && d.Contains("/openapi", StringComparison.Ordinal)) && !(environment != "Production" && d.Contains("/scalar", StringComparison.Ordinal))).ToList();
+        unexpected.ShouldBeEmpty();
+
+        // A stale entry is as bad as a missing one: the list must describe the running app.
+        if (environment == "Production")
+        {
+            Allowed.Keys.Where(k => !anonymous.Contains(k)).ShouldBeEmpty();
+        }
+    }
+}

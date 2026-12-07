@@ -106,6 +106,7 @@ public static class DokoonProblemDetails
         StatusCodes.Status403Forbidden => CommonErrors.Forbidden,
         StatusCodes.Status404NotFound => CommonErrors.NotFound,
         StatusCodes.Status409Conflict => CommonErrors.Conflict,
+        StatusCodes.Status413PayloadTooLarge => new("UPLOAD_TOO_LARGE", "The upload exceeds the permitted size.", ErrorKind.Validation),
         StatusCodes.Status429TooManyRequests => CommonErrors.RateLimited,
         >= 500 => CommonErrors.Server,
         _ => CommonErrors.BadRequest,

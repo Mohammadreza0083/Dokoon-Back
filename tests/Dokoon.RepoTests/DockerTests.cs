@@ -30,6 +30,7 @@ public sealed class DockerTests
     [InlineData("GeoDbContext", "efbundle-geo", "src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure")]
     [InlineData("ContentDbContext", "efbundle-content", "src/Modules/Content/Dokoon.Modules.Content.Infrastructure")]
     [InlineData("MediaDbContext", "efbundle-media", "src/Modules/Media/Dokoon.Modules.Media.Infrastructure")]
+    [InlineData("CustomersDbContext", "efbundle-customers", "src/Modules/Customers/Dokoon.Modules.Customers.Infrastructure")]
     public void Every_module_context_gets_a_migration_bundle_that_the_migrations_image_runs(string context, string bundle, string project)
     {
         // One "bundle <project> <startup> <context> <output>" line per context, copied and run by the migrations image.
@@ -42,6 +43,14 @@ public sealed class DockerTests
     [InlineData("Identity__FixedOtpCode")]
     [InlineData("Identity__SmsProvider")]
     [InlineData("Identity__TokenHashKey")]
+    [InlineData("Identity__SmsFallbackProvider")]
+    [InlineData("Identity__Kavenegar__ApiKey")]
+    [InlineData("Identity__Kavenegar__Template")]
+    [InlineData("Identity__SmsIr__ApiKey")]
+    [InlineData("Identity__SmsIr__TemplateId")]
+    [InlineData("Admin__BootstrapPhone")]
+    [InlineData("Admin__BootstrapPassword")]
+    [InlineData("Customers__PushTokenHashKey")]
     public void Identity_settings_are_declared_in_env_example_and_compose(string key)
     {
         RepoFiles.Read(".env.example").ShouldContain(key + "=");
@@ -55,6 +64,16 @@ public sealed class DockerTests
         RepoFiles.Read("scripts/ci-env.sh").ShouldContain("Identity__TokenHashKey");
         RepoFiles.Read(".github/workflows/ci.yml").ShouldContain("Identity__TokenHashKey=");
         RepoFiles.Read(".env.example").ShouldMatch(@"(?m)^Identity__TokenHashKey=CHANGE_ME\s*$");
+    }
+
+    [Fact]
+    public void The_image_build_runs_the_media_self_test_inside_the_runtime_image()
+    {
+        // E3 T6: SkiaSharp's native library must load in the chiseled image; only running it there proves it.
+        RepoFiles.Read(".github/workflows/ci.yml").ShouldContain("--self-test-media");
+        RepoFiles.Read("scripts/pre-pr.sh").ShouldContain("--self-test-media");
+        RepoFiles.Read("src/Modules/Media/Dokoon.Modules.Media.Infrastructure/Dokoon.Modules.Media.Infrastructure.csproj")
+            .ShouldContain("SkiaSharp.NativeAssets.Linux.NoDependencies");
     }
 
     [Fact]

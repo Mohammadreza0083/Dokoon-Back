@@ -21,6 +21,7 @@
 - **هیچ حرف فارسی در کد** (کامنت، رشته، پیام خطا، تست). ارقام فارسی در داده‌ی تست به شکل escape مثل `\u06F1` نوشته شود. سندهای `.md` فارسی‌اند.
 - هیچ راز، کلید یا رمز در کد، تنظیمات، ایمیج یا لاگ. فقط env؛ `.env.example` فقط `CHANGE_ME`.
 - پکیج‌های پولی: FluentAssertions ← Shouldly، AutoMapper ← Mapperly، MediatR ← Mediator. نسخه‌ی پکیج فقط در `Directory.Packages.props`؛ مجوز MIT/Apache/BSD قبل از افزودن بررسی شود.
+- Exception approved by the owner: Hangfire (LGPL v3), used unmodified from NuGet.
 - زمان فقط از `TimeProvider` تزریق‌شده؛ شناسه `Ids.New()` (UUIDv7)؛ هیچ `DateTime.Now`.
 - لاگ بدون داده‌ی حساس (موبایل، کد OTP، توکن، آدرس).
 - تصمیم‌های «تصمیم لازم» بی‌صدا گرفته نشود: پشت interface با پیاده‌سازی fake بماند و از مالک پرسیده شود.

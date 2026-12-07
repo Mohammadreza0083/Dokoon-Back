@@ -1,0 +1,135 @@
+using Dokoon.SharedKernel;
+
+namespace Dokoon.Modules.Identity.Domain.Admins;
+
+/// <summary>Stable permission names. An admin endpoint and its command both name exactly one (deny by default).</summary>
+public static class AdminPermissions
+{
+    public const string AdminsManage = "admins.manage";
+    public const string UsersView = "users.view";
+    public const string UsersBan = "users.ban";
+    public const string ContentManage = "content.manage";
+    public const string ZonesManage = "zones.manage";
+    public const string PartnersReview = "partners.review";
+    public const string AuditView = "audit.view";
+
+    public static readonly IReadOnlyList<string> All =
+        [AdminsManage, UsersView, UsersBan, ContentManage, ZonesManage, PartnersReview, AuditView];
+}
+
+/// <summary>Owner decision 6: SMS code plus password on every sign-in; no TOTP.</summary>
+public static class AdminPasswordPolicy
+{
+    public const int MinLength = 12;
+    public const int MaxLength = 128;
+    public const int MaxFailures = 5;
+    public static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
+
+    /// <summary>One-time token after the first SMS code of a new admin; only sets the password.</summary>
+    public static readonly TimeSpan SetupTokenLifetime = TimeSpan.FromMinutes(10);
+
+    /// <summary>Revoke reason of the other sessions after a password change.</summary>
+    public const string PasswordChangedReason = "password-changed";
+}
+
+public static class AdminErrors
+{
+    /// <summary>Wrong code, wrong password, unknown admin and a locked account all answer this, the same way.</summary>
+    public static readonly Error SignInFailed = new("UNAUTHORIZED", "Sign in to continue.", ErrorKind.Unauthorized);
+
+    public static readonly Error PasswordWeak = new("PASSWORD_WEAK", "The password must be 12 to 128 characters.", ErrorKind.Validation);
+
+    public static readonly Error SetupTokenInvalid = new("UNAUTHORIZED", "Sign in to continue.", ErrorKind.Unauthorized);
+
+    public static readonly Error AdminExists = new("ADMIN_EXISTS", "This phone is already an admin.", ErrorKind.Conflict);
+
+    public static readonly Error PermissionUnknown = new("PERMISSION_UNKNOWN", "Unknown permission.", ErrorKind.Validation);
+}
+
+/// <summary>
+/// A person allowed into the admin panel (B-14). Signs in with an SMS code (Identity OTP, audience admin) and a
+/// password. A new admin has no password until the first sign-in sets it. Failure counting and the lock live
+/// in their own table (see <c>IAdminLockout</c>) so a rolled-back command still counts.
+/// </summary>
+public sealed class AdminUser : AggregateRoot<Guid>
+{
+    private readonly List<string> _permissions = [];
+
+    private AdminUser() { }
+
+    public string Phone { get; private set; } = string.Empty;
+
+    /// <summary>Versioned PBKDF2 hash; null until the admin sets a password.</summary>
+    public string? PasswordHash { get; private set; }
+
+    public DateTimeOffset? PasswordChangedAt { get; private set; }
+    public bool IsActive { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public Guid? CreatedBy { get; private set; }
+    public IReadOnlyCollection<string> Permissions => _permissions.AsReadOnly();
+
+    public bool NeedsPassword => PasswordHash is null;
+
+    /// <summary>Unknown permission names fail with <see cref="AdminErrors.PermissionUnknown"/>; duplicates collapse.</summary>
+    public static Result<AdminUser> Create(PhoneNumber phone, IEnumerable<string> permissions, Guid? createdBy, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(phone);
+        ArgumentNullException.ThrowIfNull(permissions);
+        var requested = permissions.Distinct(StringComparer.Ordinal).ToArray();
+        if (requested.Any(permission => !AdminPermissions.All.Contains(permission)))
+        {
+            return AdminErrors.PermissionUnknown;
+        }
+
+        var admin = new AdminUser { Id = Ids.New(), Phone = phone.Value, IsActive = true, CreatedBy = createdBy, CreatedAt = now };
+        admin._permissions.AddRange(requested);
+        return admin;
+    }
+
+    /// <summary>The hash comes from the password hasher; the plain password never reaches the domain.</summary>
+    public void SetPasswordHash(string passwordHash, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        PasswordHash = passwordHash;
+        PasswordChangedAt = now;
+    }
+
+    public bool Has(string permission) => IsActive && _permissions.Contains(permission);
+
+    public void Deactivate() => IsActive = false;
+}
+
+/// <summary>Append-only record of an admin action. Never holds a phone, a token or an address in <see cref="Details"/>.</summary>
+public sealed class AuditEntry : Entity<Guid>
+{
+    private AuditEntry() { }
+
+    public Guid? ActorId { get; private set; }
+    public string Action { get; private set; } = string.Empty;
+    public string? TargetType { get; private set; }
+    public string? TargetId { get; private set; }
+    public string? Details { get; private set; }
+    public DateTimeOffset OccurredAt { get; private set; }
+
+    public static AuditEntry Record(Guid? actorId, string action, string? targetType, string? targetId, string? details, DateTimeOffset now)
+        => new()
+        {
+            Id = Ids.New(),
+            ActorId = actorId,
+            Action = action,
+            TargetType = targetType,
+            TargetId = targetId,
+            Details = details,
+            OccurredAt = now,
+        };
+}
+
+public static class AuditActions
+{
+    public const string AdminBootstrapped = "admin.bootstrapped";
+    public const string AdminCreated = "admin.created";
+    public const string AdminSignedIn = "admin.signed-in";
+    public const string AdminSignInFailed = "admin.sign-in-failed";
+    public const string AdminPasswordSet = "admin.password-set";
+    public const string AdminPasswordChanged = "admin.password-changed";
+}

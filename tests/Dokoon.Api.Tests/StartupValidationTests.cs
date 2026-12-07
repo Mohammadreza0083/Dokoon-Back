@@ -53,6 +53,25 @@ public sealed class StartupValidationTests
     }
 
     [Fact]
+    public void Development_rejects_a_fixed_otp_with_non_ascii_digits()
+        => StartFailure("Development", new() { ["Identity:FixedOtpCode"] = "\u06F1\u06F2\u06F3\u06F4" })
+            .ShouldContain("Identity:FixedOtpCode");
+
+    [Theory]
+    [InlineData("Abc123+/xy")]
+    [InlineData("Abc123+/xyz0")]
+    [InlineData("Abc123+/xy=")]
+    [InlineData("Abc123+/xy ")]
+    [InlineData(" ")]
+    [InlineData("Abc123+/xy\u06F1")]
+    public void An_invalid_android_app_hash_fails_startup_without_echoing_it(string hash)
+    {
+        var message = StartFailure("Development", new() { ["Identity:Sms:AndroidAppHash"] = hash });
+        message.ShouldContain("Identity:Sms:AndroidAppHash");
+        if (hash.Length > 1) message.ShouldNotContain(hash);
+    }
+
+    [Fact]
     public void The_fake_sms_provider_fails_startup_in_production()
         => StartFailure("Production", new() { ["Identity:SmsProvider"] = "Fake" }).ShouldContain("Identity:SmsProvider");
 

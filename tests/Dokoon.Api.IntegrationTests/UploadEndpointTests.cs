@@ -71,6 +71,21 @@ public sealed class UploadEndpointTests(ApiStackFixture fx) : IClassFixture<ApiS
     }
 
     [Fact]
+    public async Task A_body_over_the_request_limit_is_413_with_the_contract_error()
+    {
+        // E3 T6: larger than the file limit plus the multipart envelope, so the limit (not the validator) answers.
+        var c = await fx.SignedInAsync();
+        var huge = new byte[8 * 1024 * 1024];
+        Fixture("small.png").CopyTo(huge, 0);
+
+        var res = await c.PostAsync("/v1/uploads", Form(huge, "huge.png", "image/png"), Ct);
+
+        res.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+        res.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+        (await res.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("UPLOAD_TOO_LARGE");
+    }
+
+    [Fact]
     public async Task A_request_without_a_file_is_refused()
     {
         var c = await fx.SignedInAsync();

@@ -1,15 +1,21 @@
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Domain.Otp;
+using Dokoon.Modules.Identity.Domain.Users;
 using Dokoon.SharedKernel;
 using Mediator;
 
 namespace Dokoon.Modules.Identity.Application.RequestOtp;
 
+/// <remarks>
+/// E3 T1: a suspended user gets exactly the answer an unknown number gets (no enumeration), but no
+/// challenge is stored and no SMS is sent. A deleted user's number counts as unknown (it signs up anew).
+/// </remarks>
 public sealed class RequestOtpCommandHandler(
     IOtpChallengeRepository challenges,
     IOtpCodeGenerator generator,
     IOtpHasher hasher,
-    ISmsSender sms,
+    IOtpCodeProtector protector,
+    IUserRepository users,
     TimeProvider clock) : ICommandHandler<RequestOtpCommand, Result<OtpRequested>>
 {
     public async ValueTask<Result<OtpRequested>> Handle(RequestOtpCommand command, CancellationToken cancellationToken)
@@ -25,6 +31,11 @@ public sealed class RequestOtpCommandHandler(
 
         await challenges.LockPhoneForIssueAsync(phone.Value, cancellationToken);
 
+        if (await users.GetByPhoneAsync(phone.Value, cancellationToken) is { Status: UserStatus.Suspended })
+        {
+            return new OtpRequested((int)OtpPolicy.ResendAfter.TotalSeconds, OtpPolicy.CodeLength);
+        }
+
         var latest = await challenges.GetLatestAsync(phone.Value, cancellationToken);
         if (latest is not null && !latest.CanResend(now))
         {
@@ -37,8 +48,9 @@ public sealed class RequestOtpCommandHandler(
         }
 
         var code = generator.Next();
-        challenges.Add(OtpChallenge.Issue(phone.Value, hasher.Hash(code), command.ClientIp, command.DeviceId, now));
-        await sms.SendOtpAsync(phone.Value, code, cancellationToken);
+        var challenge = OtpChallenge.Issue(phone.Value, hasher.Hash(code), command.ClientIp, command.DeviceId, now);
+        challenge.RequestSms(protector.Protect(code), now);
+        challenges.Add(challenge);
 
         return new OtpRequested((int)OtpPolicy.ResendAfter.TotalSeconds, OtpPolicy.CodeLength);
     }

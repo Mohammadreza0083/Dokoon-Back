@@ -14,6 +14,7 @@
     <ProjectReference Include="$(DokoonRoot)src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure/Dokoon.Modules.Geo.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Content/Dokoon.Modules.Content.Infrastructure/Dokoon.Modules.Content.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Media/Dokoon.Modules.Media.Infrastructure/Dokoon.Modules.Media.Infrastructure.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Customers/Dokoon.Modules.Customers.Infrastructure/Dokoon.Modules.Customers.Infrastructure.csproj" />
     <Compile Include="$(DokoonRoot)tests/Modules/Media/Dokoon.Modules.Media.IntegrationTests/SeaweedFixture.cs" Link="SeaweedFixture.cs" />
     <None Include="$(DokoonRoot)tests/Modules/Media/Dokoon.Modules.Media.Tests/Fixtures/**" Link="MediaFixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests/PostgresFixture.cs" Link="PostgresFixture.cs" />

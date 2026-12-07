@@ -6,15 +6,22 @@ cd "$(git rev-parse --show-toplevel)"
 
 rand() { openssl rand -hex 16; }
 postgres="$(rand)" owner="$(rand)" app="$(rand)" redis="$(rand)" s3_access="$(rand)" s3_secret="$(rand)" grafana="$(rand)" token_key="$(openssl rand -base64 32)"
+push_token_key="$(openssl rand -base64 32)"
 db="Host=postgis;Port=5432;Database=dokoon"
 
 umask 077
 awk -v FS='=' -v OFS='=' \
-  -v pg="$postgres" -v ow="$owner" -v ap="$app" -v rd="$redis" -v sa="$s3_access" -v ss="$s3_secret" -v gf="$grafana" -v tk="$token_key" -v db="$db" '
+  -v pg="$postgres" -v ow="$owner" -v ap="$app" -v rd="$redis" -v sa="$s3_access" -v ss="$s3_secret" \
+  -v gf="$grafana" -v tk="$token_key" -v tk_push="$push_token_key" -v db="$db" '
   BEGIN {
     v["POSTGRES_PASSWORD"] = pg; v["DOKOON_OWNER_PASSWORD"] = ow; v["DOKOON_APP_PASSWORD"] = ap
     v["REDIS_PASSWORD"] = rd; v["Storage__AccessKey"] = sa; v["Storage__SecretKey"] = ss
     v["GRAFANA_ADMIN_PASSWORD"] = gf; v["Identity__TokenHashKey"] = tk
+    v["Customers__PushTokenHashKey"] = tk_push
+    # CI uses Fake SMS, disabled maps and no bootstrap administrator.
+    v["Identity__Kavenegar__ApiKey"] = ""; v["Identity__SmsIr__ApiKey"] = ""
+    v["Maps__Neshan__ApiKey"] = ""; v["Maps__Balad__ApiKey"] = ""
+    v["Admin__BootstrapPhone"] = ""; v["Admin__BootstrapPassword"] = ""
     v["Storage__PublicEndpoint"] = "https://media.ci.invalid"
     v["Database__ConnectionString"] = db ";Username=dokoon_app;Password=" ap
     v["Database__MigrationConnectionString"] = db ";Username=dokoon_owner;Password=" ow

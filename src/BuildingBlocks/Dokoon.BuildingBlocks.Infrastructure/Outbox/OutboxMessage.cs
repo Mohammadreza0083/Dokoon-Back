@@ -7,9 +7,11 @@ public sealed class OutboxMessage
 {
     public const int MaxErrorLength = 2000;
 
+    public static string TypeNameOf(Type type) => $"{type.FullName}, {type.Assembly.GetName().Name}";
+
     public Guid Id { get; init; }
     public required string Type { get; init; }
-    public required string Payload { get; init; }
+    public required string Payload { get; set; }
     public DateTimeOffset OccurredAt { get; init; }
     public DateTimeOffset? ProcessedAt { get; set; }
     public int Attempts { get; set; }

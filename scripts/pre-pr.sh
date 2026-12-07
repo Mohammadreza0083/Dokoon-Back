@@ -22,6 +22,7 @@ step "test contracts"       dotnet test --project tests/Dokoon.ContractTests -c 
 
 if [ "${1:-}" = "--image" ]; then
   step "image: api"         docker build --target final -t dokoon-api-precheck .
+  step "image: media self-test" docker run --rm dokoon-api-precheck --self-test-media
   step "image: migrations"  docker build --target migrations -t dokoon-migrations-precheck .
   docker rmi dokoon-api-precheck dokoon-migrations-precheck >/dev/null 2>&1 || true
 fi

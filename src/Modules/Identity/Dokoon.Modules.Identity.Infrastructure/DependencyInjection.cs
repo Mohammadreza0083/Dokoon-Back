@@ -1,17 +1,26 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.BuildingBlocks.Infrastructure.Inbox;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Application.Sessions;
 using Dokoon.Modules.Identity.Application.VerifyOtp;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
+using Dokoon.Modules.Identity.Infrastructure.Admins;
+using Dokoon.Modules.Identity.Infrastructure.Maintenance;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Sessions;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Identity.Infrastructure;
@@ -61,14 +70,54 @@ public static class DependencyInjection
         });
 
         services.AddSingleton<FakeSmsSender>();
-        services.AddSingleton<ISmsSender>(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.SmsProvider switch
+        // The Kavenegar key is part of the URL path: its client logs nothing (E3 T5).
+        services.AddHttpClient<KavenegarSmsSender>(c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+        services.AddHttpClient<SmsIrSmsSender>(c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+        services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.Sms);
+        services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.Kavenegar);
+        services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.SmsIr);
+        services.AddTransient<ISmsSender>(sp =>
         {
-            IdentityOptions.KavenegarSmsProvider => new KavenegarSmsSender(),
-            _ => sp.GetRequiredService<FakeSmsSender>(),
+            var options = sp.GetRequiredService<IOptions<IdentityOptions>>().Value;
+            var primary = SmsSender(sp, options.SmsProvider);
+            return string.IsNullOrWhiteSpace(options.SmsFallbackProvider)
+                ? primary
+                : new FallbackSmsSender(primary, SmsSender(sp, options.SmsFallbackProvider), sp.GetRequiredService<ILogger<FallbackSmsSender>>());
         });
+        services.AddDataProtection();
+        services.AddSingleton<IOtpCodeProtector, DataProtectionOtpCodeProtector>();
+        services.AddOtpSmsJobs(configuration);
+        services.AddOutboxDispatcher<IdentityDbContext>();
+        services.AddHostedService(sp => new IdentityCleanup(
+            sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<IdentityCleanup>>()));
 
         AddSessions(services, configuration);
+        AddAdmins(services, configuration);
         return services;
+    }
+
+    private static ISmsSender SmsSender(IServiceProvider sp, string provider) => provider switch
+    {
+        IdentityOptions.KavenegarSmsProvider => sp.GetRequiredService<KavenegarSmsSender>(),
+        IdentityOptions.SmsIrSmsProvider => sp.GetRequiredService<SmsIrSmsSender>(),
+        _ => sp.GetRequiredService<FakeSmsSender>(),
+    };
+
+    private static void AddAdmins(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<AdminOptions>().Configure(o => configuration.GetSection(AdminOptions.Section).Bind(o));
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddScoped<IAdminUserRepository, AdminUserRepository>();
+        services.AddScoped<IAdminLockout, AdminLockout>();
+        services.AddScoped<IAuditLog, AuditLog>();
+        services.AddScoped<IAdminSetupTokens, AdminSetupTokens>();
+        services.AddScoped<IPermissionChecker, AdminPermissionChecker>();
+        services.AddHostedService<AdminBootstrapper>();
     }
 
     private static void AddSessions(IServiceCollection services, IConfiguration configuration)
@@ -84,6 +133,12 @@ public static class DependencyInjection
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<ISessionLookup, SessionLookup>();
         services.AddScoped<ISessionRevoker, SessionRevoker>();
+        services.AddScoped<Dokoon.Modules.Identity.Contracts.IUserDirectory, UserDirectory>();
+        services.AddScoped<InboxGuard<IdentityDbContext>>();
+        services.AddScoped<IMessageInbox, IdentityMessageInbox>();
+        services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, SubjectSuspendedConsumer>();
+        services.AddScoped<IIntegrationEventConsumer<SubjectReinstated>, SubjectReinstatedConsumer>();
+        // E3 T1: the SubjectSuspended/SubjectReinstated consumers are registered by the implementation.
         services.AddScoped<SessionIssuer>();
         services.AddSingleton<IPartnerStatusReader, PendingPartnerStatusReader>();
         services.AddScoped<IAccessTokenValidator, OpaqueSessionValidator>();

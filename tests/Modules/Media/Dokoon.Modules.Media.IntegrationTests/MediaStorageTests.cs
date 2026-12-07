@@ -66,6 +66,16 @@ public sealed class UploadPersistenceTests(PostgresFixture db) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    // Signing is local computation: no storage server is contacted by these tests.
+    private static readonly S3ObjectStorage Offline = new(new MediaStorageOptions
+    {
+        Endpoint = "http://storage.invalid:8333",
+        PublicEndpoint = "https://media.dokoonapp.ir",
+        AccessKey = "offline",
+        SecretKey = Guid.NewGuid().ToString("N"),
+        Bucket = "dokoon",
+    });
+
     public async ValueTask InitializeAsync()
     {
         await using var owner = MediaDbContext.Create(db.Owner);
@@ -81,11 +91,11 @@ public sealed class UploadPersistenceTests(PostgresFixture db) : IAsyncLifetime
         var upload = Upload.Create(owner, ImageFormat.Jpeg, 2048, 64, 48, DateTimeOffset.UtcNow);
         await using (var context = MediaDbContext.Create(db.App))
         {
-            await new UploadRepository(context).AddAsync(upload, Ct); // saves: the command has no unit of work
+            await new UploadRepository(context, Offline).AddAsync(upload, Ct); // saves: the command has no unit of work
         }
 
         await using var read = MediaDbContext.Create(db.App);
-        IUploadQuery query = new UploadRepository(read);
+        IUploadQuery query = new UploadRepository(read, Offline);
         var mine = await query.GetOwnedAsync(upload.Id, owner, Ct);
         mine.ShouldNotBeNull();
         mine.StorageKey.ShouldBe(upload.StorageKey);
@@ -93,5 +103,42 @@ public sealed class UploadPersistenceTests(PostgresFixture db) : IAsyncLifetime
 
         (await query.GetOwnedAsync(upload.Id, Guid.CreateVersion7(), Ct)).ShouldBeNull(); // someone else's id
         (await query.GetOwnedAsync(Guid.CreateVersion7(), owner, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Other_modules_get_a_signed_url_only_for_the_owners_upload()
+    {
+        var owner = Guid.CreateVersion7();
+        var upload = Upload.Create(owner, ImageFormat.Png, 2048, 64, 48, DateTimeOffset.UtcNow);
+        await using (var context = MediaDbContext.Create(db.App))
+        {
+            await new UploadRepository(context, Offline).AddAsync(upload, Ct);
+        }
+
+        await using var read = MediaDbContext.Create(db.App);
+        IUploadQuery query = new UploadRepository(read, Offline);
+        var url = await query.SignedUrlAsync(upload.Id, owner, Ct);
+
+        url.ShouldNotBeNull();
+        url.GetLeftPart(UriPartial.Authority).ShouldBe("https://media.dokoonapp.ir");
+        url.AbsolutePath.ShouldEndWith(upload.StorageKey);
+        url.Query.ShouldContain("X-Amz-Expires=600");
+        (await query.SignedUrlAsync(upload.Id, Guid.CreateVersion7(), Ct)).ShouldBeNull();
+        (await query.SignedUrlAsync(Guid.CreateVersion7(), owner, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Existing_keys_are_only_those_with_an_upload_row()
+    {
+        var upload = Upload.Create(Guid.CreateVersion7(), ImageFormat.Jpeg, 2048, 64, 48, DateTimeOffset.UtcNow);
+        await using (var context = MediaDbContext.Create(db.App))
+        {
+            await new UploadRepository(context, Offline).AddAsync(upload, Ct);
+        }
+
+        await using var read = MediaDbContext.Create(db.App);
+        var existing = await new UploadRepository(read, Offline).ExistingKeysAsync([upload.StorageKey, "uploads/2026/12/orphan.jpg"], Ct);
+
+        existing.ShouldBe([upload.StorageKey]);
     }
 }

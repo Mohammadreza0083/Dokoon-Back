@@ -1,0 +1,45 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "cityId": "019b0000-0000-7000-8000-000000000001",
+        "zoneId": "019b0000-0000-7000-8000-000000000002",
+        "city": "Tehran (development)",
+        "zone": "Central Tehran",
+        "center": [
+          51.4,
+          35.7
+        ]
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              51.36,
+              35.66
+            ],
+            [
+              51.46,
+              35.66
+            ],
+            [
+              51.46,
+              35.76
+            ],
+            [
+              51.36,
+              35.76
+            ],
+            [
+              51.36,
+              35.66
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

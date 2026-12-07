@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Geo.Application.CheckZone;
 using Dokoon.Modules.Geo.Application.GetCities;
@@ -23,6 +24,7 @@ internal static class GeoEndpoints
             .WithTags(Tag)
             .WithSummary("Active cities")
             .WithDescription("The cities the service runs in, by the admin's order, each with its map center as {lat, lng}.")
+            .ExemptFromPaging("Admin-curated list of service cities.")
             .Produces<IReadOnlyList<CityDto>>()
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
