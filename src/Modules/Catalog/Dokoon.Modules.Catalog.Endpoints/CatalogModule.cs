@@ -36,6 +36,8 @@ public sealed class CatalogModule : IModule
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
         services.AddScoped<CatalogPresentation>();
         services.AddScoped<IManagedRestaurants, ManagedRestaurants>();
+        services.AddScoped<IManagedMenu, ManagedMenuStore>();
+        services.AddHostedService<ExpiredDiscountSweeper>();
         services.AddScoped<IAuthorizationHandler, ManagedRestaurantAuthorization>();
         services.AddAuthorizationBuilder().AddPolicy(ManagedRestaurantRequirement.Policy,
             policy => policy.RequireAuthenticatedUser().AddRequirements(new ManagedRestaurantRequirement()));
@@ -50,5 +52,6 @@ public sealed class CatalogModule : IModule
     {
         DiscoveryEndpoints.Map(v1);
         PanelEndpoints.Map(v1);
+        MenuEndpoints.Map(v1);
     }
 }
