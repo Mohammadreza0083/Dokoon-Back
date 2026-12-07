@@ -5,6 +5,7 @@ using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Application.Panel;
 using Dokoon.Modules.Catalog.Application.Photos;
+using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Contracts;
 using Microsoft.AspNetCore.Authorization;
@@ -38,6 +39,9 @@ public sealed class CatalogModule : IModule
         services.AddScoped<CatalogLocationResolver>();
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
         services.AddScoped<CatalogPresentation>();
+        services.AddScoped<CatalogCardsProvider>();
+        services.AddScoped<IRestaurantCards>(sp => sp.GetRequiredService<CatalogCardsProvider>());
+        services.AddScoped<IRestaurantCatalog>(sp => sp.GetRequiredService<CatalogCardsProvider>());
         services.AddScoped<ICatalogExplore, CatalogExploreStore>();
         services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, DeleteCatalogSearchHistory>();
         services.AddSingleton<IHomeBanners, EmptyHomeBanners>();

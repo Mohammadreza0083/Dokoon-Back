@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Catalog.Application.Discovery;
+using Dokoon.Modules.Catalog.Contracts;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -15,19 +17,21 @@ internal static class DiscoveryEndpoints
     public static void Map(IEndpointRouteBuilder v1)
     {
         var catalog = v1.MapGroup("").WithTags("discovery").RequireRateLimiting(RateLimitPolicies.Public);
-        catalog.MapGet("/restaurants", async ([AsParameters] RestaurantParameters p, ISender sender, CancellationToken ct)
+        catalog.MapGet("/restaurants", async ([AsParameters] RestaurantParameters p, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ListRestaurantsQuery(p.Lat, p.Lng, p.Category, p.Sort, p.OpenNow,
-                    p.HasDiscount, p.MinRating, p.Tags, p.Cursor, p.Limit ?? 20), ct)).ToHttpResult(TypedResults.Ok))
+                    p.HasDiscount, p.MinRating, p.Tags, p.Cursor, p.Limit ?? 20, ExploreEndpoints.OptionalCustomer(user)), ct)).ToHttpResult(TypedResults.Ok))
             .AllowAnonymous()
+            .AddEndpointFilter(ExploreEndpoints.PrivateResponse)
             .WithSummary("Browse the restaurants that can deliver")
             .Produces<CursorPage<RestaurantCardDto>>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
-        catalog.MapGet("/restaurants/{id:guid}", async (Guid id, ISender sender, CancellationToken ct)
-                => (await sender.Send(new GetRestaurantQuery(id), ct)).ToHttpResult(TypedResults.Ok))
+        catalog.MapGet("/restaurants/{id:guid}", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetRestaurantQuery(id, ExploreEndpoints.OptionalCustomer(user)), ct)).ToHttpResult(TypedResults.Ok))
             .AllowAnonymous()
+            .AddEndpointFilter(ExploreEndpoints.PrivateResponse)
             .WithSummary("Read a public restaurant page")
             .Produces<RestaurantDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)

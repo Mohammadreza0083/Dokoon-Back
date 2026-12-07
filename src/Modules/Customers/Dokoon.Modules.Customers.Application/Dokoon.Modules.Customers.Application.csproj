@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../Dokoon.Modules.Customers.Domain/Dokoon.Modules.Customers.Domain.csproj" />
     <ProjectReference Include="../Dokoon.Modules.Customers.Contracts/Dokoon.Modules.Customers.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Catalog/Dokoon.Modules.Catalog.Contracts/Dokoon.Modules.Catalog.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Identity/Dokoon.Modules.Identity.Contracts/Dokoon.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Geo/Dokoon.Modules.Geo.Contracts/Dokoon.Modules.Geo.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Application/Dokoon.BuildingBlocks.Application.csproj" />

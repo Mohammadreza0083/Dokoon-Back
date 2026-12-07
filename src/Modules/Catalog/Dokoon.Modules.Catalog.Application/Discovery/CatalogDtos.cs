@@ -1,27 +1,11 @@
 using System.Text.Json.Serialization;
+using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Domain.Menu;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Dokoon.Modules.Customers.Contracts;
 using Riok.Mapperly.Abstractions;
 
 namespace Dokoon.Modules.Catalog.Application.Discovery;
-
-public record RestaurantCardDto
-{
-    public Guid Id { get; init; }
-    public string Name { get; init; } = string.Empty;
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Sub { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CoverUrl { get; init; }
-    public double Rating { get; init; }
-    public int Reviews { get; init; }
-    public int EtaMin { get; init; }
-    public int EtaMax { get; init; }
-    public long Fee { get; init; }
-    public long MinOrder { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DistanceKm { get; init; }
-    public bool Open { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DateTimeOffset? OpensNext { get; init; }
-    public bool IsFavorite { get; init; }
-}
 
 public sealed record RestaurantDto : RestaurantCardDto
 {
@@ -81,9 +65,12 @@ internal static partial class CatalogMapper
     internal static partial OptionItemDto Option(OptionItem option);
 }
 
-public sealed class CatalogPresentation(IDeliveryFeePolicy delivery)
+public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites)
 {
-    public RestaurantCardDto Card(Restaurant restaurant, double? distance, DateTimeOffset now)
+    public async Task<IReadOnlySet<Guid>?> FavoriteIdsAsync(Guid? customerId, IEnumerable<Guid> restaurantIds, CancellationToken ct)
+        => customerId is { } id ? await favorites.FavoriteIdsAsync(id, restaurantIds.Distinct().ToArray(), ct) : null;
+
+    public RestaurantCardDto Card(Restaurant restaurant, double? distance, DateTimeOffset now, IReadOnlySet<Guid>? saved = null)
     {
         ArgumentNullException.ThrowIfNull(restaurant);
         return CatalogMapper.Card(restaurant) with
@@ -92,6 +79,7 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery)
             DistanceKm = distance is { } km ? Math.Round(km, 1) : null,
             Open = restaurant.IsOpenAt(now),
             OpensNext = restaurant.OpensNextAfter(now),
+            IsFavorite = saved?.Contains(restaurant.Id) == true,
         };
     }
 

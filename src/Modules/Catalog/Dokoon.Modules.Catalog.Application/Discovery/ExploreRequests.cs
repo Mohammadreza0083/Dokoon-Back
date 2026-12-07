@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Domain;
 using Dokoon.Modules.Catalog.Domain.Cuisines;
 using Dokoon.Modules.Catalog.Domain.Text;
@@ -8,7 +9,7 @@ using Mediator;
 
 namespace Dokoon.Modules.Catalog.Application.Discovery;
 
-public sealed record HomeQuery(Guid? CityId, double? Lat, double? Lng) : IQuery<Result<HomeDto>>;
+public sealed record HomeQuery(Guid? CityId, double? Lat, double? Lng, Guid? CustomerId) : IQuery<Result<HomeDto>>;
 public sealed record SearchCatalogQuery(string? Q, double? Lat, double? Lng, Guid? CustomerId) : IQuery<Result<SearchDto>>;
 public sealed record SearchSuggestionsQuery(Guid? CustomerId) : IQuery<Result<SearchSuggestionsDto>>;
 
@@ -96,6 +97,8 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         var now = clock.GetUtcNow();
         var cuisines = await store.CuisinesAsync(cancellationToken);
         var rows = await store.HomeAsync(location.Value, now, cancellationToken);
+        var saved = await presentation.FavoriteIdsAsync(query.CustomerId,
+            rows.TopRated.Concat(rows.Discounted).Concat(rows.New).Select(r => r.Restaurant.Id), cancellationToken);
         var sections = new List<HomeSectionDto>(3);
         AddSection("top_rated", rows.TopRated);
         AddSection("discounted", rows.Discounted);
@@ -107,7 +110,7 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         {
             if (restaurants.Count > 0)
             {
-                sections.Add(new HomeSectionDto(id, settings.Title(id), restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now)).ToArray()));
+                sections.Add(new HomeSectionDto(id, settings.Title(id), restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved)).ToArray()));
             }
         }
     }
@@ -133,9 +136,11 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
             await store.RecordAsync(text, query.CustomerId, now, cancellationToken);
         }
 
-        return new SearchDto(result.Restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now)).ToArray(),
+        var saved = await presentation.FavoriteIdsAsync(query.CustomerId, result.Restaurants.Select(r => r.Restaurant.Id)
+            .Concat(result.Foods.Select(f => f.Row.Restaurant.Id)), cancellationToken);
+        return new SearchDto(result.Restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved)).ToArray(),
             result.Foods.Select(f => new FoodHitDto(CatalogPresentation.Food(f.Row.Food, f.Row.Restaurant.AllowExtras, now),
-                presentation.Card(f.Row.Restaurant, f.DistanceKm, now))).ToArray());
+                presentation.Card(f.Row.Restaurant, f.DistanceKm, now, saved))).ToArray());
     }
 
     public async ValueTask<Result<SearchSuggestionsDto>> Handle(SearchSuggestionsQuery query, CancellationToken cancellationToken)

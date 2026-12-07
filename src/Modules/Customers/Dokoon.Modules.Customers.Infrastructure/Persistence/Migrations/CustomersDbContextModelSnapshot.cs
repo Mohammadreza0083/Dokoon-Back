@@ -227,6 +227,30 @@ namespace Dokoon.Modules.Customers.Infrastructure.Persistence.Migrations
                     b.ToTable("push_devices", "customers");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Customers.Domain.Favorites.FavoriteRestaurant", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("restaurant_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("UserId", "RestaurantId")
+                        .HasName("pk_favorite_restaurants");
+
+                    b.HasIndex("UserId", "CreatedAt", "RestaurantId")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_favorite_restaurants_user_id_created_at_restaurant_id");
+
+                    b.ToTable("favorite_restaurants", "customers");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Customers.Domain.Profiles.CustomerProfile", b =>
                 {
                     b.Property<Guid>("Id")

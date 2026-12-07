@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Application.Paging;
+using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Domain;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.SharedKernel;
@@ -8,13 +9,13 @@ using Mediator;
 namespace Dokoon.Modules.Catalog.Application.Discovery;
 
 public sealed record ListRestaurantsQuery(double? Lat, double? Lng, Guid? Category, string? Sort, bool? OpenNow,
-    bool? HasDiscount, double? MinRating, string[]? Tags, string? Cursor, int Limit)
+    bool? HasDiscount, double? MinRating, string[]? Tags, string? Cursor, int Limit, Guid? CustomerId)
     : IQuery<Result<CursorPage<RestaurantCardDto>>>
 {
     public const string DefaultSort = "recommended";
 }
 
-public sealed record GetRestaurantQuery(Guid Id) : IQuery<Result<RestaurantDto>>;
+public sealed record GetRestaurantQuery(Guid Id, Guid? CustomerId) : IQuery<Result<RestaurantDto>>;
 public sealed record GetMenuQuery(Guid Id) : IQuery<Result<IReadOnlyList<MenuCategoryDto>>>;
 public sealed record GetFoodQuery(Guid Id) : IQuery<Result<FoodDto>>;
 
@@ -101,7 +102,8 @@ public sealed class DiscoveryHandlers(ICatalogReads reads, CatalogPresentation p
         var criteria = new RestaurantCriteria(location.Value.CityId, location.Value.Point, query.Category,
             query.OpenNow, query.HasDiscount, query.MinRating, query.Tags?.Select(tag => tag.ToLowerInvariant()).ToArray() ?? []);
         var rows = await reads.RestaurantsAsync(criteria, sort, after, query.Limit + 1, now, cancellationToken);
-        var items = rows.Take(query.Limit).Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now)).ToArray();
+        var saved = await presentation.FavoriteIdsAsync(query.CustomerId, rows.Select(r => r.Restaurant.Id), cancellationToken);
+        var items = rows.Take(query.Limit).Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved)).ToArray();
         var cursor = rows.Count > query.Limit
             ? ScoreCursorCodec.Encode(new ScorePosition(sort, rows[query.Limit - 1].Score, rows[query.Limit - 1].Restaurant.Id))
             : null;
@@ -117,7 +119,8 @@ public sealed class DiscoveryHandlers(ICatalogReads reads, CatalogPresentation p
         }
 
         var now = clock.GetUtcNow();
-        return new RestaurantDto(presentation.Card(row.Restaurant, null, now), row.Restaurant, row.HasMenu, now);
+        var saved = await presentation.FavoriteIdsAsync(query.CustomerId, [row.Restaurant.Id], cancellationToken);
+        return new RestaurantDto(presentation.Card(row.Restaurant, null, now, saved), row.Restaurant, row.HasMenu, now);
     }
 
     public async ValueTask<Result<IReadOnlyList<MenuCategoryDto>>> Handle(GetMenuQuery query, CancellationToken cancellationToken)

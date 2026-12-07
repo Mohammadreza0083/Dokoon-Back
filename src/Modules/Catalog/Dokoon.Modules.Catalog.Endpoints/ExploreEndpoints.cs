@@ -14,14 +14,14 @@ internal static class ExploreEndpoints
     public static void Map(IEndpointRouteBuilder v1)
     {
         var catalog = v1.MapGroup("").WithTags("discovery").RequireRateLimiting(RateLimitPolicies.Public);
-        catalog.MapGet("/home", async (Guid? cityId, double? lat, double? lng, ISender sender, CancellationToken ct)
-                => (await sender.Send(new HomeQuery(cityId, lat, lng), ct)).ToHttpResult(TypedResults.Ok))
-            .AllowAnonymous().WithSummary("Browse public restaurant sections and cuisines").Produces<HomeDto>()
+        catalog.MapGet("/home", async (Guid? cityId, double? lat, double? lng, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new HomeQuery(cityId, lat, lng, OptionalCustomer(user)), ct)).ToHttpResult(TypedResults.Ok))
+            .AllowAnonymous().AddEndpointFilter(PrivateResponse).WithSummary("Browse public restaurant sections and cuisines").Produces<HomeDto>()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         catalog.MapGet("/search", async (string? q, double? lat, double? lng, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new SearchCatalogQuery(q, lat, lng, OptionalCustomer(user)), ct)).ToHttpResult(TypedResults.Ok))
-            .AllowAnonymous().WithSummary("Search public restaurants and foods").Produces<SearchDto>()
+            .AllowAnonymous().AddEndpointFilter(PrivateResponse).WithSummary("Search public restaurants and foods").Produces<SearchDto>()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         catalog.MapGet("/search/suggestions", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)

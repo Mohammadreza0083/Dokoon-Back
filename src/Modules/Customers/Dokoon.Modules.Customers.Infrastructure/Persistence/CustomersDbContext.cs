@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Customers.Domain.Addresses;
 using Dokoon.Modules.Customers.Domain.Devices;
+using Dokoon.Modules.Customers.Domain.Favorites;
 using Dokoon.Modules.Customers.Domain.Profiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -15,6 +16,7 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     public DbSet<CustomerSettings> Settings => Set<CustomerSettings>();
     public DbSet<PushDevice> Devices => Set<PushDevice>();
     public DbSet<Address> Addresses => Set<Address>();
+    public DbSet<FavoriteRestaurant> Favorites => Set<FavoriteRestaurant>();
 
     public static CustomersDbContext Create(string connectionString)
         => new(new DbContextOptionsBuilder<CustomersDbContext>()
