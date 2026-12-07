@@ -10,6 +10,13 @@
     <Project Path="src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Catalog/">
+    <Project Path="src/Modules/Catalog/Dokoon.Modules.Catalog.Application/Dokoon.Modules.Catalog.Application.csproj" />
+    <Project Path="src/Modules/Catalog/Dokoon.Modules.Catalog.Contracts/Dokoon.Modules.Catalog.Contracts.csproj" />
+    <Project Path="src/Modules/Catalog/Dokoon.Modules.Catalog.Domain/Dokoon.Modules.Catalog.Domain.csproj" />
+    <Project Path="src/Modules/Catalog/Dokoon.Modules.Catalog.Endpoints/Dokoon.Modules.Catalog.Endpoints.csproj" />
+    <Project Path="src/Modules/Catalog/Dokoon.Modules.Catalog.Infrastructure/Dokoon.Modules.Catalog.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Content/">
     <Project Path="src/Modules/Content/Dokoon.Modules.Content.Application/Dokoon.Modules.Content.Application.csproj" />
     <Project Path="src/Modules/Content/Dokoon.Modules.Content.Contracts/Dokoon.Modules.Content.Contracts.csproj" />
@@ -57,6 +64,9 @@
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/" />
+  <Folder Name="/tests/Modules/Catalog/">
+    <Project Path="tests/Modules/Catalog/Dokoon.Modules.Catalog.Tests/Dokoon.Modules.Catalog.Tests.csproj" />
+  </Folder>
   <Folder Name="/tests/Modules/Content/">
     <Project Path="tests/Modules/Content/Dokoon.Modules.Content.IntegrationTests/Dokoon.Modules.Content.IntegrationTests.csproj" />
     <Project Path="tests/Modules/Content/Dokoon.Modules.Content.Tests/Dokoon.Modules.Content.Tests.csproj" />
