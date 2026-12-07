@@ -1,10 +1,12 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Application.Panel;
 using Dokoon.Modules.Catalog.Application.Photos;
 using Dokoon.Modules.Catalog.Infrastructure.Persistence;
+using Dokoon.Modules.Identity.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -36,6 +38,11 @@ public sealed class CatalogModule : IModule
         services.AddScoped<CatalogLocationResolver>();
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
         services.AddScoped<CatalogPresentation>();
+        services.AddScoped<ICatalogExplore, CatalogExploreStore>();
+        services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, DeleteCatalogSearchHistory>();
+        services.AddSingleton<IHomeBanners, EmptyHomeBanners>();
+        services.AddOptions<HomeOptions>().BindConfiguration("Catalog:Home");
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<HomeOptions>>().Value);
         services.AddScoped<IManagedRestaurants, ManagedRestaurants>();
         services.AddScoped<IManagedMenu, ManagedMenuStore>();
         services.AddScoped<IPhotoOwners, PhotoOwners>();
@@ -53,6 +60,7 @@ public sealed class CatalogModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         DiscoveryEndpoints.Map(v1);
+        ExploreEndpoints.Map(v1);
         PanelEndpoints.Map(v1);
         MenuEndpoints.Map(v1);
     }

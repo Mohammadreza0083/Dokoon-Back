@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Dokoon.Api.IntegrationTests.Catalog;
 
 /// <summary>
-/// E4 T7 (B-27): home sections, search and search suggestions. A customer session is required (plan Ruling 1). Tests
+/// E4 T7 (B-27): home sections, search and search suggestions for guests and customers. Tests
 /// pass the center of their own city, or a unique word, so they never see each other's data.
 /// </summary>
 public sealed class HomeAndSearchTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
@@ -23,7 +23,7 @@ public sealed class HomeAndSearchTests(ApiStackFixture fx) : IClassFixture<ApiSt
 
     private HttpClient? _customer;
 
-    /// <summary>One signed-in customer per test; discovery is not anonymous (plan Ruling 1).</summary>
+    /// <summary>One signed-in customer per test for the authenticated discovery flow.</summary>
     private async Task<HttpClient> Customer() => _customer ??= await fx.SignedInAsync();
 
     private async Task<JsonElement> Get(string url, HttpClient? client = null)
@@ -270,13 +270,35 @@ public sealed class HomeAndSearchTests(ApiStackFixture fx) : IClassFixture<ApiSt
     // ----- access
 
     [Theory]
-    [InlineData("/v1/home?lat=35.7&lng=51.4")]
-    [InlineData("/v1/search?q=pizza&lat=35.7&lng=51.4")]
-    [InlineData("/v1/search/suggestions")]
-    public async Task Home_and_search_need_a_customer_session(string url)
+    [InlineData("home")]
+    [InlineData("search")]
+    [InlineData("suggestions")]
+    public async Task Home_and_search_are_available_without_a_customer_session(string surface)
     {
-        (await fx.Api.Client().GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await (await fx.SignedInAsync("restaurant")).GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var city = await _data.CityAsync(Ct);
+        const string name = "Public Pizza";
+        await _data.RestaurantAsync(city, Ct, name: name);
+        var url = surface switch
+        {
+            "home" => At("/v1/home", city),
+            "search" => Search(city, "public pizza"),
+            _ => "/v1/search/suggestions",
+        };
+        var guest = await Get(url, fx.Api.Client());
+        var restaurant = await Get(url, await fx.SignedInAsync("restaurant"));
+        if (surface == "suggestions")
+        {
+            guest.GetProperty("recent").GetArrayLength().ShouldBe(0);
+            restaurant.GetProperty("recent").GetArrayLength().ShouldBe(0);
+        }
+        else if (surface == "search")
+        {
+            Names(guest.GetProperty("restaurants")).ShouldContain(name);
+        }
+        else
+        {
+            Names(Section(guest, "top_rated").GetProperty("restaurants")).ShouldContain(name);
+        }
     }
 
     [Fact]
