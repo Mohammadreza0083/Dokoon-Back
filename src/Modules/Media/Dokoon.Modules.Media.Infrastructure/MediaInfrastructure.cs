@@ -263,6 +263,12 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
     /// <summary>E3 T6.</summary>
     public Task DeleteAsync(string key, CancellationToken ct) => _client.DeleteObjectAsync(_bucket, key, ct);
 
+    // TDD skeleton (E4, B-26): ImagePublisherTests define the behavior.
+    public Task<byte[]?> GetAsync(string key, CancellationToken ct) => throw new NotImplementedException();
+
+    // TDD skeleton (E4, B-26): ImagePublisherTests define the behavior.
+    public Uri PublicUrl(string key) => throw new NotImplementedException();
+
     public void Dispose()
     {
         _client.Dispose();
