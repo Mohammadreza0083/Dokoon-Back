@@ -1,0 +1,105 @@
+{
+  "cuisines": [
+    {
+      "id": "019b0000-0000-7000-8000-000000001001",
+      "slug": "kebab",
+      "title": "Kebab",
+      "sort": 1
+    },
+    {
+      "id": "019b0000-0000-7000-8000-000000001002",
+      "slug": "pizza",
+      "title": "Pizza",
+      "sort": 2
+    },
+    {
+      "id": "019b0000-0000-7000-8000-000000001003",
+      "slug": "sandwich",
+      "title": "Sandwich",
+      "sort": 3
+    }
+  ],
+  "restaurants": [
+    {
+      "id": "019b0000-0000-7000-8000-000000002001",
+      "managerId": "019b0000-0000-7000-8000-000000003001",
+      "managerPhone": "09120000001",
+      "cityId": "019b0000-0000-7000-8000-000000000001",
+      "name": "Pars Grill",
+      "address": "Development street 1, Tehran",
+      "location": {
+        "lat": 35.703,
+        "lng": 51.405
+      },
+      "cuisineId": "019b0000-0000-7000-8000-000000001001",
+      "deliveryFee": 18000,
+      "categories": [
+        {
+          "id": "019b0000-0000-7000-8000-000000004001",
+          "label": "Mains",
+          "foods": [
+            {
+              "id": "019b0000-0000-7000-8000-000000005001",
+              "name": "Koobideh plate",
+              "price": 240000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "019b0000-0000-7000-8000-000000002002",
+      "managerId": "019b0000-0000-7000-8000-000000003002",
+      "managerPhone": "09120000002",
+      "cityId": "019b0000-0000-7000-8000-000000000001",
+      "name": "Azadi Pizza",
+      "address": "Development street 2, Tehran",
+      "location": {
+        "lat": 35.706,
+        "lng": 51.394
+      },
+      "cuisineId": "019b0000-0000-7000-8000-000000001002",
+      "deliveryFee": 20000,
+      "categories": [
+        {
+          "id": "019b0000-0000-7000-8000-000000004002",
+          "label": "Mains",
+          "foods": [
+            {
+              "id": "019b0000-0000-7000-8000-000000005002",
+              "name": "Mushroom pizza",
+              "price": 320000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "019b0000-0000-7000-8000-000000002003",
+      "managerId": "019b0000-0000-7000-8000-000000003003",
+      "managerPhone": "09120000003",
+      "cityId": "019b0000-0000-7000-8000-000000000001",
+      "name": "Central Deli",
+      "address": "Development street 3, Tehran",
+      "location": {
+        "lat": 35.694,
+        "lng": 51.398
+      },
+      "cuisineId": "019b0000-0000-7000-8000-000000001003",
+      "deliveryFee": 22000,
+      "categories": [
+        {
+          "id": "019b0000-0000-7000-8000-000000004003",
+          "label": "Mains",
+          "foods": [
+            {
+              "id": "019b0000-0000-7000-8000-000000005003",
+              "name": "Chicken sandwich",
+              "price": 190000
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

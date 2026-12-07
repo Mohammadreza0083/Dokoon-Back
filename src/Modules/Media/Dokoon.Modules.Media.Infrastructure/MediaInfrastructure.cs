@@ -104,6 +104,42 @@ public sealed class SkiaImageProcessor : IImageProcessor
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unknown format."),
     };
 
+    internal static byte[][]? PublicVariants(byte[] source, IReadOnlyList<int> edges)
+    {
+        using var stream = new SKMemoryStream(source);
+        using var codec = SKCodec.Create(stream);
+        if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0
+            || (long)codec.Info.Width * codec.Info.Height > MediaPolicy.MaxPixels)
+        {
+            return null;
+        }
+
+        var size = DecodeSize(new SKSizeI(codec.Info.Width, codec.Info.Height), codec.GetScaledDimensions);
+        using var decoded = new SKBitmap(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        if (codec.GetPixels(decoded.Info, decoded.GetPixels()) != SKCodecResult.Success)
+        {
+            return null;
+        }
+
+        using var oriented = Orient(decoded, codec.EncodedOrigin);
+        var upright = oriented ?? decoded;
+        var output = new byte[edges.Count][];
+        for (var index = 0; index < edges.Count; index++)
+        {
+            using var resized = Shrink(upright, edges[index]);
+            using var image = SKImage.FromBitmap(resized ?? upright);
+            using var encoded = image.Encode(SKEncodedImageFormat.Webp, WebpQuality);
+            if (encoded is null)
+            {
+                return null;
+            }
+
+            output[index] = encoded.ToArray();
+        }
+
+        return output;
+    }
+
     /// <summary>A new bitmap turned upright, or null when it already is.</summary>
     private static SKBitmap? Orient(SKBitmap source, SKEncodedOrigin origin)
     {
@@ -136,15 +172,15 @@ public sealed class SkiaImageProcessor : IImageProcessor
     }
 
     /// <summary>A new bitmap with the longest edge at <see cref="MediaPolicy.MaxEdge"/>, or null when it already fits.</summary>
-    private static SKBitmap? Shrink(SKBitmap source)
+    private static SKBitmap? Shrink(SKBitmap source, int maxEdge = MediaPolicy.MaxEdge)
     {
         var longest = Math.Max(source.Width, source.Height);
-        if (longest <= MediaPolicy.MaxEdge)
+        if (longest <= maxEdge)
         {
             return null;
         }
 
-        var scale = (double)MediaPolicy.MaxEdge / longest;
+        var scale = (double)maxEdge / longest;
         var width = Math.Max(1, (int)Math.Round(source.Width * scale));
         var height = Math.Max(1, (int)Math.Round(source.Height * scale));
         return source.Resize(new SKImageInfo(width, height, source.ColorType, source.AlphaType), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
@@ -262,6 +298,41 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
 
     /// <summary>E3 T6.</summary>
     public Task DeleteAsync(string key, CancellationToken ct) => _client.DeleteObjectAsync(_bucket, key, ct);
+
+    public async Task<byte[]?> GetAsync(string key, CancellationToken ct)
+    {
+        const int maxStoredBytes = 32 * 1024 * 1024;
+        try
+        {
+            using var response = await _client.GetObjectAsync(_bucket, key, ct);
+            if (response.Headers.ContentLength > maxStoredBytes)
+            {
+                return null;
+            }
+
+            using var bytes = new MemoryStream();
+            var buffer = new byte[81920];
+            int size;
+            while ((size = await response.ResponseStream.ReadAsync(buffer, ct)) > 0)
+            {
+                if (bytes.Length + size > maxStoredBytes)
+                {
+                    return null;
+                }
+
+                bytes.Write(buffer.AsSpan(0, size));
+            }
+
+            return bytes.ToArray();
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public Uri PublicUrl(string key)
+        => new(_publicEndpoint, "/" + Uri.EscapeDataString(_bucket) + "/" + string.Join('/', key.Split('/').Select(Uri.EscapeDataString)));
 
     public void Dispose()
     {

@@ -1,0 +1,180 @@
+using Dokoon.BuildingBlocks.Application.Paging;
+using Dokoon.BuildingBlocks.Application.Specifications;
+using Dokoon.Modules.Catalog.Application.Discovery;
+using Dokoon.Modules.Catalog.Domain.Menu;
+using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace Dokoon.Modules.Catalog.Infrastructure.Persistence;
+
+public sealed class CatalogReadStore(CatalogDbContext db, IOptions<CatalogOptions> options) : ICatalogReads
+{
+    public async Task<IReadOnlyList<RestaurantRow>> RestaurantsAsync(RestaurantCriteria criteria, string sort, ScorePosition? after,
+        int count, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(criteria);
+        var source = db.Restaurants.AsNoTracking().Apply(new VisibleRestaurants(criteria, now));
+        if (criteria.HasDiscount == true)
+        {
+            source = source.Where(r => db.Foods.Any(f => f.RestaurantId == r.Id && f.DeletedAt == null
+                && f.Discount != null && (f.Discount.EndsAt == null || f.Discount.EndsAt > now)));
+        }
+
+        var point = criteria.Point;
+        if (point is not null)
+        {
+            var maxKm = options.Value.MaxDeliveryKm;
+            source = source.Where(r => CatalogSql.DistanceKm(r.Lat, r.Lng, point.Lat, point.Lng) <= maxKm);
+        }
+
+        var scored = point is null
+            ? source.Select(r => new { Restaurant = r, DistanceKm = (double?)null })
+            : source.Select(r => new { Restaurant = r, DistanceKm = (double?)CatalogSql.DistanceKm(r.Lat, r.Lng, point.Lat, point.Lng) });
+        var rows = sort switch
+        {
+            "eta" => scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.Restaurant.EtaMin }),
+            "fee" => scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.Restaurant.DeliveryFee }),
+            "distance" => scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.DistanceKm ?? 0 }),
+            _ => scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.Restaurant.Rating }),
+        };
+        return await rows.Apply(new RestaurantPage(sort, after, count)).ToArrayAsync(ct);
+    }
+
+    public Task<RestaurantDetailsRow?> RestaurantAsync(Guid id, CancellationToken ct)
+        => db.Restaurants.AsNoTracking().Apply(new VisibleRestaurant(id))
+            .Select(r => new RestaurantDetailsRow(r, db.Foods.Any(f => f.RestaurantId == r.Id && f.DeletedAt == null)))
+            .SingleOrDefaultAsync(ct);
+
+    public async Task<MenuRows?> MenuAsync(Guid id, CancellationToken ct)
+    {
+        var restaurant = await db.Restaurants.AsNoTracking().Apply(new VisibleRestaurant(id)).SingleOrDefaultAsync(ct);
+        if (restaurant is null)
+        {
+            return null;
+        }
+
+        var categories = await db.Categories.AsNoTracking().Apply(new RestaurantCategories(id)).ToArrayAsync(ct);
+        var foods = await db.Foods.AsNoTracking().Apply(new RestaurantMenu(id)).ToArrayAsync(ct);
+        return new MenuRows(restaurant, categories, foods);
+    }
+
+    public Task<FoodRow?> FoodAsync(Guid id, CancellationToken ct)
+        => db.Foods.AsNoTracking().Apply(new LiveFood(id))
+            .Join(db.Restaurants.AsNoTracking().Apply(new VisibleRestaurants()), f => f.RestaurantId, r => r.Id, (f, r) => new FoodRow(r, f))
+            .SingleOrDefaultAsync(ct);
+
+}
+
+public sealed class CatalogOptions
+{
+    public double MaxDeliveryKm { get; set; } = 8;
+}
+
+internal sealed class VisibleRestaurants : Specification<Restaurant>
+{
+    public VisibleRestaurants() => Where(r => r.Status == RestaurantStatus.Active && r.DeletedAt == null);
+
+    public VisibleRestaurants(RestaurantCriteria criteria, DateTimeOffset now) : this()
+    {
+        if (criteria.CityId is { } city)
+        {
+            Where(r => r.CityId == city);
+        }
+
+        if (criteria.Category is { } cuisine)
+        {
+            Where(r => r.Cuisines.Any(c => c.CuisineId == cuisine));
+        }
+
+        if (criteria.MinRating is { } rating)
+        {
+            Where(r => r.Rating >= rating);
+        }
+
+        foreach (var tag in criteria.Tags)
+        {
+            Where(r => EF.Property<string[]>(r, "_tags").Contains(tag));
+        }
+
+        if (criteria.OpenNow == true)
+        {
+            var local = TimeZoneInfo.ConvertTime(now, CatalogTime.Tehran);
+            var day = WeeklySchedule.DayIndexOf(local.DayOfWeek);
+            var time = TimeOnly.FromDateTime(local.DateTime);
+            Where(r => r.IsOpenSwitch && CatalogSql.ScheduledOpen(r.Schedule, day, time));
+        }
+    }
+}
+
+internal sealed class VisibleRestaurant : Specification<Restaurant>
+{
+    public VisibleRestaurant(Guid id) => Where(r => r.Id == id && r.Status == RestaurantStatus.Active && r.DeletedAt == null);
+}
+
+internal sealed class RestaurantCategories : Specification<MenuCategory>
+{
+    public RestaurantCategories(Guid id)
+    {
+        Where(c => c.RestaurantId == id);
+        OrderBy(c => c.Sort);
+        OrderBy(c => c.Id);
+        Limit(MenuCategory.MaxPerRestaurant);
+    }
+}
+
+internal sealed class RestaurantMenu : Specification<Food>
+{
+    public RestaurantMenu(Guid id)
+    {
+        Where(f => f.RestaurantId == id && f.DeletedAt == null);
+        OrderBy(f => f.CreatedAt);
+        OrderBy(f => f.Id);
+        Limit(Food.MaxPerRestaurant);
+    }
+}
+
+internal sealed class LiveFood : Specification<Food>
+{
+    public LiveFood(Guid id) => Where(f => f.Id == id && f.DeletedAt == null);
+}
+
+internal sealed class RestaurantPage : Specification<RestaurantRow>
+{
+    public RestaurantPage(string sort, ScorePosition? after, int count)
+    {
+        var descending = sort is "recommended" or "rating";
+        if (after is { } cursor)
+        {
+            if (descending)
+            {
+                Where(r => r.Score < cursor.Score || (r.Score == cursor.Score && r.Restaurant.Id.CompareTo(cursor.Id) > 0));
+            }
+            else
+            {
+                Where(r => r.Score > cursor.Score || (r.Score == cursor.Score && r.Restaurant.Id.CompareTo(cursor.Id) > 0));
+            }
+        }
+
+        if (descending)
+        {
+            OrderByDescending(r => r.Score);
+        }
+        else
+        {
+            OrderBy(r => r.Score);
+        }
+
+        OrderBy(r => r.Restaurant.Id);
+        Limit(count);
+    }
+}
+
+internal static class CatalogSql
+{
+    public static double DistanceKm(double lat, double lng, double originLat, double originLng)
+        => throw new NotSupportedException("This method is mapped to a PostgreSQL function.");
+
+    public static bool ScheduledOpen(WeeklySchedule schedule, int day, TimeOnly time)
+        => throw new NotSupportedException("This method is mapped to a PostgreSQL function.");
+}

@@ -1,0 +1,71 @@
+using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
+using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Catalog.Application.Discovery;
+using Dokoon.Modules.Catalog.Application.Panel;
+using Dokoon.Modules.Catalog.Application.Photos;
+using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Catalog.Infrastructure.Persistence;
+using Dokoon.Modules.Identity.Contracts;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace Dokoon.Modules.Catalog.Endpoints;
+
+/// <summary>Composition entry point of the Catalog module.</summary>
+public sealed class CatalogModule : IModule
+{
+    /// <inheritdoc />
+    public string Name => "Catalog";
+
+    /// <inheritdoc />
+    public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    {
+        services.AddDbContext<CatalogDbContext>((_, builder) => builder.UseDokoonPostgres(
+            configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
+            CatalogDbContext.SchemaName,
+            typeof(CatalogDbContext).Assembly));
+        services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<CatalogDbContext>(sp.GetRequiredService<CatalogDbContext>()));
+        services.AddOptions<CatalogOptions>().BindConfiguration("Catalog")
+            .Validate(options => double.IsFinite(options.MaxDeliveryKm) && options.MaxDeliveryKm > 0,
+                "Catalog:MaxDeliveryKm must be a positive distance.")
+            .ValidateOnStart();
+        services.AddScoped<ICatalogReads, CatalogReadStore>();
+        services.AddScoped<CatalogLocationResolver>();
+        services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
+        services.AddScoped<CatalogPresentation>();
+        services.AddScoped<CatalogCardsProvider>();
+        services.AddScoped<IRestaurantCards>(sp => sp.GetRequiredService<CatalogCardsProvider>());
+        services.AddScoped<IRestaurantCatalog>(sp => sp.GetRequiredService<CatalogCardsProvider>());
+        services.AddScoped<ICatalogExplore, CatalogExploreStore>();
+        services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, DeleteCatalogSearchHistory>();
+        services.AddSingleton<IHomeBanners, EmptyHomeBanners>();
+        services.AddOptions<HomeOptions>().BindConfiguration("Catalog:Home");
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<HomeOptions>>().Value);
+        services.AddScoped<IManagedRestaurants, ManagedRestaurants>();
+        services.AddScoped<IManagedMenu, ManagedMenuStore>();
+        services.AddScoped<IPhotoOwners, PhotoOwners>();
+        services.AddHostedService<ExpiredDiscountSweeper>();
+        services.AddScoped<IAuthorizationHandler, ManagedRestaurantAuthorization>();
+        services.AddAuthorizationBuilder().AddPolicy(ManagedRestaurantRequirement.Policy,
+            policy => policy.RequireAuthenticatedUser().AddRequirements(new ManagedRestaurantRequirement()));
+        services.AddOptions<RestaurantPanelOptions>().BindConfiguration("Ordering")
+            .Validate(options => options.AcceptTimeoutSec > 0, "Ordering:AcceptTimeoutSec must be positive.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<RestaurantPanelOptions>>().Value);
+    }
+
+    /// <inheritdoc />
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        DiscoveryEndpoints.Map(v1);
+        ExploreEndpoints.Map(v1);
+        PanelEndpoints.Map(v1);
+        MenuEndpoints.Map(v1);
+    }
+}

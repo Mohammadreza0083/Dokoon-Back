@@ -51,6 +51,7 @@ public sealed class AdminApiFixture : IAsyncLifetime
     {
         if (_rootToken is not null) return _rootToken;
         var c = Api.Client();
+        await SeedCodeAsync(RootPhone);
         (await c.RequestCode("/v1/admin/auth/otp/request", RootPhone)).IsSuccessStatusCode.ShouldBeTrue();
         var res = await VerifyAsync(c, RootPhone, RootPassword);
         res.StatusCode.ShouldBe(HttpStatusCode.OK);

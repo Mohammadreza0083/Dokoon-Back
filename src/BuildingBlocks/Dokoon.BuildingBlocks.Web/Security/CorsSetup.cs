@@ -18,7 +18,7 @@ public static class CorsSetup
                 .WithOrigins(AllowedOrigins(configuration))
                 .AllowCredentials()
                 .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
-                .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", SessionCookie.CsrfHeader, "X-Correlation-Id")
+                .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", SessionCookie.CsrfHeader, SessionCookie.ClientHeader, "X-Correlation-Id")
                 .WithExposedHeaders("X-Correlation-Id", "Retry-After")));
         return services;
     }

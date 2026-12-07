@@ -14,7 +14,7 @@ public static class AdminPermissions
     public const string AuditView = "audit.view";
 
     public static readonly IReadOnlyList<string> All =
-        [AdminsManage, UsersView, UsersBan, ContentManage, ZonesManage, PartnersReview, AuditView];
+        [AdminsManage, UsersView, UsersBan, ContentManage, ZonesManage, PartnersReview, AuditView, "catalog.photos.review"];
 }
 
 /// <summary>Owner decision 6: SMS code plus password on every sign-in; no TOTP.</summary>

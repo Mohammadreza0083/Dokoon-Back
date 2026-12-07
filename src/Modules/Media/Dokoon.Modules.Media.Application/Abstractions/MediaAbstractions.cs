@@ -35,6 +35,12 @@ public interface IObjectStorage
 
     /// <summary>A GET URL on the public endpoint, valid for <paramref name="lifetime"/>.</summary>
     Uri SignedGetUrl(string key, TimeSpan lifetime);
+
+    /// <summary>B-26: the object's bytes, or null when it does not exist.</summary>
+    Task<byte[]?> GetAsync(string key, CancellationToken ct);
+
+    /// <summary>B-26: unsigned URL on the public endpoint; only keys under <c>public/</c> are readable that way.</summary>
+    Uri PublicUrl(string key);
 }
 
 public interface IUploadRepository

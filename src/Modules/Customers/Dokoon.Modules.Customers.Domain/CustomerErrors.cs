@@ -21,4 +21,7 @@ public static class CustomerErrors
     public static readonly Error OutOfZone = new("OUT_OF_ZONE", "This location is outside the service area.", ErrorKind.Validation);
 
     public static readonly Error AddressLimitReached = new("ADDRESS_LIMIT_REACHED", "You can keep at most 20 addresses.", ErrorKind.Validation);
+
+    /// <summary>B-21: at most 200 saved restaurants.</summary>
+    public static readonly Error FavoriteLimitReached = new("FAVORITE_LIMIT_REACHED", "You can save at most 200 restaurants.", ErrorKind.Validation);
 }

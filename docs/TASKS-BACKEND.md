@@ -56,6 +56,7 @@
 | B-13 | endpointهای ورود: مشتری `/auth/*`، رستوران `/r/auth/*`، پیک `/c/auth/*`، logout؛ PR اصلاح `bearerFormat` در قراردادها | B-12 |
 | B-14 | ادمین: ورود OTP + TOTP، مدل permission هر قابلیت، deny-by-default، لاگ حسابرسی (Audit) | B-12 |
 | B-15 | سازوکار مشترک بن/تعلیق ← ابطال فوری همه‌ی نشست‌ها | B-12 |
+| B-59 | نشست کوکی سایت برای مشتری و رستوران (تصمیم D-150 فرانت؛ دروازه‌ی انتشار سایت): وقتی درخواست از سایت است، ورود و تمدید `/auth/*` و `/r/auth/*` توکن را فقط در کوکی‌های `__Host-` با HttpOnly/Secure/SameSite می‌گذارند، نه در بدنه؛ `/auth/csrf` و `/r/auth/csrf` مثل پیک؛ همان `CookieCsrfFilter` روی همه‌ی درخواست‌های تغییردهنده؛ تشخیص کلاینت با هدر `X-Dokoon-Client` (مثل پیک) و اپ‌های اندروید بدون تغییر با Bearer. روش CSRF با فرانت یکی شود (پیشنهاد: روش فعلی بک‌اند، توکن از `/csrf` در `X-XSRF-TOKEN`؛ فرانت الان `dk_csrf`/`X-CSRF-Token` دارد) + PR قرارداد | B-13 |
 
 ## E2 — جغرافیا، محتوا و رسانه (Geo, Content, Media)
 | B-16 | شهرها و محدوده‌ی سرویس (PostGIS)، `GET /cities`، `POST /geo/zone-check`، خطای `OUT_OF_ZONE` | E0 |
