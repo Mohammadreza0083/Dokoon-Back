@@ -1,0 +1,238 @@
+using System.Globalization;
+using Dokoon.Modules.Catalog.Application.Discovery;
+using Dokoon.Modules.Catalog.Domain;
+using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Dokoon.Modules.Identity.Contracts;
+using Dokoon.SharedKernel;
+using FluentValidation;
+using Mediator;
+
+namespace Dokoon.Modules.Catalog.Application.Panel;
+
+public interface IManagedRestaurants
+{
+    Task<bool> ExistsAsync(Guid managerId, CancellationToken ct);
+    Task<Restaurant?> FindAsync(Guid managerId, CancellationToken ct);
+}
+
+public sealed record RestaurantProfileInput(string? Name, string? Address, double? Lat, double? Lng);
+public sealed record RestaurantOpenInput(bool? Open);
+public sealed record RestaurantHourInput(int? Day, bool? Open, string? From, string? To);
+public sealed record RestaurantSettingsInput(bool? AllowCash, bool? AllowExtras, int? EtaMin, int? EtaMax);
+
+public sealed record RestaurantProfileDto(Guid Id, string Name, string PhoneMasked, string Address, double Lat, double Lng,
+    double Rating, int ReviewCount, bool Open, decimal CommissionPercent, bool PendingShebaChange);
+public sealed record RestaurantOpenDto(bool Open);
+public sealed record RestaurantHourDto(int Day, bool Open, string? From, string? To);
+public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int EtaMin, int EtaMax, int AcceptTimeoutSec);
+
+public sealed record GetPanelProfileQuery(Guid ManagerId) : IQuery<Result<RestaurantProfileDto>>;
+public sealed record UpdatePanelProfileCommand(Guid ManagerId, RestaurantProfileInput Input) : ICommand<Result<RestaurantProfileDto>>;
+public sealed record SetRestaurantOpenCommand(Guid ManagerId, RestaurantOpenInput Input) : ICommand<Result<RestaurantOpenDto>>;
+public sealed record GetRestaurantHoursQuery(Guid ManagerId) : IQuery<Result<RestaurantHourDto[]>>;
+public sealed record SetRestaurantHoursCommand(Guid ManagerId, RestaurantHourInput[] Input) : ICommand<Result<RestaurantHourDto[]>>;
+public sealed record GetRestaurantSettingsQuery(Guid ManagerId) : IQuery<Result<RestaurantSettingsDto>>;
+public sealed record SetRestaurantSettingsCommand(Guid ManagerId, RestaurantSettingsInput Input) : ICommand<Result<RestaurantSettingsDto>>;
+
+public sealed class GetPanelProfileValidator : AbstractValidator<GetPanelProfileQuery>
+{
+    public GetPanelProfileValidator() => RuleFor(q => q.ManagerId).NotEmpty();
+}
+
+public sealed class UpdatePanelProfileValidator : AbstractValidator<UpdatePanelProfileCommand>
+{
+    public UpdatePanelProfileValidator()
+    {
+        RuleFor(q => q.ManagerId).NotEmpty();
+        RuleFor(q => q.Input.Name).Must(name => name is null || name.Trim().Length is >= Restaurant.NameMinLength and <= Restaurant.NameMaxLength);
+        RuleFor(q => q.Input.Address).Must(address => address is null || address.Trim().Length is >= Restaurant.AddressMinLength and <= Restaurant.AddressMaxLength);
+        RuleFor(q => q.Input.Lat).Must((q, lat) => ListRestaurantsValidator.ValidLocation(lat, q.Input.Lng));
+    }
+}
+
+public sealed class SetRestaurantOpenValidator : AbstractValidator<SetRestaurantOpenCommand>
+{
+    public SetRestaurantOpenValidator()
+    {
+        RuleFor(q => q.ManagerId).NotEmpty();
+        RuleFor(q => q.Input.Open).NotNull();
+    }
+}
+
+public sealed class GetRestaurantHoursValidator : AbstractValidator<GetRestaurantHoursQuery>
+{
+    public GetRestaurantHoursValidator() => RuleFor(q => q.ManagerId).NotEmpty();
+}
+
+public sealed class SetRestaurantHoursValidator : AbstractValidator<SetRestaurantHoursCommand>
+{
+    public SetRestaurantHoursValidator()
+    {
+        RuleFor(q => q.ManagerId).NotEmpty();
+        RuleFor(q => q.Input).Must(days => days is { Length: 7 });
+    }
+}
+
+public sealed class GetRestaurantSettingsValidator : AbstractValidator<GetRestaurantSettingsQuery>
+{
+    public GetRestaurantSettingsValidator() => RuleFor(q => q.ManagerId).NotEmpty();
+}
+
+public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestaurantSettingsCommand>
+{
+    public SetRestaurantSettingsValidator()
+    {
+        RuleFor(q => q.ManagerId).NotEmpty();
+        RuleFor(q => q.Input.AllowCash).NotNull();
+        RuleFor(q => q.Input.AllowExtras).NotNull();
+        RuleFor(q => q.Input.EtaMin).NotNull();
+        RuleFor(q => q.Input.EtaMax).NotNull();
+    }
+}
+
+public sealed class RestaurantPanelOptions
+{
+    public int AcceptTimeoutSec { get; set; } = 180;
+}
+
+public sealed class PanelHandlers(
+    IManagedRestaurants restaurants, IUserDirectory users, CatalogLocationResolver locations, RestaurantPanelOptions settings)
+    : IQueryHandler<GetPanelProfileQuery, Result<RestaurantProfileDto>>,
+      ICommandHandler<UpdatePanelProfileCommand, Result<RestaurantProfileDto>>,
+      ICommandHandler<SetRestaurantOpenCommand, Result<RestaurantOpenDto>>,
+      IQueryHandler<GetRestaurantHoursQuery, Result<RestaurantHourDto[]>>,
+      ICommandHandler<SetRestaurantHoursCommand, Result<RestaurantHourDto[]>>,
+      IQueryHandler<GetRestaurantSettingsQuery, Result<RestaurantSettingsDto>>,
+      ICommandHandler<SetRestaurantSettingsCommand, Result<RestaurantSettingsDto>>
+{
+    public async ValueTask<Result<RestaurantProfileDto>> Handle(GetPanelProfileQuery query, CancellationToken cancellationToken)
+    {
+        var restaurant = await restaurants.FindAsync(query.ManagerId, cancellationToken);
+        return restaurant is null ? CommonErrors.Forbidden : await ProfileAsync(restaurant, cancellationToken);
+    }
+
+    public async ValueTask<Result<RestaurantProfileDto>> Handle(UpdatePanelProfileCommand command, CancellationToken cancellationToken)
+    {
+        var restaurant = await restaurants.FindAsync(command.ManagerId, cancellationToken);
+        if (restaurant is null)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        var input = command.Input;
+        var location = await locations.ResolveAsync(input.Lat, input.Lng, null, cancellationToken);
+        if (location.IsFailure)
+        {
+            return location.Error;
+        }
+
+        var updated = restaurant.UpdateProfile(input.Name ?? restaurant.Name, input.Address ?? restaurant.AddressText,
+            location.Value.Point, location.Value.CityId);
+        return updated.IsSuccess ? await ProfileAsync(restaurant, cancellationToken) : updated.Error;
+    }
+
+    public async ValueTask<Result<RestaurantOpenDto>> Handle(SetRestaurantOpenCommand command, CancellationToken cancellationToken)
+    {
+        var restaurant = await restaurants.FindAsync(command.ManagerId, cancellationToken);
+        if (restaurant is null)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        restaurant.SetOpenSwitch(command.Input.Open!.Value);
+        return new RestaurantOpenDto(restaurant.IsOpenSwitch);
+    }
+
+    public async ValueTask<Result<RestaurantHourDto[]>> Handle(GetRestaurantHoursQuery query, CancellationToken cancellationToken)
+    {
+        var restaurant = await restaurants.FindAsync(query.ManagerId, cancellationToken);
+        return restaurant is null ? CommonErrors.Forbidden : Hours(restaurant.Schedule);
+    }
+
+    public async ValueTask<Result<RestaurantHourDto[]>> Handle(SetRestaurantHoursCommand command, CancellationToken cancellationToken)
+    {
+        var restaurant = await restaurants.FindAsync(command.ManagerId, cancellationToken);
+        if (restaurant is null)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        var schedule = ParseHours(command.Input);
+        if (schedule.IsFailure)
+        {
+            return schedule.Error;
+        }
+
+        restaurant.SetSchedule(schedule.Value);
+        return Hours(restaurant.Schedule);
+    }
+
+    public async ValueTask<Result<RestaurantSettingsDto>> Handle(GetRestaurantSettingsQuery query, CancellationToken cancellationToken)
+    {
+        var restaurant = await restaurants.FindAsync(query.ManagerId, cancellationToken);
+        return restaurant is null ? CommonErrors.Forbidden : Settings(restaurant);
+    }
+
+    public async ValueTask<Result<RestaurantSettingsDto>> Handle(SetRestaurantSettingsCommand command, CancellationToken cancellationToken)
+    {
+        var restaurant = await restaurants.FindAsync(command.ManagerId, cancellationToken);
+        if (restaurant is null)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        var input = command.Input;
+        var updated = restaurant.UpdateSettings(input.AllowCash!.Value, input.AllowExtras!.Value, input.EtaMin!.Value, input.EtaMax!.Value);
+        return updated.IsSuccess ? Settings(restaurant) : updated.Error;
+    }
+
+    private async Task<RestaurantProfileDto> ProfileAsync(Restaurant restaurant, CancellationToken ct)
+    {
+        var phone = await users.PhoneOfAsync(restaurant.ManagerUserId, ct);
+        var masked = phone is { Length: >= 8 } ? phone[..4] + "***" + phone[^4..] : string.Empty;
+        return new RestaurantProfileDto(restaurant.Id, restaurant.Name, masked, restaurant.AddressText, restaurant.Lat, restaurant.Lng,
+            restaurant.Rating, restaurant.ReviewCount, restaurant.IsOpenSwitch, restaurant.CommissionPercent, false);
+    }
+
+    private RestaurantSettingsDto Settings(Restaurant restaurant)
+        => new(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax, settings.AcceptTimeoutSec);
+
+    private static RestaurantHourDto[] Hours(WeeklySchedule schedule)
+        => schedule.Days.Select(day => new RestaurantHourDto(day.Day, day.Open,
+            day.From?.ToString("HH:mm", CultureInfo.InvariantCulture), day.To?.ToString("HH:mm", CultureInfo.InvariantCulture))).ToArray();
+
+    private static Result<WeeklySchedule> ParseHours(RestaurantHourInput[] input)
+    {
+        var days = new DayHours[input.Length];
+        for (var index = 0; index < input.Length; index++)
+        {
+            var day = input[index];
+            if (day?.Day is not { } number || day.Open is not { } open
+                || !TryTime(day.From, out var from) || !TryTime(day.To, out var to))
+            {
+                return CatalogErrors.HoursInvalid;
+            }
+
+            days[index] = new DayHours(number, open, from, to);
+        }
+
+        return WeeklySchedule.Create(days);
+    }
+
+    private static bool TryTime(string? input, out TimeOnly? time)
+    {
+        time = null;
+        if (input is null)
+        {
+            return true;
+        }
+
+        if (!TimeOnly.TryParseExact(input, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            return false;
+        }
+
+        time = parsed;
+        return true;
+    }
+}

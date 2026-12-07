@@ -2,11 +2,14 @@ using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Catalog.Application.Discovery;
+using Dokoon.Modules.Catalog.Application.Panel;
 using Dokoon.Modules.Catalog.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Catalog.Endpoints;
 
@@ -32,8 +35,20 @@ public sealed class CatalogModule : IModule
         services.AddScoped<CatalogLocationResolver>();
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
         services.AddScoped<CatalogPresentation>();
+        services.AddScoped<IManagedRestaurants, ManagedRestaurants>();
+        services.AddScoped<IAuthorizationHandler, ManagedRestaurantAuthorization>();
+        services.AddAuthorizationBuilder().AddPolicy(ManagedRestaurantRequirement.Policy,
+            policy => policy.RequireAuthenticatedUser().AddRequirements(new ManagedRestaurantRequirement()));
+        services.AddOptions<RestaurantPanelOptions>().BindConfiguration("Ordering")
+            .Validate(options => options.AcceptTimeoutSec > 0, "Ordering:AcceptTimeoutSec must be positive.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<RestaurantPanelOptions>>().Value);
     }
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1) => DiscoveryEndpoints.Map(v1);
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        DiscoveryEndpoints.Map(v1);
+        PanelEndpoints.Map(v1);
+    }
 }
