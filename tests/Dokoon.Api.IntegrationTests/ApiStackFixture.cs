@@ -66,6 +66,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var content = Dokoon.Modules.Content.Infrastructure.Persistence.ContentDbContext.Create(owner)) await content.Database.MigrateAsync();
         await using (var media = Dokoon.Modules.Media.Infrastructure.Persistence.MediaDbContext.Create(owner)) await media.Database.MigrateAsync();
         await using (var customers = Dokoon.Modules.Customers.Infrastructure.Persistence.CustomersDbContext.Create(owner)) await customers.Database.MigrateAsync();
+        await using (var catalog = Dokoon.Modules.Catalog.Infrastructure.Persistence.CatalogDbContext.Create(owner)) await catalog.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()

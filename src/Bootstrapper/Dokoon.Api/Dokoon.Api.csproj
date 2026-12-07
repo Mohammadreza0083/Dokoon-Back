@@ -7,6 +7,7 @@
     <ProjectReference Include="$(DokoonRoot)src/Modules/Content/Dokoon.Modules.Content.Endpoints/Dokoon.Modules.Content.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Media/Dokoon.Modules.Media.Endpoints/Dokoon.Modules.Media.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Customers/Dokoon.Modules.Customers.Endpoints/Dokoon.Modules.Customers.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Catalog/Dokoon.Modules.Catalog.Endpoints/Dokoon.Modules.Catalog.Endpoints.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" />

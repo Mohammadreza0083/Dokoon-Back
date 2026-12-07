@@ -1,4 +1,7 @@
+using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Catalog.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +18,11 @@ public sealed class CatalogModule : IModule
     /// <inheritdoc />
     public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
+        services.AddDbContext<CatalogDbContext>((_, builder) => builder.UseDokoonPostgres(
+            configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
+            CatalogDbContext.SchemaName,
+            typeof(CatalogDbContext).Assembly));
+        services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<CatalogDbContext>(sp.GetRequiredService<CatalogDbContext>()));
     }
 
     /// <inheritdoc />

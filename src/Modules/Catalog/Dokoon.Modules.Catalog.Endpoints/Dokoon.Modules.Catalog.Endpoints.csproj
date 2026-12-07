@@ -2,6 +2,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Dokoon.Modules.Catalog.Application/Dokoon.Modules.Catalog.Application.csproj" />
+    <ProjectReference Include="../Dokoon.Modules.Catalog.Infrastructure/Dokoon.Modules.Catalog.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Web/Dokoon.BuildingBlocks.Web.csproj" />
   </ItemGroup>
 </Project>
