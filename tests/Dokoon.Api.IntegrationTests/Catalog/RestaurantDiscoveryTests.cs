@@ -131,7 +131,7 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
     {
         var city = await _data.CityAsync(Ct);
         var other = await _data.CityAsync(Ct);
-        var near = await _data.RestaurantAsync(city, Ct, name: "Near");
+        var near = await _data.RestaurantAsync(city, Ct, name: "Near", dLat: 0.02, dLng: 0.02);
         await _data.RestaurantAsync(other, Ct, name: "Other city");
 
         // Customer at the south-west corner; a restaurant at the north-east corner is about 14 km away.
