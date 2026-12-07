@@ -9,6 +9,8 @@ using Dokoon.Modules.Identity.Infrastructure.Admins;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Sessions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -134,6 +136,40 @@ public sealed class AdminPersistenceTests(PostgresFixture db) : IAsyncLifetime
         var delete = await Should.ThrowAsync<PostgresException>(() =>
             app.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM identity.audit_entries WHERE id = {entry.Id}", Ct));
         delete.SqlState.ShouldBe(PostgresErrorCodes.InsufficientPrivilege);
+    }
+
+    [Fact]
+    public async Task Audit_migration_removes_mutation_grants_but_keeps_insert()
+    {
+        await using var owner = IdentityDbContext.Create(db.Owner);
+        const string previousMigration = "20261204191042_Identity_Admins";
+        await owner.GetService<IMigrator>().MigrateAsync(previousMigration, Ct);
+        await owner.Database.ExecuteSqlRawAsync("GRANT UPDATE, DELETE, TRUNCATE ON TABLE identity.audit_entries TO dokoon_app", Ct);
+
+        try
+        {
+            await owner.Database.MigrateAsync(Ct);
+            await using var app = IdentityDbContext.Create(db.App);
+            var entry = AuditEntry.Record(null, AuditActions.AdminCreated, "admin", "append-only", null, Now);
+            app.AuditEntries.Add(entry);
+            await app.SaveChangesAsync(Ct);
+
+            var update = await Should.ThrowAsync<PostgresException>(() =>
+                app.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity.audit_entries SET action = 'tampered' WHERE id = {entry.Id}", Ct));
+            var delete = await Should.ThrowAsync<PostgresException>(() =>
+                app.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM identity.audit_entries WHERE id = {entry.Id}", Ct));
+            var truncate = await Should.ThrowAsync<PostgresException>(() =>
+                app.Database.ExecuteSqlRawAsync("TRUNCATE TABLE identity.audit_entries", Ct));
+
+            update.SqlState.ShouldBe(PostgresErrorCodes.InsufficientPrivilege);
+            delete.SqlState.ShouldBe(PostgresErrorCodes.InsufficientPrivilege);
+            truncate.SqlState.ShouldBe(PostgresErrorCodes.InsufficientPrivilege);
+            (await app.AuditEntries.AsNoTracking().AnyAsync(row => row.Id == entry.Id, Ct)).ShouldBeTrue();
+        }
+        finally
+        {
+            await owner.Database.ExecuteSqlRawAsync("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE identity.audit_entries FROM dokoon_app", Ct);
+        }
     }
 
     [Fact]
