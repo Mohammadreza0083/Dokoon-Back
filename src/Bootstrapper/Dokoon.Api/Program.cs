@@ -6,6 +6,7 @@ using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Observability;
 using Dokoon.BuildingBlocks.Web.OpenApi;
 using Dokoon.BuildingBlocks.Web.Security;
+using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Endpoints;
 using Dokoon.Modules.Content.Application;
 using Dokoon.Modules.Content.Endpoints;
@@ -67,7 +68,7 @@ builder.Services.AddDokoonAntiforgery();
 builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly, typeof(GetCitiesQuery).Assembly, typeof(GetAppConfigQuery).Assembly,
-    typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly);
+    typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly, typeof(ListRestaurantsQuery).Assembly);
 builder.Services.AddDokoonSettings();
 builder.Services.AddDokoonSerilog();
 builder.Services.AddDokoonHealthChecks();

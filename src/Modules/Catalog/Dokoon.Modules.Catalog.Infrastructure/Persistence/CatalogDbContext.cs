@@ -16,6 +16,15 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<MenuCategory> Categories => Set<MenuCategory>();
     public DbSet<Food> Foods => Set<Food>();
 
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.HasDbFunction(() => CatalogSql.DistanceKm(default, default, default, default))
+            .HasName("distance_km").HasSchema(SchemaName);
+        modelBuilder.HasDbFunction(() => CatalogSql.ScheduledOpen(default!, default, default))
+            .HasName("scheduled_open").HasSchema(SchemaName).HasParameter("schedule", parameter => parameter.HasStoreType("jsonb"));
+    }
+
     public static CatalogDbContext Create(string connectionString)
         => new(new DbContextOptionsBuilder<CatalogDbContext>()
             .UseDokoonPostgres(connectionString, SchemaName, typeof(CatalogDbContext).Assembly)

@@ -1,4 +1,4 @@
-// TDD skeleton (E4): signatures only; RestaurantTests define the behavior.
+using Dokoon.Modules.Catalog.Domain.Text;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Catalog.Domain.Restaurants;
@@ -33,6 +33,9 @@ public sealed class Restaurant : AggregateRoot<Guid>
     public const decimal DefaultCommissionPercent = 12m;
     public const int MaxTags = 10;
 
+    private readonly List<RestaurantCuisine> _cuisines = [];
+    private string[] _tags = [];
+
     private Restaurant() { }
 
     public Guid ManagerUserId { get; private set; }
@@ -66,57 +69,173 @@ public sealed class Restaurant : AggregateRoot<Guid>
     public int ReviewCount { get; private set; }
     public Guid? CoverUploadId { get; private set; }
     public string? CoverUrl { get; private set; }
-    public IReadOnlyList<Guid> CuisineIds => throw new NotImplementedException();
-    public IReadOnlyList<string> Tags => throw new NotImplementedException();
-    public WeeklySchedule Schedule => throw new NotImplementedException();
+    public IReadOnlyList<Guid> CuisineIds => _cuisines.Select(x => x.CuisineId).ToArray();
+    public IReadOnlyCollection<RestaurantCuisine> Cuisines => _cuisines.AsReadOnly();
+    public IReadOnlyList<string> Tags => Array.AsReadOnly(_tags);
+    public WeeklySchedule Schedule { get; private set; } = WeeklySchedule.AlwaysClosed;
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
 
     public GeoPoint Location => GeoPoint.Create(Lat, Lng).Value;
 
     /// <summary>Active and not deleted.</summary>
-    public bool IsVisibleToCustomers => throw new NotImplementedException();
+    public bool IsVisibleToCustomers => Status == RestaurantStatus.Active && DeletedAt is null;
 
     /// <summary>
     /// A new restaurant: Pending, switch on, every day closed, eta 30..45, cash and extras allowed,
     /// commission 12. <c>NAME_INVALID</c> / <c>ADDRESS_INVALID</c> for texts out of range (after trim).
     /// </summary>
     public static Result<Restaurant> Create(Guid managerUserId, RestaurantDetails details, Guid cityId, long deliveryFee, DateTimeOffset now)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        var sub = details.Sub?.Trim();
+        if (sub?.Length > SubMaxLength)
+        {
+            return CatalogErrors.NameInvalid;
+        }
 
-    public void Activate() => throw new NotImplementedException();
+        if (managerUserId == Guid.Empty || cityId == Guid.Empty || deliveryFee < 0 || details.Phone?.Length > 32)
+        {
+            return CommonErrors.BadRequest;
+        }
 
-    public void Suspend() => throw new NotImplementedException();
+        var restaurant = new Restaurant
+        {
+            Id = Ids.New(),
+            ManagerUserId = managerUserId,
+            Sub = sub,
+            Phone = details.Phone?.Trim(),
+            CreatedAt = now,
+            Status = RestaurantStatus.Pending,
+            IsOpenSwitch = true,
+            AllowCash = true,
+            AllowExtras = true,
+            EtaMin = 30,
+            EtaMax = 45,
+            DeliveryFee = deliveryFee,
+            CommissionPercent = DefaultCommissionPercent,
+        };
+        var edited = restaurant.UpdateProfile(details.Name, details.AddressText, details.Location, cityId);
+        return edited.IsSuccess ? restaurant : edited.Error;
+    }
+
+    public void Activate() => Status = RestaurantStatus.Active;
+
+    public void Suspend() => Status = RestaurantStatus.Suspended;
 
     /// <summary>Soft delete; idempotent.</summary>
-    public void Delete(DateTimeOffset now) => throw new NotImplementedException();
+    public void Delete(DateTimeOffset now) => DeletedAt ??= now;
 
     /// <summary>PATCH /r/me: a null location keeps the current one (and its city).</summary>
-    public Result UpdateProfile(string name, string addressText, GeoPoint? location, Guid? cityId) => throw new NotImplementedException();
+    public Result UpdateProfile(string name, string addressText, GeoPoint? location, Guid? cityId)
+    {
+        var cleanName = name?.Trim();
+        if (cleanName is not { Length: >= NameMinLength and <= NameMaxLength })
+        {
+            return CatalogErrors.NameInvalid;
+        }
 
-    public void SetOpenSwitch(bool open) => throw new NotImplementedException();
+        var cleanAddress = addressText?.Trim();
+        if (cleanAddress is not { Length: >= AddressMinLength and <= AddressMaxLength })
+        {
+            return CatalogErrors.AddressInvalid;
+        }
 
-    public void SetSchedule(WeeklySchedule schedule) => throw new NotImplementedException();
+        if ((location is null) != (cityId is null) || cityId == Guid.Empty)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        Name = cleanName;
+        SearchText = PersianText.Normalize($"{Name} {Sub}");
+        AddressText = cleanAddress;
+        if (location is not null)
+        {
+            Lat = location.Lat;
+            Lng = location.Lng;
+            CityId = cityId!.Value;
+        }
+
+        return Result.Success();
+    }
+
+    public void SetOpenSwitch(bool open) => IsOpenSwitch = open;
+
+    public void SetSchedule(WeeklySchedule schedule) => Schedule = schedule ?? throw new ArgumentNullException(nameof(schedule));
 
     /// <returns><c>ETA_INVALID</c> unless 5 &lt;= etaMin &lt;= etaMax &lt;= 120.</returns>
-    public Result UpdateSettings(bool allowCash, bool allowExtras, int etaMin, int etaMax) => throw new NotImplementedException();
+    public Result UpdateSettings(bool allowCash, bool allowExtras, int etaMin, int etaMax)
+    {
+        if (etaMin < EtaLowerBound || etaMax > EtaUpperBound || etaMin > etaMax)
+        {
+            return CatalogErrors.EtaInvalid;
+        }
 
-    public void SetCuisines(IEnumerable<Guid> cuisineIds) => throw new NotImplementedException();
+        (AllowCash, AllowExtras, EtaMin, EtaMax) = (allowCash, allowExtras, etaMin, etaMax);
+        return Result.Success();
+    }
+
+    public void SetCuisines(IEnumerable<Guid> cuisineIds)
+    {
+        ArgumentNullException.ThrowIfNull(cuisineIds);
+        var ids = cuisineIds.ToHashSet();
+        _cuisines.RemoveAll(c => !ids.Contains(c.CuisineId));
+        var current = _cuisines.Select(c => c.CuisineId).ToHashSet();
+        _cuisines.AddRange(ids.Except(current).Select(c => new RestaurantCuisine(Id, c)));
+    }
 
     /// <summary>Lower-case ASCII slugs, distinct, at most <see cref="MaxTags"/>.</summary>
-    public Result SetTags(IEnumerable<string> tags) => throw new NotImplementedException();
+    public Result SetTags(IEnumerable<string> tags)
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+        var normalized = tags.Select(tag => tag.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+        if (normalized.Length > MaxTags || normalized.Any(tag => tag.Length is < 1 or > 40
+            || tag.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        _tags = normalized;
+        return Result.Success();
+    }
 
     /// <summary>Admin values (B-52); a negative fee or min order is refused.</summary>
-    public Result SetCommercialTerms(long deliveryFee, long minOrder) => throw new NotImplementedException();
+    public Result SetCommercialTerms(long deliveryFee, long minOrder)
+    {
+        if (deliveryFee < 0 || minOrder < 0)
+        {
+            return CatalogErrors.PriceInvalid;
+        }
+
+        (DeliveryFee, MinOrder) = (deliveryFee, minOrder);
+        return Result.Success();
+    }
 
     /// <summary>Kept by the reviews module (E9).</summary>
-    public void SetRating(double rating, int reviewCount) => throw new NotImplementedException();
+    public void SetRating(double rating, int reviewCount)
+    {
+        if (!double.IsFinite(rating) || rating is < 0 or > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rating));
+        }
 
-    public void SetCover(Guid uploadId, string publicUrl) => throw new NotImplementedException();
+        ArgumentOutOfRangeException.ThrowIfNegative(reviewCount);
+        (Rating, ReviewCount) = (rating, reviewCount);
+    }
+
+    public void SetCover(Guid uploadId, string publicUrl)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(publicUrl);
+        (CoverUploadId, CoverUrl) = (uploadId, publicUrl);
+    }
 
     /// <summary>Visible, switch on, and inside the weekly hours (Tehran time).</summary>
-    public bool IsOpenAt(DateTimeOffset utc) => throw new NotImplementedException();
+    public bool IsOpenAt(DateTimeOffset utc) => IsVisibleToCustomers && IsOpenSwitch && Schedule.IsOpenAt(utc, CatalogTime.Tehran);
 
     /// <summary>Null while open, for a hidden restaurant, or when no day is open.</summary>
-    public DateTimeOffset? OpensNextAfter(DateTimeOffset utc) => throw new NotImplementedException();
+    public DateTimeOffset? OpensNextAfter(DateTimeOffset utc)
+        => IsVisibleToCustomers && IsOpenSwitch && !IsOpenAt(utc) ? Schedule.NextOpeningAfter(utc, CatalogTime.Tehran) : null;
 }
+
+/// <summary>One cuisine classification of a restaurant.</summary>
+public sealed record RestaurantCuisine(Guid RestaurantId, Guid CuisineId);

@@ -1,4 +1,4 @@
-// TDD skeleton (E4): signatures only; FoodTests, FoodDiscountTests and FoodPhotoTests define the behavior.
+using Dokoon.Modules.Catalog.Domain.Text;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Catalog.Domain.Menu;
@@ -25,6 +25,8 @@ public sealed class Food : AggregateRoot<Guid>
     public const int MaxGroups = 10;
     public const int RejectReasonMaxLength = 200;
 
+    private OptionGroup[] _groups = [];
+
     private Food() { }
 
     public Guid RestaurantId { get; private set; }
@@ -41,7 +43,7 @@ public sealed class Food : AggregateRoot<Guid>
 
     public string? Art { get; private set; }
     public bool Available { get; private set; }
-    public IReadOnlyList<OptionGroup> Groups => throw new NotImplementedException();
+    public IReadOnlyList<OptionGroup> Groups => Array.AsReadOnly(_groups);
 
     /// <summary>As stored; may have expired. Use <see cref="DiscountAt"/> for what counts now.</summary>
     public FoodDiscount? Discount { get; private set; }
@@ -68,7 +70,11 @@ public sealed class Food : AggregateRoot<Guid>
     /// </summary>
     public static Result<Food> Create(
         Guid restaurantId, FoodDetails details, IReadOnlyList<OptionGroupInput>? groups, DiscountInput? discount, DateTimeOffset now)
-        => throw new NotImplementedException();
+    {
+        var food = new Food { Id = Ids.New(), RestaurantId = restaurantId, CreatedAt = now };
+        var updated = food.Update(details, groups, discount, now);
+        return updated.IsSuccess ? food : updated.Error;
+    }
 
     /// <summary>
     /// PUT: replaces the fields and the discount (null removes it). <paramref name="groups"/> null keeps the
@@ -76,24 +82,139 @@ public sealed class Food : AggregateRoot<Guid>
     /// the kept discount price is <c>DISCOUNT_INVALID</c>.
     /// </summary>
     public Result Update(FoodDetails details, IReadOnlyList<OptionGroupInput>? groups, DiscountInput? discount, DateTimeOffset now)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        var name = details.Name?.Trim();
+        if (name is not { Length: >= NameMinLength and <= NameMaxLength })
+        {
+            return CatalogErrors.NameInvalid;
+        }
 
-    public void SetAvailable(bool available, DateTimeOffset now) => throw new NotImplementedException();
+        var description = details.Description?.Trim();
+        if (description?.Length > DescriptionMaxLength)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        if (details.Price is < 1 or > MaxPrice)
+        {
+            return CatalogErrors.PriceInvalid;
+        }
+
+        FoodDiscount? replacementDiscount = null;
+        if (discount is not null)
+        {
+            var result = FoodDiscount.Create(details.Price, discount, now);
+            if (result.IsFailure)
+            {
+                return result.Error;
+            }
+
+            replacementDiscount = result.Value;
+        }
+
+        if (groups is not null)
+        {
+            var mapped = BuildGroups(groups);
+            if (mapped.IsFailure)
+            {
+                return mapped.Error;
+            }
+
+            _groups = mapped.Value;
+        }
+
+        Name = name;
+        SearchText = PersianText.Normalize(name);
+        Description = string.IsNullOrEmpty(description) ? null : description;
+        (Price, CategoryId, Art, Available, Discount, UpdatedAt) =
+            (details.Price, details.CategoryId, details.Art, details.Available, replacementDiscount, now);
+        return Result.Success();
+    }
+
+    private Result<OptionGroup[]> BuildGroups(IReadOnlyList<OptionGroupInput> groups)
+    {
+        if (groups.Count > MaxGroups)
+        {
+            return CatalogErrors.OptionGroupInvalid;
+        }
+
+        var oldGroupIds = _groups.Select(group => group.Id).ToHashSet();
+        var oldOptionIds = _groups.SelectMany(group => group.Options).Select(option => option.Id).ToHashSet();
+        var replacement = new OptionGroup[groups.Count];
+        for (var index = 0; index < replacement.Length; index++)
+        {
+            var input = groups[index];
+            if (input?.Options is null)
+            {
+                return CatalogErrors.OptionGroupInvalid;
+            }
+
+            var keep = new HashSet<Guid>();
+            if (input.Id is { } groupId && oldGroupIds.Remove(groupId))
+            {
+                keep.Add(groupId);
+            }
+
+            foreach (var option in input.Options)
+            {
+                if (option?.Id is { } optionId && oldOptionIds.Remove(optionId))
+                {
+                    keep.Add(optionId);
+                }
+            }
+
+            var group = OptionGroup.Create(input, keep);
+            if (group.IsFailure)
+            {
+                return group.Error;
+            }
+
+            replacement[index] = group.Value;
+        }
+
+        return replacement;
+    }
+
+    public void SetAvailable(bool available, DateTimeOffset now) => (Available, UpdatedAt) = (available, now);
 
     /// <summary>PATCH {discount: null}: ends the discount now. Idempotent.</summary>
-    public void EndDiscount(DateTimeOffset now) => throw new NotImplementedException();
+    public void EndDiscount(DateTimeOffset now)
+    {
+        if (Discount is not null)
+        {
+            Discount = null;
+            UpdatedAt = now;
+        }
+    }
 
     /// <summary>The discount that counts at <paramref name="now"/>, or null.</summary>
-    public FoodDiscount? DiscountAt(DateTimeOffset now) => throw new NotImplementedException();
+    public FoodDiscount? DiscountAt(DateTimeOffset now) => Discount?.IsActiveAt(now) == true ? Discount : null;
 
     /// <summary>What the customer pays for the food itself: the active discount price, else the base price.</summary>
-    public long CustomerPriceAt(DateTimeOffset now) => throw new NotImplementedException();
+    public long CustomerPriceAt(DateTimeOffset now) => DiscountAt(now)?.Price ?? Price;
 
     /// <summary>The job of B-25: drops an expired discount. True when something changed.</summary>
-    public bool ClearExpiredDiscount(DateTimeOffset now) => throw new NotImplementedException();
+    public bool ClearExpiredDiscount(DateTimeOffset now)
+    {
+        if (Discount is null || Discount.IsActiveAt(now))
+        {
+            return false;
+        }
+
+        EndDiscount(now);
+        return true;
+    }
 
     /// <summary>Soft delete; idempotent.</summary>
-    public void Delete(DateTimeOffset now) => throw new NotImplementedException();
+    public void Delete(DateTimeOffset now)
+    {
+        if (DeletedAt is null)
+        {
+            DeletedAt = now;
+            UpdatedAt = now;
+        }
+    }
 
     /// <summary>B-26: a new photo waits for review (replaces a pending one; keeps the approved URL).</summary>
     public void SubmitPhoto(Guid uploadId, DateTimeOffset now) => throw new NotImplementedException();

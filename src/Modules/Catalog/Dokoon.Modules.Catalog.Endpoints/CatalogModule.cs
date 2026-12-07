@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -23,10 +24,16 @@ public sealed class CatalogModule : IModule
             CatalogDbContext.SchemaName,
             typeof(CatalogDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<CatalogDbContext>(sp.GetRequiredService<CatalogDbContext>()));
+        services.AddOptions<CatalogOptions>().BindConfiguration("Catalog")
+            .Validate(options => double.IsFinite(options.MaxDeliveryKm) && options.MaxDeliveryKm > 0,
+                "Catalog:MaxDeliveryKm must be a positive distance.")
+            .ValidateOnStart();
+        services.AddScoped<ICatalogReads, CatalogReadStore>();
+        services.AddScoped<CatalogLocationResolver>();
+        services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
+        services.AddScoped<CatalogPresentation>();
     }
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1)
-    {
-    }
+    public void MapEndpoints(IEndpointRouteBuilder v1) => DiscoveryEndpoints.Map(v1);
 }

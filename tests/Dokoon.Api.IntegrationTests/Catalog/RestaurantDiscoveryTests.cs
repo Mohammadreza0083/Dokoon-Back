@@ -6,7 +6,7 @@ using Dokoon.Modules.Catalog.Domain.Menu;
 namespace Dokoon.Api.IntegrationTests.Catalog;
 
 /// <summary>
-/// E4 T3 (B-22): what customers read. A customer session is required (plan Ruling 1). Every test seeds its own city
+/// E4 T3 (B-22): what customers and guests read. Every test seeds its own city
 /// and queries with its center, so tests never see each other's restaurants.
 /// </summary>
 public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
@@ -19,7 +19,7 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
 
     private HttpClient? _customer;
 
-    /// <summary>One signed-in customer per test; discovery is not anonymous (plan Ruling 1).</summary>
+    /// <summary>One signed-in customer per test for the authenticated discovery flow.</summary>
     private async Task<HttpClient> Customer() => _customer ??= await fx.SignedInAsync();
 
     private async Task<JsonElement> Get(string url, HttpClient? client = null)
@@ -154,9 +154,9 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
     public async Task Each_sort_orders_the_list(string sort)
     {
         var city = await _data.CityAsync(Ct);
-        var a = await _data.RestaurantAsync(city, Ct, name: "A", dLat: 0.050, dLng: 0.051, configure: r => { r.SetRating(3.0, 5); r.UpdateSettings(true, true, 40, 50); r.SetCommercialTerms(30_000, 0); });
-        var b = await _data.RestaurantAsync(city, Ct, name: "B", dLat: 0.050, dLng: 0.070, configure: r => { r.SetRating(4.8, 5); r.UpdateSettings(true, true, 10, 20); r.SetCommercialTerms(10_000, 0); });
-        var c = await _data.RestaurantAsync(city, Ct, name: "C", dLat: 0.050, dLng: 0.090, configure: r => { r.SetRating(4.0, 5); r.UpdateSettings(true, true, 25, 30); r.SetCommercialTerms(20_000, 0); });
+        var a = await _data.RestaurantAsync(city, Ct, name: "Cafe A", dLat: 0.050, dLng: 0.051, configure: r => { r.SetRating(3.0, 5); r.UpdateSettings(true, true, 40, 50); r.SetCommercialTerms(30_000, 0); });
+        var b = await _data.RestaurantAsync(city, Ct, name: "Cafe B", dLat: 0.050, dLng: 0.070, configure: r => { r.SetRating(4.8, 5); r.UpdateSettings(true, true, 10, 20); r.SetCommercialTerms(10_000, 0); });
+        var c = await _data.RestaurantAsync(city, Ct, name: "Cafe C", dLat: 0.050, dLng: 0.090, configure: r => { r.SetRating(4.0, 5); r.UpdateSettings(true, true, 25, 30); r.SetCommercialTerms(20_000, 0); });
 
         var expected = sort switch
         {
@@ -276,14 +276,25 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
         => (await (await Customer()).GetAsync("/v1/restaurants?x=1" + query, Ct)).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
 
     [Theory]
-    [InlineData("/v1/restaurants?lat=35.7&lng=51.4")]
-    [InlineData("/v1/restaurants/0190a000-0000-7000-8000-000000000001")]
-    [InlineData("/v1/restaurants/0190a000-0000-7000-8000-000000000001/menu")]
-    [InlineData("/v1/foods/0190a000-0000-7000-8000-000000000001")]
-    public async Task Discovery_needs_a_customer_session(string url)
+    [InlineData("list")]
+    [InlineData("restaurant")]
+    [InlineData("menu")]
+    [InlineData("food")]
+    public async Task Discovery_is_available_without_a_customer_session(string route)
     {
-        (await fx.Api.Client().GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await (await fx.SignedInAsync("restaurant")).GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var city = await _data.CityAsync(Ct);
+        var restaurant = await _data.RestaurantAsync(city, Ct);
+        var category = await _data.CategoryAsync(restaurant.Id, "Main", 1, Ct);
+        var food = await _data.FoodAsync(restaurant.Id, category.Id, "Kebab", 250_000, Ct);
+        var url = route switch
+        {
+            "list" => Near(city),
+            "restaurant" => $"/v1/restaurants/{restaurant.Id}",
+            "menu" => $"/v1/restaurants/{restaurant.Id}/menu",
+            _ => $"/v1/foods/{food.Id}",
+        };
+        (await fx.Api.Client().GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await (await fx.SignedInAsync("restaurant")).GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     // ----- GET /restaurants/{id}
