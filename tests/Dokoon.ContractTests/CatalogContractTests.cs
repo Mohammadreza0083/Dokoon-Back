@@ -6,7 +6,7 @@ using Dokoon.Modules.Catalog.Domain.Menu;
 
 namespace Dokoon.ContractTests;
 
-/// <summary>E4 T3 (B-22): customer discovery answers match the customer contract.</summary>
+/// <summary>E4 T3 and T7 (B-22, B-27): customer discovery answers match the customer contract.</summary>
 public sealed class CatalogContractTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
 {
     private readonly CatalogTestData _data = new(fx);
@@ -60,5 +60,26 @@ public sealed class CatalogContractTests(ApiStackFixture fx) : IClassFixture<Api
         var (_, _, foodId) = await SeedAsync();
 
         ShouldMatch("Food", JsonNode.Parse(await (await fx.SignedInAsync()).GetStringAsync($"/v1/foods/{foodId}", Ct))!);
+    }
+    [Fact]
+    public async Task Home_matches_Home()
+    {
+        var (city, _, _) = await SeedAsync();
+        var url = string.Create(CultureInfo.InvariantCulture, $"/v1/home?lat={city.Center.Lat}&lng={city.Center.Lng}");
+
+        ShouldMatch("Home", JsonNode.Parse(await (await fx.SignedInAsync()).GetStringAsync(url, Ct))!);
+    }
+
+    [Fact]
+    public async Task Every_search_hit_matches_RestaurantCard_and_FoodHit()
+    {
+        var (city, _, _) = await SeedAsync();
+        var url = string.Create(CultureInfo.InvariantCulture, $"/v1/search?q=pizza&lat={city.Center.Lat}&lng={city.Center.Lng}");
+
+        var body = JsonNode.Parse(await (await fx.SignedInAsync()).GetStringAsync(url, Ct))!;
+
+        body["foods"]!.AsArray().Count.ShouldBeGreaterThan(0);
+        foreach (var hit in body["foods"]!.AsArray()) ShouldMatch("FoodHit", hit!);
+        foreach (var card in body["restaurants"]!.AsArray()) ShouldMatch("RestaurantCard", card!);
     }
 }

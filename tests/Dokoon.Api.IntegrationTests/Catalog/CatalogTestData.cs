@@ -78,11 +78,11 @@ public sealed class CatalogTestData(ApiStackFixture fx)
 
     public async Task<Restaurant> RestaurantAsync(
         SeededCity city, CancellationToken ct, string name = "Test Kitchen", double dLat = 0.05, double dLng = 0.06,
-        Guid? manager = null, bool active = true, Action<Restaurant>? configure = null)
+        Guid? manager = null, bool active = true, Action<Restaurant>? configure = null, DateTimeOffset? createdAt = null)
     {
         var restaurant = Restaurant.Create(
             manager ?? Ids.New(), new RestaurantDetails(name, "Grill", "Test street number 12", city.At(dLat, dLng), "02100000000"),
-            city.CityId, 20_000, DateTimeOffset.UtcNow).Value;
+            city.CityId, 20_000, createdAt ?? DateTimeOffset.UtcNow).Value;
         restaurant.SetSchedule(AllDay());
         if (active) restaurant.Activate();
         configure?.Invoke(restaurant);
