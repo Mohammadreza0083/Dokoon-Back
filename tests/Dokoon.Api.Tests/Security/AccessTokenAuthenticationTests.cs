@@ -26,7 +26,7 @@ public sealed class AccessTokenAuthenticationTests
     {
         var request = new HttpRequestMessage(HttpMethod.Get, path);
         if (bearer is not null) request.Headers.Authorization = new AuthenticationHeaderValue(scheme, bearer);
-        if (cookie is not null) request.Headers.Add("Cookie", $"{SessionCookie.Name}={cookie}");
+        if (cookie is not null) request.Headers.Add("Cookie", $"{SessionCookie.CustomerName}={cookie}");
         return request;
     }
 

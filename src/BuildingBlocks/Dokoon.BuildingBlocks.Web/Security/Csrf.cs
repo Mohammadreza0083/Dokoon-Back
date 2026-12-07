@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Antiforgery;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.BuildingBlocks.Web.Security;
 
@@ -14,10 +16,16 @@ public static class SessionCookie
 {
     public const string Name = "__Host-dokoon_session";
     public const string CsrfCookie = "__Host-dokoon_xsrf";
-    public const string CsrfHeader = "X-XSRF-TOKEN";
+    public const string ReadableCsrfCookie = "dk_csrf";
+    public const string CsrfHeader = "X-CSRF-Token";
+    public const string ClientHeader = "X-Dokoon-Client";
+    public const string CustomerName = "__Host-dokoon_customer_session";
+    public const string RestaurantName = "__Host-dokoon_restaurant_session";
+    public const string CustomerRefreshName = "__Host-dokoon_customer_refresh";
 
     /// <summary>Holds the refresh token of a browser client. Never readable by script.</summary>
     public const string RefreshName = "__Host-dokoon_refresh";
+    private const string RestaurantRefreshName = "__Host-dokoon_restaurant_refresh";
 
     /// <summary>How long a browser keeps the session cookies: the refresh window of a login.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
@@ -26,22 +34,82 @@ public static class SessionCookie
     public static void Write(HttpResponse response, string accessToken, string refreshToken)
     {
         ArgumentNullException.ThrowIfNull(response);
-        response.Cookies.Append(Name, accessToken, Options(MaxAge));
-        response.Cookies.Append(RefreshName, refreshToken, Options(MaxAge));
+        var (session, refresh) = Names(response.HttpContext.Request.Path);
+        response.Cookies.Append(session, accessToken, Options(MaxAge));
+        response.Cookies.Append(refresh, refreshToken, Options(MaxAge));
     }
 
     /// <summary>Expires both session cookies (logout).</summary>
     public static void Clear(HttpResponse response)
     {
         ArgumentNullException.ThrowIfNull(response);
-        response.Cookies.Delete(Name, Options(maxAge: null));
-        response.Cookies.Delete(RefreshName, Options(maxAge: null));
+        var (session, refresh) = Names(response.HttpContext.Request.Path);
+        response.Cookies.Delete(session, Options(maxAge: null));
+        response.Cookies.Delete(refresh, Options(maxAge: null));
     }
+
+    public static void ClearBrowser(HttpResponse response)
+    {
+        Clear(response);
+        response.Cookies.Delete(ReadableCsrfCookie, ReadableOptions(response.HttpContext));
+    }
+
+    /// <summary>Sets the session and issues an antiforgery token for the caller it authenticates.</summary>
+    public static IResult StartBrowserSession(string accessToken, string refreshToken, IResult response)
+        => new BrowserSessionResult(accessToken, refreshToken, response);
+
+    private sealed class BrowserSessionResult(string accessToken, string refreshToken, IResult response) : IResult
+    {
+        public async Task ExecuteAsync(HttpContext httpContext)
+        {
+            var validator = httpContext.RequestServices.GetRequiredService<IAccessTokenValidator>();
+            var principal = await validator.ValidateAsync(accessToken, httpContext.RequestAborted);
+            if (principal is null)
+            {
+                await CommonErrors.Unauthorized.ToProblem().ExecuteAsync(httpContext);
+                return;
+            }
+
+            httpContext.User = AccessClaims.CreatePrincipal(principal);
+            Write(httpContext.Response, accessToken, refreshToken);
+            IssueCsrfToken(httpContext, httpContext.RequestServices.GetRequiredService<IAntiforgery>());
+            await response.ExecuteAsync(httpContext);
+        }
+    }
+
+    public static bool AuthenticatedWithCookie(HttpContext context)
+        => !context.Request.Headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.Authorization)
+            && context.User.Identity?.IsAuthenticated == true && ReadAccess(context.Request) is not null;
 
     public static string? ReadRefresh(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return request.Cookies.TryGetValue(RefreshName, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
+        return Read(request, Names(request.Path).Refresh);
+    }
+
+    internal static string? ReadAccess(HttpRequest request) => Read(request, Names(request.Path).Session);
+
+    private static string? Read(HttpRequest request, string name)
+        => request.Cookies.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
+
+    private static (string Session, string Refresh) Names(PathString path)
+        => path.StartsWithSegments("/v1/r") ? (RestaurantName, RestaurantRefreshName)
+            : path.StartsWithSegments("/v1") && !path.StartsWithSegments("/v1/c") ? (CustomerName, CustomerRefreshName)
+            : (Name, RefreshName);
+
+    /// <summary>True when the advertised browser client matches the sign-in surface.</summary>
+    public static bool IsSiteClient(HttpRequest request, string? client)
+        => request.Path.StartsWithSegments("/v1/r/auth")
+            ? string.Equals(client, "restaurant-web", StringComparison.Ordinal)
+            : request.Path.StartsWithSegments("/v1/auth") && string.Equals(client, "customer-web", StringComparison.Ordinal);
+
+    internal static bool IsCookieRefresh(HttpRequest request)
+    {
+        var path = request.Path.Value?.TrimEnd('/');
+        return string.Equals(path, "/v1/c/auth/refresh", StringComparison.OrdinalIgnoreCase)
+            || ((string.Equals(path, "/v1/auth/refresh", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(path, "/v1/r/auth/refresh", StringComparison.OrdinalIgnoreCase))
+                && IsSiteClient(request, request.Headers[ClientHeader].ToString()));
     }
 
     // __Host-: Secure, Path=/ and no Domain, so a sibling subdomain can neither read nor plant it.
@@ -55,8 +123,34 @@ public static class SessionCookie
         IsEssential = true,
     };
 
+    internal static string IssueCsrfToken(HttpContext context, IAntiforgery antiforgery)
+    {
+        var token = antiforgery.GetAndStoreTokens(context).RequestToken!;
+        context.Response.Cookies.Append(ReadableCsrfCookie, token, ReadableOptions(context));
+        return token;
+    }
+
+    private static CookieOptions ReadableOptions(HttpContext context) => new()
+    {
+        Secure = true,
+        SameSite = SameSiteMode.Strict,
+        Path = "/",
+        Domain = context.RequestServices.GetRequiredService<IOptions<WebCookieOptions>>().Value.CsrfCookieDomain,
+        IsEssential = true,
+    };
+
     public static IServiceCollection AddDokoonAntiforgery(this IServiceCollection services)
-        => services.AddAntiforgery(options =>
+    {
+        services.AddOptions<WebCookieOptions>()
+            .BindConfiguration("Identity:Web")
+            .Validate(options => options.CsrfCookieDomain is null
+                || (Uri.CheckHostName(options.CsrfCookieDomain) == UriHostNameType.Dns
+                    && options.CsrfCookieDomain.Contains('.', StringComparison.Ordinal)
+                    && !options.CsrfCookieDomain.EndsWith('.')
+                    && options.CsrfCookieDomain.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.')),
+                "Identity:Web:CsrfCookieDomain must be a DNS domain.")
+            .ValidateOnStart();
+        return services.AddAntiforgery(options =>
         {
             options.HeaderName = CsrfHeader;
             options.Cookie.Name = CsrfCookie;
@@ -65,6 +159,12 @@ public static class SessionCookie
             options.Cookie.SameSite = SameSiteMode.Strict;
             options.Cookie.Path = "/";
         });
+    }
+
+    internal sealed class WebCookieOptions
+    {
+        public string? CsrfCookieDomain { get; set; }
+    }
 }
 
 /// <summary>
@@ -113,17 +213,27 @@ public sealed partial class CookieCsrfFilter(
         var request = context.Request;
         var unsafeMethod = HttpMethods.IsPost(request.Method) || HttpMethods.IsPut(request.Method)
                            || HttpMethods.IsPatch(request.Method) || HttpMethods.IsDelete(request.Method);
-        if (!unsafeMethod || request.Headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.Authorization))
+        if (!unsafeMethod)
         {
             return Authority.None;
         }
 
-        if (request.Cookies.ContainsKey(SessionCookie.Name) && context.User.Identity?.IsAuthenticated == true)
+        if (SessionCookie.IsCookieRefresh(request))
+        {
+            return SessionCookie.ReadRefresh(request) is not null ? Authority.Refresh : Authority.None;
+        }
+
+        if (request.Headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.Authorization))
+        {
+            return Authority.None;
+        }
+
+        if (SessionCookie.AuthenticatedWithCookie(context))
         {
             return Authority.Session;
         }
 
-        return request.Cookies.ContainsKey(SessionCookie.RefreshName) ? Authority.Refresh : Authority.None;
+        return SessionCookie.ReadRefresh(request) is not null ? Authority.Refresh : Authority.None;
     }
 
     private async Task<string?> FindProblemAsync(HttpContext context, Authority authority)
@@ -162,12 +272,13 @@ public static class CsrfTokenEndpoint
     /// Issues the antiforgery token of the signed-in browser user (and its cookie). Signed-in only: the
     /// token is bound to the user, so one fetched before sign-in would not validate afterwards.
     /// </summary>
-    public static RouteHandlerBuilder MapCsrfToken(this IEndpointRouteBuilder routes, string pattern)
+    public static RouteHandlerBuilder MapCsrfToken(this IEndpointRouteBuilder routes, string pattern, string policy)
         => routes.MapGet(pattern, (IAntiforgery antiforgery, HttpContext context)
-                => TypedResults.Ok(new CsrfTokenResponse(antiforgery.GetAndStoreTokens(context).RequestToken!)))
-            .RequireAuthorization()
+                => TypedResults.Ok(new CsrfTokenResponse(SessionCookie.IssueCsrfToken(context, antiforgery))))
+            .RequireAuthorization(policy)
             .RequireRateLimiting(RateLimitPolicies.Auth)
             .Produces<CsrfTokenResponse>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 }

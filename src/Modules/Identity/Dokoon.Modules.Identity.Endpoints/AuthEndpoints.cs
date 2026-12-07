@@ -4,10 +4,12 @@ using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Identity.Application.RefreshSession;
 using Dokoon.Modules.Identity.Application.RequestOtp;
 using Dokoon.Modules.Identity.Application.RevokeSession;
+using Dokoon.Modules.Identity.Application.Sessions;
 using Dokoon.Modules.Identity.Application.SignIn;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace Dokoon.Modules.Identity.Endpoints;
@@ -52,17 +54,23 @@ internal static class AuthEndpoints
                 => (await sender.Send(RequestCode(body, http), ct)).ToHttpResult(r => TypedResults.Ok(OtpSentResponse.From(r))))
             .AsOtpRequest("Send a sign-in code to a customer", StatusCodes.Status200OK, typeof(OtpSentResponse));
 
-        g.MapPost("/otp/verify", async (OtpVerifyBody body, ISender sender, CancellationToken ct)
+        g.MapPost("/otp/verify", async (OtpVerifyBody body, [FromHeader(Name = SessionCookie.ClientHeader)] string? client,
+                HttpContext http, ISender sender, CancellationToken ct)
                 => (await sender.Send(SignIn(body, ClientApp.Customer), ct))
-                    .ToHttpResult(r => TypedResults.Ok(AuthResultResponse.From(r)), BadRequestOtp))
+                    .ToHttpResult(r => SiteOrBearer(http, client, r.Tokens,
+                        () => TypedResults.Ok(new CustomerSiteSignInResponse(r.Tokens.ExpiresInSec, r.Tokens.IsNewUser,
+                            new AuthUserResponse(r.Tokens.UserId.ToString(), r.Phone))),
+                        () => TypedResults.Ok(AuthResultResponse.From(r))), BadRequestOtp))
             .AsOtpVerify("Sign a customer in with the code", typeof(AuthResultResponse), StatusCodes.Status400BadRequest);
 
-        g.MapPost("/refresh", async (RefreshBody body, ISender sender, CancellationToken ct)
-                => (await sender.Send(new RefreshSessionCommand(body.RefreshToken ?? string.Empty, ClientApp.Customer), ct))
-                    .ToHttpResult(r => TypedResults.Ok(AuthResultResponse.From(r))))
+        g.MapPost("/refresh", (RefreshBody? body, [FromHeader(Name = SessionCookie.ClientHeader)] string? client,
+                HttpContext http, ISender sender, CancellationToken ct)
+                => Refresh(body, client, http, ClientApp.Customer, sender, r => TypedResults.Ok(AuthResultResponse.From(r)), ct))
             .AsRefresh("Swap a customer refresh token for a new pair", typeof(AuthResultResponse));
 
-        g.MapPost("/logout", Logout).AsLogout("Sign the customer out of this session");
+        g.MapPost("/logout", Logout).AsLogout("Sign the customer out of this session")
+            .RequireAuthorization(AuthorizationPolicies.Customer);
+        g.MapCsrfToken("/csrf", AuthorizationPolicies.Customer).WithSummary("Antiforgery token for the signed-in customer");
     }
 
     private static void MapRestaurant(RouteGroupBuilder g)
@@ -71,17 +79,22 @@ internal static class AuthEndpoints
                 => (await sender.Send(RequestCode(body, http), ct)).ToHttpResult(r => TypedResults.Ok(OtpSentResponse.From(r))))
             .AsOtpRequest("Send a sign-in code to a restaurant manager", StatusCodes.Status200OK, typeof(OtpSentResponse));
 
-        g.MapPost("/otp/verify", async (OtpVerifyBody body, ISender sender, CancellationToken ct)
+        g.MapPost("/otp/verify", async (OtpVerifyBody body, [FromHeader(Name = SessionCookie.ClientHeader)] string? client,
+                HttpContext http, ISender sender, CancellationToken ct)
                 => (await sender.Send(SignIn(body, ClientApp.Restaurant), ct))
-                    .ToHttpResult(r => TypedResults.Ok(RestaurantAuthResponse.From(r)), BadRequestOtp))
+                    .ToHttpResult(r => SiteOrBearer(http, client, r.Tokens,
+                        () => TypedResults.Ok(new RestaurantSiteSignInResponse(r.PartnerStatus)),
+                        () => TypedResults.Ok(RestaurantAuthResponse.From(r))), BadRequestOtp))
             .AsOtpVerify("Sign a restaurant manager in with the code", typeof(RestaurantAuthResponse), StatusCodes.Status400BadRequest);
 
-        g.MapPost("/refresh", async (RefreshBody body, ISender sender, CancellationToken ct)
-                => (await sender.Send(new RefreshSessionCommand(body.RefreshToken ?? string.Empty, ClientApp.Restaurant), ct))
-                    .ToHttpResult(r => TypedResults.Ok(RestaurantAuthResponse.From(r))))
+        g.MapPost("/refresh", (RefreshBody? body, [FromHeader(Name = SessionCookie.ClientHeader)] string? client,
+                HttpContext http, ISender sender, CancellationToken ct)
+                => Refresh(body, client, http, ClientApp.Restaurant, sender, r => TypedResults.Ok(RestaurantAuthResponse.From(r)), ct))
             .AsRefresh("Swap a restaurant refresh token for a new pair", typeof(RestaurantAuthResponse));
 
-        g.MapPost("/logout", Logout).AsLogout("Sign the restaurant manager out of this session");
+        g.MapPost("/logout", Logout).AsLogout("Sign the restaurant manager out of this session")
+            .RequireAuthorization(AuthorizationPolicies.Restaurant);
+        g.MapCsrfToken("/csrf", AuthorizationPolicies.Restaurant).WithSummary("Antiforgery token for the signed-in restaurant manager");
     }
 
     private static void MapCourier(RouteGroupBuilder g)
@@ -90,47 +103,35 @@ internal static class AuthEndpoints
                 => (await sender.Send(RequestCode(body, http), ct)).ToHttpResult(_ => TypedResults.NoContent()))
             .AsOtpRequest("Send a sign-in code to a courier", StatusCodes.Status204NoContent, null);
 
-        g.MapPost("/verify", async (OtpVerifyBody body, HttpContext http, ISender sender, CancellationToken ct)
-                => (await sender.Send(SignIn(body, ClientApp.Courier), ct)).ToHttpResult(r =>
-                {
-                    SessionCookie.Write(http.Response, r.Tokens.AccessToken, r.Tokens.RefreshToken);
-                    return TypedResults.Ok(CourierMeResponse.From(r));
-                }, UnauthorizedOtp))
+        g.MapPost("/verify", async (OtpVerifyBody body, ISender sender, CancellationToken ct)
+                => (await sender.Send(SignIn(body, ClientApp.Courier), ct))
+                    .ToHttpResult(r => BrowserSession(r.Tokens, TypedResults.Ok(CourierMeResponse.From(r))), UnauthorizedOtp))
             .AsOtpVerify(
                 "Sign a courier in with the code; the session goes into HttpOnly cookies",
                 typeof(CourierMeResponse), StatusCodes.Status401Unauthorized);
 
         g.MapPost("/refresh", async (HttpContext http, ISender sender, CancellationToken ct)
                 => (await sender.Send(new RefreshSessionCommand(SessionCookie.ReadRefresh(http.Request) ?? string.Empty, ClientApp.Courier), ct))
-                    .ToHttpResult(r =>
-                    {
-                        SessionCookie.Write(http.Response, r.AccessToken, r.RefreshToken);
-                        return TypedResults.NoContent();
-                    }, MissingCookie))
+                    .ToHttpResult(r => BrowserSession(r, TypedResults.NoContent()), MissingCookie))
             .AllowAnonymous()
             .RequireRateLimiting(RateLimitPolicies.Auth)
             .WithSummary("Renew the courier session from the refresh cookie")
             .WithDescription(
-                "Reads the __Host-dokoon_refresh cookie, rotates the pair and writes both cookies again. "
+                "Reads the __Host-dokoon_refresh cookie, rotates the pair and issues fresh cookies. "
                 + "Needs an allow-listed Origin and a JSON content type (CSRF). A reused refresh token signs the whole login out.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
-        g.MapPost("/logout", async (ClaimsPrincipal user, HttpContext http, ISender sender, CancellationToken ct)
-                => (await sender.Send(new RevokeSessionCommand(AccessClaims.SessionIdOf(user)), ct)).ToHttpResult(() =>
-                {
-                    SessionCookie.Clear(http.Response);
-                    return TypedResults.NoContent();
-                }))
+        g.MapPost("/logout", Logout)
             .AsLogout("Sign the courier out and clear the session cookies")
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .RequireAuthorization(AuthorizationPolicies.Courier);
 
-        g.MapCsrfToken("/csrf")
+        g.MapCsrfToken("/csrf", AuthorizationPolicies.Courier)
             .WithSummary("Antiforgery token for the signed-in courier")
             .WithDescription(
-                "Call after sign-in, with the session cookie. Send the returned token in the X-XSRF-TOKEN header "
+                "Call after sign-in, with the session cookie. Send the token from dk_csrf in the X-CSRF-Token header "
                 + "of every state-changing request that relies on the cookie.");
     }
 
@@ -141,8 +142,36 @@ internal static class AuthEndpoints
     private static SignInWithOtpCommand SignIn(OtpVerifyBody body, ClientApp app)
         => new(body.Phone ?? string.Empty, body.Code ?? string.Empty, body.DeviceId, app);
 
-    private static async Task<IResult> Logout(ClaimsPrincipal user, ISender sender, CancellationToken ct)
-        => (await sender.Send(new RevokeSessionCommand(AccessClaims.SessionIdOf(user)), ct)).ToHttpResult(TypedResults.NoContent);
+    private static IResult SiteOrBearer(HttpContext http, string? client, SessionTokens tokens, Func<IResult> site, Func<IResult> bearer)
+        => SessionCookie.IsSiteClient(http.Request, client) ? BrowserSession(tokens, site()) : bearer();
+
+    private static IResult BrowserSession(SessionTokens tokens, IResult response)
+        => SessionCookie.StartBrowserSession(tokens.AccessToken, tokens.RefreshToken, response);
+
+    private static async Task<IResult> Refresh(RefreshBody? body, string? client, HttpContext http,
+        ClientApp app, ISender sender, Func<SessionTokens, IResult> bearer, CancellationToken ct)
+    {
+        if (SessionCookie.IsSiteClient(http.Request, client))
+        {
+            var cookie = SessionCookie.ReadRefresh(http.Request) ?? string.Empty;
+            return (await sender.Send(new RefreshSessionCommand(cookie, app), ct))
+                .ToHttpResult(tokens => BrowserSession(tokens, TypedResults.NoContent()), MissingCookie);
+        }
+
+        return body is null ? TypedResults.BadRequest()
+            : (await sender.Send(new RefreshSessionCommand(body.RefreshToken ?? string.Empty, app), ct)).ToHttpResult(bearer);
+    }
+
+    private static async Task<IResult> Logout(ClaimsPrincipal user, HttpContext http, ISender sender, CancellationToken ct)
+        => (await sender.Send(new RevokeSessionCommand(AccessClaims.SessionIdOf(user)), ct)).ToHttpResult(() =>
+        {
+            if (SessionCookie.AuthenticatedWithCookie(http))
+            {
+                SessionCookie.ClearBrowser(http.Response);
+            }
+
+            return TypedResults.NoContent();
+        });
 
     private static RouteHandlerBuilder AsOtpRequest(this RouteHandlerBuilder b, string summary, int status, Type? response)
     {
@@ -179,7 +208,9 @@ internal static class AuthEndpoints
                 "Refresh tokens are single use: each call returns a new pair and retires the old one. Presenting a "
                 + "retired token again signs the whole login out (theft detection). Every failure answers 401.")
             .Produces(StatusCodes.Status200OK, response)
+            .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesValidationProblem422()
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -189,6 +220,7 @@ internal static class AuthEndpoints
             .WithDescription("Revokes the current session at once; its access and refresh tokens stop working on the next request.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     private static RouteHandlerBuilder ProducesValidationProblem422(this RouteHandlerBuilder b)

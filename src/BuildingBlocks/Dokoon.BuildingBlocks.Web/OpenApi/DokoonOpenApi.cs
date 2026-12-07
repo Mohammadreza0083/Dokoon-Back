@@ -27,6 +27,19 @@ public static class DokoonOpenApi
 
             document.Paths = paths;
             document.AddComponent("Error", ErrorSchema());
+            document.Components!.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>(StringComparer.Ordinal);
+            document.Components.SecuritySchemes["bearerAuth"] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+            };
+            document.Components.SecuritySchemes["cookieAuth"] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.ApiKey,
+                In = ParameterLocation.Cookie,
+                Name = SessionCookie.CustomerName,
+                Description = "Restaurant and courier endpoints read their own session cookies.",
+            };
             return Task.CompletedTask;
         }));
 

@@ -38,7 +38,7 @@ public sealed class SiteCookieSessionTests(IdentityApiFixture fx) : IClassFixtur
     private sealed record WebLogin(HttpClient Client, HttpResponseMessage Verify, string Session, string Refresh, string Csrf)
     {
         /// <summary>The Cookie header a browser would send back to the API.</summary>
-        public string Cookies => $"{Session}; {Refresh}; {Csrf}";
+        public string Cookies => $"{Session}; {Refresh}; {Csrf}; {Pair(Verify, "__Host-dokoon_xsrf")}";
 
         public string CsrfValue => Uri.UnescapeDataString(Csrf[(CsrfCookie.Length + 1)..]);
     }

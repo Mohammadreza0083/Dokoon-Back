@@ -21,6 +21,15 @@ public static class AccessClaims
     public const string Subject = "sub";
     public const string SessionId = "sid";
 
+    internal static ClaimsPrincipal CreatePrincipal(AccessPrincipal principal)
+        => new(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, principal.UserId.ToString()),
+            new Claim(Subject, principal.UserId.ToString()),
+            new Claim(AuthorizationPolicies.AudienceClaim, principal.Audience),
+            new Claim(SessionId, principal.SessionId.ToString()),
+        ], OpaqueTokenDefaults.Scheme));
+
     /// <returns>The user id of an authenticated caller, or <see cref="Guid.Empty"/> when there is none.</returns>
     public static Guid UserIdOf(ClaimsPrincipal user)
     {
@@ -62,20 +71,13 @@ public sealed class OpaqueTokenAuthenticationHandler(
             return AuthenticateResult.Fail("The access token is not valid.");
         }
 
-        var identity = new ClaimsIdentity(
-        [
-            new Claim(AccessClaims.Subject, principal.UserId.ToString()),
-            new Claim(AuthorizationPolicies.AudienceClaim, principal.Audience),
-            new Claim(AccessClaims.SessionId, principal.SessionId.ToString()),
-        ], Scheme.Name);
-
-        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+        return AuthenticateResult.Success(new AuthenticationTicket(AccessClaims.CreatePrincipal(principal), Scheme.Name));
     }
 
     private string? ReadToken()
     {
         var header = Request.Headers[HeaderNames.Authorization].ToString();
-        if (!string.IsNullOrEmpty(header))
+        if (Request.Headers.ContainsKey(HeaderNames.Authorization))
         {
             // Any other scheme (Basic, ...) is not ours and must not make the cookie count either.
             return header.StartsWith(OpaqueTokenDefaults.BearerPrefix, StringComparison.OrdinalIgnoreCase)
@@ -83,6 +85,6 @@ public sealed class OpaqueTokenAuthenticationHandler(
                 : null;
         }
 
-        return Request.Cookies.TryGetValue(SessionCookie.Name, out var cookie) && !string.IsNullOrWhiteSpace(cookie) ? cookie : null;
+        return SessionCookie.ReadAccess(Request);
     }
 }

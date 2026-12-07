@@ -22,9 +22,9 @@ public sealed class CsrfTests
 
     private static async Task<(HttpClient Client, string Token)> SignedInBrowser(DokoonApiFactory f)
     {
-        f.Tokens.Accept(SessionToken, new AccessPrincipal(Guid.CreateVersion7(), "courier", Guid.CreateVersion7()));
+        f.Tokens.Accept(SessionToken, new AccessPrincipal(Guid.CreateVersion7(), "customer", Guid.CreateVersion7()));
         var c = Browser(f);
-        var session = $"{SessionCookie.Name}={SessionToken}";
+        var session = $"{SessionCookie.CustomerName}={SessionToken}";
 
         // The antiforgery token is bound to the signed-in user, so it is fetched with the session cookie.
         using var tokenRequest = new HttpRequestMessage(HttpMethod.Get, "/v1/__test/csrf");
@@ -91,7 +91,7 @@ public sealed class CsrfTests
         using var f = new DokoonApiFactory("Production");
         var c = Browser(f);
         var req = Post("https://evil.example", token: null);
-        req.Headers.Add("Cookie", $"{SessionCookie.Name}=unknown-session");
+        req.Headers.Add("Cookie", $"{SessionCookie.CustomerName}=unknown-session");
 
         (await c.SendAsync(req, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -110,7 +110,7 @@ public sealed class CsrfTests
         using var f = new DokoonApiFactory("Production");
         var c = Browser(f);
         var req = Post(origin, token: null, contentType);
-        req.Headers.Add("Cookie", $"{SessionCookie.RefreshName}=some-refresh-token");
+        req.Headers.Add("Cookie", $"{SessionCookie.CustomerRefreshName}=some-refresh-token");
 
         var res = await c.SendAsync(req, Ct);
 
@@ -127,7 +127,7 @@ public sealed class CsrfTests
         using var f = new DokoonApiFactory("Production");
         var c = Browser(f);
         var req = Post(Allowed, token: null);
-        req.Headers.Add("Cookie", $"{SessionCookie.RefreshName}=some-refresh-token");
+        req.Headers.Add("Cookie", $"{SessionCookie.CustomerRefreshName}=some-refresh-token");
 
         (await c.SendAsync(req, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }

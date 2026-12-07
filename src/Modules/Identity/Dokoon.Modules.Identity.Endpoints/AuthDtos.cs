@@ -42,6 +42,12 @@ public sealed record OtpSentResponse(int ResendAfterSec, int CodeLength)
 /// <param name="Phone">The verified mobile number.</param>
 public sealed record AuthUserResponse(string Id, string Phone);
 
+/// <summary>Customer sign-in response when the session is carried in cookies.</summary>
+internal sealed record CustomerSiteSignInResponse(int ExpiresInSec, bool IsNewUser, AuthUserResponse User);
+
+/// <summary>Restaurant sign-in response when the session is carried in cookies.</summary>
+internal sealed record RestaurantSiteSignInResponse(string? Status);
+
 /// <summary>Customer contract: AuthResult. The user is present after a sign-in, not after a refresh.</summary>
 /// <param name="AccessToken">Opaque bearer token, valid 15 minutes.</param>
 /// <param name="RefreshToken">Opaque single-use refresh token.</param>
