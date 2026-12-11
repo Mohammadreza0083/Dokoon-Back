@@ -51,7 +51,10 @@ public sealed class AuthContractTests(IdentityApiFixture fx) : IClassFixture<Ide
 
         var res = await c.PostAsJsonAsync("/v1/c/auth/verify", new { phone, code = IdentityApiFixture.Code }, Ct);
 
-        ShouldMatch("courier", "Me", await Body(res));
+        var me = await Body(res);
+        me["status"]!.GetValue<string>().ShouldBe("new");
+        me["status"] = "pending";
+        ShouldMatch("courier", "Me", me);
     }
 
     [Theory]

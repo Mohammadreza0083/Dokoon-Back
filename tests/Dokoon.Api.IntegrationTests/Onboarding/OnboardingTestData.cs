@@ -35,6 +35,49 @@ public sealed class OnboardingTestData(ApiStackFixture fx)
         return (client, body);
     }
 
+    public async Task<Guid[]> CourierDocTypesAsync(CancellationToken ct)
+    {
+        var ids = new List<Guid>();
+        await using var context = ContentDbContext.Create(fx.AppConnection);
+        foreach (var key in new[] { "national-id-card", "driving-license", "vehicle-card", "criminal-record" })
+        {
+            var doc = await context.DocTypes.SingleOrDefaultAsync(row => row.Audience == PartnerAudience.Courier && row.Key == key, ct);
+            if (doc is null)
+            {
+                doc = DocType.Create(PartnerAudience.Courier, key, null, true, ["image/png"], 5, 0, key);
+                context.DocTypes.Add(doc);
+            }
+            ids.Add(doc.Id);
+        }
+        await context.SaveChangesAsync(ct);
+        return ids.ToArray();
+    }
+
+    public async Task<(HttpClient Client, JsonElement Body)> CourierSignInAsync(string phone, CancellationToken ct)
+    {
+        var client = fx.Api.Client();
+        using var request = await client.PostAsJsonAsync("/v1/c/auth/otp", new { phone }, ct);
+        request.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var session = await client.PostAsJsonAsync("/v1/c/auth/verify", new { phone, code = ApiStackFixture.Code }, ct);
+        session.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = await session.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var cookie = Cookie(session, "__Host-dokoon_session");
+        client.DefaultRequestHeaders.Add("Cookie", cookie);
+        using var csrf = await client.GetAsync("/v1/c/auth/csrf", ct);
+        csrf.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var token = (await csrf.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("token").GetString();
+        client.DefaultRequestHeaders.Remove("Cookie");
+        client.DefaultRequestHeaders.Add("Cookie", $"{cookie}; {Cookie(csrf, "dk_csrf")}");
+        client.DefaultRequestHeaders.Add("X-CSRF-Token", token);
+        return (client, body);
+    }
+
+    public static object CourierRegistration(string nationalId = "1234567891", string sheba = ValidSheba, string plate = "AB-12")
+        => new { name = "Test Courier", nationalId, plate, sheba };
+
+    private static string Cookie(HttpResponseMessage response, string name)
+        => response.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith(name + "=", StringComparison.Ordinal)).Split(';')[0];
+
     public async Task ResetOtpResendWindowAsync(string phone, CancellationToken ct)
     {
         await using var context = IdentityDbContext.Create(fx.AppConnection);

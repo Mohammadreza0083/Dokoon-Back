@@ -258,7 +258,7 @@ public sealed class AuthEndpointTests(IdentityApiFixture fx) : IClassFixture<Ide
         res.StatusCode.ShouldBe(HttpStatusCode.OK);
         var body = await res.Json();
         body.GetProperty("phone").GetString().ShouldBe(phone);
-        body.GetProperty("status").GetString().ShouldBe("pending");
+        body.GetProperty("status").GetString().ShouldBe("new");
         body.GetProperty("docs").GetArrayLength().ShouldBe(0);
         body.TryGetProperty("accessToken", out _).ShouldBeFalse(); // script never sees a token
         body.TryGetProperty("refreshToken", out _).ShouldBeFalse();
