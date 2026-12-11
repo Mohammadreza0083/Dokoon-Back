@@ -1,0 +1,129 @@
+openapi: 3.1.0
+info:
+  title: Dokoon fleet API draft
+  version: 0.1.0
+servers:
+  - url: /v1
+security:
+  - bearer: []
+  - fleetCookie: []
+paths:
+  /f/auth/otp/request:
+    post:
+      security: []
+      responses:
+        '204': { description: Accepted }
+        '429': { description: Rate limit reached }
+  /f/auth/otp/verify:
+    post:
+      security: []
+      responses:
+        '200': { description: Success }
+        '400': { description: Wrong or expired code }
+        '403': { description: Access denied }
+        '422': { description: Validation failed }
+        '429': { description: Rate limit reached }
+  /f/auth/refresh:
+    post:
+      security: []
+      responses:
+        '200': { description: Success }
+        '401': { description: Authentication required }
+        '429': { description: Rate limit reached }
+  /f/auth/logout:
+    post:
+      responses:
+        '204': { description: Accepted }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+  /f/auth/csrf:
+    get:
+      responses:
+        '200': { description: Success }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+  /f/me:
+    get:
+      responses:
+        '200': { description: Success }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+  /f/drivers:
+    get:
+      responses:
+        '200': { description: Success }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '422': { description: Validation failed }
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phone]
+              properties:
+                name: { type: string }
+                phone: { type: string }
+                vehicleType: { type: string, enum: [car, motorcycle] }
+      responses:
+        '201':
+          description: Driver created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetDriver' }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '409': { description: Conflict }
+        '422': { description: Validation failed }
+        '429': { description: Rate limit reached }
+  /f/drivers/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                active: { type: boolean }
+                name: { type: string }
+      responses:
+        '200':
+          description: Updated driver
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetDriver' }
+              example:
+                id: '00000000-0000-4000-8000-000000000001'
+                name: Test Driver
+                phoneMasked: '0912***1234'
+                vehicleType: car
+                active: false
+                addedAt: '2026-12-11T00:00:00Z'
+        '400': { description: Malformed driver id or request body }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Driver not found }
+        '409': { description: Conflict }
+        '422': { description: Validation failed }
+        '429': { description: Rate limit reached }
+components:
+  schemas:
+    FleetDriver:
+      type: object
+      required: [id, name, phoneMasked, vehicleType, active, addedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phoneMasked: { type: string }
+        vehicleType: { type: string, enum: [car, motorcycle] }
+        active: { type: boolean }
+        addedAt: { type: string, format: date-time }
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+    fleetCookie: { type: apiKey, in: cookie, name: __Host-dokoon_fleet_session }
