@@ -1,4 +1,6 @@
-// TDD skeleton (E6)
+using System.Globalization;
+using System.Text.Json;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Ordering.Domain.Orders;
@@ -7,6 +9,31 @@ public enum OrderStatus
 {
     PendingPayment, Placed, Accepted, Preparing, Ready, OnTheWay, Delivered,
     CanceledByCustomer, Rejected, Expired, PaymentFailed,
+}
+
+public static class OrderStatusText
+{
+    /// <summary>The contract's UPPER_SNAKE name; the domain enum stays PascalCase.</summary>
+    public static string ToContract(this OrderStatus status) => status switch
+    {
+        OrderStatus.PendingPayment => "PENDING_PAYMENT",
+        OrderStatus.Placed => "PLACED",
+        OrderStatus.Accepted => "ACCEPTED",
+        OrderStatus.Preparing => "PREPARING",
+        OrderStatus.Ready => "READY",
+        OrderStatus.OnTheWay => "ON_THE_WAY",
+        OrderStatus.Delivered => "DELIVERED",
+        OrderStatus.CanceledByCustomer => "CANCELED_BY_CUSTOMER",
+        OrderStatus.Rejected => "REJECTED",
+        OrderStatus.Expired => "EXPIRED",
+        OrderStatus.PaymentFailed => "PAYMENT_FAILED",
+        _ => throw new ArgumentOutOfRangeException(nameof(status)),
+    };
+
+    /// <summary>Terminal states: nothing follows them.</summary>
+    public static bool IsTerminal(this OrderStatus status)
+        => status is OrderStatus.Delivered or OrderStatus.Rejected or OrderStatus.Expired
+            or OrderStatus.CanceledByCustomer or OrderStatus.PaymentFailed;
 }
 
 public sealed record OrderEvent(Guid Id, Guid OrderId, OrderStatus? From, OrderStatus To, string Actor,
@@ -19,26 +46,282 @@ public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid Res
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
     int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline);
 
+/// <summary>
+/// B-33. The state machine lives here: only these methods change a status, and each legal transition
+/// appends an <see cref="OrderEvent"/> row and raises one integration event for the outbox.
+/// </summary>
 public sealed class Order : AggregateRoot<Guid>
 {
+    public const string ActorCustomer = "customer";
+    public const string ActorRestaurant = "restaurant";
+    public const string ActorSystem = "system";
+    public const string ActorCourier = "courier";
+    public const string Cash = "cash";
+    public const string CashDue = "cash_due";
+    public const string CashCollected = "cash_collected";
+    public const int MaxPrepMinutes = 180;
+
+    private readonly List<OrderLine> _lines = [];
+    private readonly List<OrderEvent> _events = [];
+
     private Order()
     {
     }
 
+    public string Number { get; private set; } = string.Empty;
+    public Guid CustomerUserId { get; private set; }
+    public Guid RestaurantId { get; private set; }
+    public string RestaurantName { get; private set; } = string.Empty;
+    public double RestaurantLat { get; private set; }
+    public double RestaurantLng { get; private set; }
+    public GeoPoint RestaurantLocation => GeoPoint.Create(RestaurantLat, RestaurantLng).Value;
+    public decimal CommissionPercent { get; private set; }
     public OrderStatus Status { get; private set; }
     public int Step { get; private set; }
+    public string PayMethod { get; private set; } = Cash;
+    public string PaymentStatus { get; private set; } = CashDue;
+    public OrderAddress Address { get; private set; } = null!;
+    public IReadOnlyList<OrderLine> Lines => _lines.AsReadOnly();
+    public string RecipientName { get; private set; } = string.Empty;
+    public string RecipientPhone { get; private set; } = string.Empty;
+    public string RecipientMode { get; private set; } = "self";
+    public long ItemsTotal { get; private set; }
+    public long DeliveryFee { get; private set; }
+    public long Discount { get; private set; }
+    public long Total { get; private set; }
+    public int EtaMin { get; private set; }
+    public int EtaMax { get; private set; }
+    public int? PrepMinutes { get; private set; }
+    public DateTimeOffset PlacedAt { get; private set; }
     public DateTimeOffset AcceptDeadline { get; private set; }
-    public IReadOnlyList<OrderEvent> Events => throw new NotImplementedException();
+    public DateTimeOffset? AcceptedAt { get; private set; }
+    public DateTimeOffset? ReadyAt { get; private set; }
+    public DateTimeOffset? HandedOverAt { get; private set; }
+    public DateTimeOffset? DeliveredAt { get; private set; }
+    public DateTimeOffset? ClosedAt { get; private set; }
+    public string? CancelReasonId { get; private set; }
+    public string? CancelText { get; private set; }
+    public string? RejectReasonId { get; private set; }
+    public string? RejectReasonLabel { get; private set; }
+    public string? Note { get; private set; }
+    public DateTimeOffset? RatedAt { get; private set; }
+    public IReadOnlyList<OrderEvent> Events => _events.AsReadOnly();
 
-    public static Order Place(OrderPlacement placement) => throw new NotImplementedException();
+    public static Order Place(OrderPlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        var order = new Order
+        {
+            Id = Ids.New(),
+            Number = placement.Number,
+            CustomerUserId = placement.CustomerUserId,
+            RestaurantId = placement.RestaurantId,
+            RestaurantName = placement.RestaurantName,
+            RestaurantLat = placement.RestaurantLocation.Lat,
+            RestaurantLng = placement.RestaurantLocation.Lng,
+            CommissionPercent = placement.CommissionPercent,
+            Address = placement.Address,
+            RecipientName = placement.RecipientName,
+            RecipientPhone = placement.RecipientPhone,
+            RecipientMode = placement.RecipientMode,
+            ItemsTotal = placement.ItemsTotal,
+            DeliveryFee = placement.DeliveryFee,
+            Discount = placement.Discount,
+            Total = placement.Total,
+            EtaMin = placement.EtaMin,
+            EtaMax = placement.EtaMax,
+            Note = placement.Note,
+            PlacedAt = placement.PlacedAt,
+            AcceptDeadline = placement.AcceptDeadline,
+            Status = OrderStatus.Placed,
+            Step = 0,
+            PayMethod = Cash,
+            PaymentStatus = CashDue,
+        };
+        order._lines.AddRange(placement.Lines);
+        order.Record(null, OrderStatus.Placed, ActorCustomer, placement.PlacedAt);
+        order.Raise(new OrderPlaced(Ids.New(), placement.PlacedAt, order.Id, order.RestaurantId, order.CustomerUserId));
+        return order;
+    }
 
-    public Result Accept(int prepMinutes, int routeMinutes, DateTimeOffset now) => throw new NotImplementedException();
-    public Result Extend(int addMinutes, DateTimeOffset now) => throw new NotImplementedException();
-    public Result Reject(string reasonId, string label, DateTimeOffset now) => throw new NotImplementedException();
-    public Result CancelByRestaurant(string reasonId, string label, DateTimeOffset now) => throw new NotImplementedException();
-    public Result MarkReady(DateTimeOffset now) => throw new NotImplementedException();
-    public Result HandOver(DateTimeOffset now) => throw new NotImplementedException();
-    public Result CancelByCustomer(string reasonId, string? text, DateTimeOffset now) => throw new NotImplementedException();
-    public Result Expire(DateTimeOffset now) => throw new NotImplementedException();
-    public Result Deliver(bool cashCollected, DateTimeOffset now) => throw new NotImplementedException();
+    /// <summary>Accepted and preparing start together (owner decision): two event rows, one status.</summary>
+    public Result Accept(int prepMinutes, int routeMinutes, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.Placed)
+        {
+            return OrderingErrors.AlreadyAnswered;
+        }
+
+        if (now >= AcceptDeadline)
+        {
+            return OrderingErrors.OrderExpired;
+        }
+
+        if (prepMinutes is < 5 or > 120 || routeMinutes < 0)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        var data = JsonSerializer.Serialize(new { prepMinutes });
+        Record(OrderStatus.Placed, OrderStatus.Accepted, ActorRestaurant, now, data);
+        Record(OrderStatus.Accepted, OrderStatus.Preparing, ActorRestaurant, now, data);
+        Status = OrderStatus.Preparing;
+        PrepMinutes = prepMinutes;
+        AcceptedAt = now;
+        EtaMin = prepMinutes + routeMinutes;
+        EtaMax = EtaMin + 10;
+        Step = 2;
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
+    public Result Extend(int addMinutes, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.Preparing)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        if (addMinutes is < 1 or > 30)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        if ((PrepMinutes ?? 0) + addMinutes > MaxPrepMinutes)
+        {
+            return OrderingErrors.PrepTooLong;
+        }
+
+        PrepMinutes += addMinutes;
+        EtaMin += addMinutes;
+        EtaMax += addMinutes;
+        Record(OrderStatus.Preparing, OrderStatus.Preparing, ActorRestaurant, now, JsonSerializer.Serialize(new { addMinutes }));
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
+    public Result Reject(string reasonId, string label, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.Placed)
+        {
+            return OrderingErrors.AlreadyAnswered;
+        }
+
+        Record(OrderStatus.Placed, OrderStatus.Rejected, ActorRestaurant, now, JsonSerializer.Serialize(new { reasonId }));
+        Status = OrderStatus.Rejected;
+        RejectReasonId = reasonId;
+        RejectReasonLabel = label;
+        ClosedAt = now;
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
+    public Result CancelByRestaurant(string reasonId, string label, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.Preparing)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        Record(OrderStatus.Preparing, OrderStatus.Rejected, ActorRestaurant, now, JsonSerializer.Serialize(new { reasonId }));
+        Status = OrderStatus.Rejected;
+        RejectReasonId = reasonId;
+        RejectReasonLabel = label;
+        ClosedAt = now;
+        Raise(new OrderCanceled(Ids.New(), now, Id, RestaurantId, CustomerUserId, ActorRestaurant, reasonId));
+        return Result.Success();
+    }
+
+    public Result MarkReady(DateTimeOffset now)
+    {
+        if (Status != OrderStatus.Preparing)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        Record(OrderStatus.Preparing, OrderStatus.Ready, ActorRestaurant, now);
+        Status = OrderStatus.Ready;
+        ReadyAt = now;
+        Step = 2;
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
+    public Result HandOver(DateTimeOffset now)
+    {
+        if (Status != OrderStatus.Ready)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        Record(OrderStatus.Ready, OrderStatus.OnTheWay, ActorRestaurant, now);
+        Status = OrderStatus.OnTheWay;
+        HandedOverAt = now;
+        Step = 3;
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
+    public Result CancelByCustomer(string reasonId, string? text, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.Placed)
+        {
+            return OrderingErrors.CancelNotAllowed;
+        }
+
+        Record(OrderStatus.Placed, OrderStatus.CanceledByCustomer, ActorCustomer, now, JsonSerializer.Serialize(new { reasonId }));
+        Status = OrderStatus.CanceledByCustomer;
+        CancelReasonId = reasonId;
+        CancelText = text;
+        ClosedAt = now;
+        Raise(new OrderCanceled(Ids.New(), now, Id, RestaurantId, CustomerUserId, ActorCustomer, reasonId));
+        return Result.Success();
+    }
+
+    public Result Expire(DateTimeOffset now)
+    {
+        if (Status != OrderStatus.Placed || now < AcceptDeadline)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        Record(OrderStatus.Placed, OrderStatus.Expired, ActorSystem, now);
+        Status = OrderStatus.Expired;
+        ClosedAt = now;
+        Raise(new OrderExpired(Ids.New(), now, Id, RestaurantId, CustomerUserId));
+        return Result.Success();
+    }
+
+    /// <summary>Courier delivery (E7); the cash state closes the payment here.</summary>
+    public Result Deliver(bool cashCollected, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.OnTheWay)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        Record(OrderStatus.OnTheWay, OrderStatus.Delivered, ActorCourier, now);
+        Status = OrderStatus.Delivered;
+        DeliveredAt = now;
+        ClosedAt = now;
+        Step = 4;
+        if (cashCollected && PayMethod == Cash)
+        {
+            PaymentStatus = CashCollected;
+        }
+
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
+    public void MarkRated(DateTimeOffset now) => RatedAt = now;
+
+    private void Record(OrderStatus? from, OrderStatus to, string actor, DateTimeOffset now, string? data = null)
+        => _events.Add(new OrderEvent(Ids.New(), Id, from, to, actor, null, now, data));
+
+    private void RaiseStatus(DateTimeOffset now)
+        => Raise(new OrderStatusChanged(Ids.New(), now, Id, RestaurantId, CustomerUserId, Status.ToContract(), EtaMin, EtaMax));
+
+    public override string ToString()
+        => string.Create(CultureInfo.InvariantCulture, $"{Number} ({Status})");
 }

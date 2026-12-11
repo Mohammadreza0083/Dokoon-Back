@@ -7,7 +7,9 @@ public sealed record MenuItem(Guid Id, Guid RestaurantId, string Title, long Pri
 public sealed record OptionGroup(Guid Id, int Min, int Max, IReadOnlyList<MenuOption> Options);
 public sealed record MenuOption(Guid Id, string Title, long PriceDelta, bool Available = true);
 public sealed record DraftLine(Guid FoodId, int Qty, IReadOnlyList<Guid> OptionIds);
-public sealed record PricedLine(Guid FoodId, string Title, int Qty, long UnitPrice, long Total, bool Available, IReadOnlyList<Guid> OptionIds);
+public sealed record PricedLine(Guid FoodId, string Title, int Qty, long UnitPrice, long Total, bool Available, IReadOnlyList<Guid> OptionIds,
+    IReadOnlyList<PricedOption>? Options = null);
+public sealed record PricedOption(Guid Id, string Title, long PriceDelta);
 public sealed record PricedCart(IReadOnlyList<PricedLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total);
 
 /// <summary>
@@ -75,7 +77,8 @@ public static class OrderPricer
 
             var unitPrice = item.Price + chosen.Sum(option => option.PriceDelta);
             priced.Add(new PricedLine(item.Id, item.Title, line.Qty, unitPrice, unitPrice * line.Qty,
-                item.Available && chosen.All(option => option.Available), selected.ToArray()));
+                item.Available && chosen.All(option => option.Available), selected.ToArray(),
+                chosen.Select(option => new PricedOption(option.Id, option.Title, option.PriceDelta)).ToArray()));
         }
 
         var itemsTotal = priced.Where(line => line.Available).Sum(line => line.Total);

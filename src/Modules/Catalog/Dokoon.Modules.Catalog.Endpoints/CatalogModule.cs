@@ -58,10 +58,6 @@ public sealed class CatalogModule : IModule
         services.AddScoped<IAuthorizationHandler, ManagedRestaurantAuthorization>();
         services.AddAuthorizationBuilder().AddPolicy(ManagedRestaurantRequirement.Policy,
             policy => policy.RequireAuthenticatedUser().AddRequirements(new ManagedRestaurantRequirement()));
-        services.AddOptions<RestaurantPanelOptions>().BindConfiguration("Ordering")
-            .Validate(options => options.AcceptTimeoutSec > 0, "Ordering:AcceptTimeoutSec must be positive.")
-            .ValidateOnStart();
-        services.AddSingleton(sp => sp.GetRequiredService<IOptions<RestaurantPanelOptions>>().Value);
     }
 
     /// <inheritdoc />

@@ -1,19 +1,51 @@
-// TDD skeleton (E6)
+using System.Globalization;
+using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Customers.Contracts;
+using Dokoon.Modules.Geo.Contracts;
+using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Domain.Orders;
+using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Ordering.Infrastructure;
 
-public sealed class OrderCheckoutEvaluator : IOrderCheckoutEvaluator
+/// <summary>Strict checkout evaluation for placement, reusing the quote rules.</summary>
+public sealed class OrderCheckoutEvaluator(IRestaurantCatalog catalog, ICustomerAddressQuery addresses,
+    IServiceAreaQuery areas, IPaymentAvailability payment, IPromotionPricing promotions) : IOrderCheckoutEvaluator
 {
-    public Task<Result<EvaluatedCheckout>> EvaluateAsync(Guid userId, CheckoutDraft draft, CancellationToken ct)
-        => throw new NotImplementedException();
+    public async Task<Result<EvaluatedCheckout>> EvaluateAsync(Guid userId, CheckoutDraft draft, CancellationToken ct)
+    {
+        var evaluated = await CheckoutEvaluation.EvaluateAsync(userId, draft, catalog, addresses, areas, payment,
+            promotions, ct);
+        if (evaluated.IsFailure)
+        {
+            return evaluated.Error;
+        }
+
+        var details = await catalog.OrderInfoAsync(evaluated.Value.Restaurant.Id, ct);
+        return details is null
+            ? CommonErrors.NotFound
+            : new EvaluatedCheckout(evaluated.Value.Quote, evaluated.Value.Restaurant, details, evaluated.Value.Address);
+    }
 }
 
-public sealed class OrderPlacementWriter : IOrderPlacementWriter
+/// <summary>Allocates the next order number and stages the aggregate; the unit of work commits it.</summary>
+public sealed class OrderPlacementWriter(OrderingDbContext db) : IOrderPlacementWriter
 {
-    public Task<string> NextNumberAsync(CancellationToken ct) => throw new NotImplementedException();
+    public async Task<string> NextNumberAsync(CancellationToken ct)
+    {
+        var number = await db.Database
+            .SqlQuery<long>($"SELECT nextval('ordering.order_number_seq') AS \"Value\"")
+            .SingleAsync(ct);
+        return number.ToString(CultureInfo.InvariantCulture);
+    }
 
-    public Task<Guid> AddAsync(OrderPlacement placement, CancellationToken ct) => throw new NotImplementedException();
+    public async Task<Guid> AddAsync(OrderPlacement placement, CancellationToken ct)
+    {
+        var order = Order.Place(placement);
+        await db.Orders.AddAsync(order, ct);
+        return order.Id;
+    }
 }

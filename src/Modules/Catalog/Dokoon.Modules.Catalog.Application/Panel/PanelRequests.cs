@@ -3,6 +3,7 @@ using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Domain;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
 using Dokoon.Modules.Identity.Contracts;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -92,13 +93,8 @@ public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestau
     }
 }
 
-public sealed class RestaurantPanelOptions
-{
-    public int AcceptTimeoutSec { get; set; } = 600;
-}
-
 public sealed class PanelHandlers(
-    IManagedRestaurants restaurants, IUserDirectory users, CatalogLocationResolver locations, RestaurantPanelOptions settings,
+    IManagedRestaurants restaurants, IUserDirectory users, CatalogLocationResolver locations, IOrderPolicyInfo orderPolicy,
     Dokoon.Modules.Onboarding.Contracts.IRestaurantPayoutInfo payouts)
     : IQueryHandler<GetPanelProfileQuery, Result<RestaurantProfileDto>>,
       ICommandHandler<UpdatePanelProfileCommand, Result<RestaurantProfileDto>>,
@@ -200,7 +196,7 @@ public sealed class PanelHandlers(
     }
 
     private RestaurantSettingsDto Settings(Restaurant restaurant)
-        => new(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax, settings.AcceptTimeoutSec);
+        => new(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax, orderPolicy.AcceptTimeoutSec);
 
     private static RestaurantHourDto[] Hours(WeeklySchedule schedule)
         => schedule.Days.Select(day => new RestaurantHourDto(day.Day, day.Open,

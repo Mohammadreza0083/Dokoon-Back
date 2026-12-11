@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Infrastructure;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -33,7 +34,9 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IPromotionPricing, PromotionPricing>();
         services.AddOptions<AcceptDeadlineOptions>().BindConfiguration("Ordering");
         services.AddSingleton<IValidateOptions<AcceptDeadlineOptions>, AcceptDeadlineOptionsValidator>();
-        services.AddSingleton<IAcceptDeadlinePolicy, AcceptDeadlinePolicy>();
+        services.AddSingleton<AcceptDeadlinePolicy>();
+        services.AddSingleton<IAcceptDeadlinePolicy>(sp => sp.GetRequiredService<AcceptDeadlinePolicy>());
+        services.AddSingleton<IOrderPolicyInfo>(sp => sp.GetRequiredService<AcceptDeadlinePolicy>());
         services.AddScoped<IOrderCheckoutEvaluator, OrderCheckoutEvaluator>();
         services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
     }
@@ -42,5 +45,6 @@ public sealed class OrderingModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         CheckoutEndpoints.Map(v1);
+        OrderEndpoints.Map(v1);
     }
 }
