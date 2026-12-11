@@ -34,5 +34,6 @@ public sealed class OrderingModule : IModule
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
+        CheckoutEndpoints.Map(v1);
     }
 }
