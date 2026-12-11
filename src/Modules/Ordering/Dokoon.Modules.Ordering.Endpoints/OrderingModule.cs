@@ -2,6 +2,7 @@ using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Infrastructure;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -9,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Ordering.Endpoints;
 
@@ -29,6 +31,11 @@ public sealed class OrderingModule : IModule
         services.AddSingleton<IRouteEstimator, RouteEstimator>();
         services.AddScoped<IPaymentAvailability, PaymentAvailability>();
         services.AddScoped<IPromotionPricing, PromotionPricing>();
+        services.AddOptions<AcceptDeadlineOptions>().BindConfiguration("Ordering");
+        services.AddSingleton<IValidateOptions<AcceptDeadlineOptions>, AcceptDeadlineOptionsValidator>();
+        services.AddSingleton<IAcceptDeadlinePolicy, AcceptDeadlinePolicy>();
+        services.AddScoped<IOrderCheckoutEvaluator, OrderCheckoutEvaluator>();
+        services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
     }
 
     /// <inheritdoc />
