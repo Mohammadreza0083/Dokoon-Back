@@ -94,7 +94,7 @@ public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestau
 
 public sealed class RestaurantPanelOptions
 {
-    public int AcceptTimeoutSec { get; set; } = 180;
+    public int AcceptTimeoutSec { get; set; } = 600;
 }
 
 public sealed class PanelHandlers(

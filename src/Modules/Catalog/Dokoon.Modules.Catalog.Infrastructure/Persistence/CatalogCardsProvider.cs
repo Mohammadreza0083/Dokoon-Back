@@ -3,10 +3,12 @@ using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Catalog.Infrastructure.Persistence;
 
-public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentation presentation, IDeliveryFeePolicy delivery, TimeProvider clock)
+public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentation presentation, IDeliveryFeePolicy delivery,
+    IOptions<CatalogOptions> options, TimeProvider clock)
     : IRestaurantCatalog, IRestaurantCards
 {
     public Task<bool> IsVisibleAsync(Guid restaurantId, CancellationToken ct)
@@ -47,12 +49,29 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
         return rows.ToDictionary(r => r.Restaurant.Id, r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved));
     }
 
+    /// <summary>Same radius rule as the customer list: the straight-line distance to the restaurant is within the limit.</summary>
     public Task<bool> DeliversToAsync(Guid restaurantId, GeoPoint point, CancellationToken ct)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(point);
+        var maxKm = options.Value.MaxDeliveryKm;
+        return db.Restaurants.AsNoTracking().Apply(new VisibleRestaurant(restaurantId))
+            .AnyAsync(r => CatalogSql.DistanceKm(r.Lat, r.Lng, point.Lat, point.Lng) <= maxKm, ct);
+    }
 
     public Task<Guid?> RestaurantOfManagerAsync(Guid managerUserId, CancellationToken ct)
-        => throw new NotImplementedException();
+        => db.Restaurants.AsNoTracking()
+            .Where(r => r.ManagerUserId == managerUserId && r.DeletedAt == null)
+            .Select(r => (Guid?)r.Id)
+            .SingleOrDefaultAsync(ct);
 
-    public Task<RestaurantOrderInfo?> OrderInfoAsync(Guid restaurantId, CancellationToken ct)
-        => throw new NotImplementedException();
+    public async Task<RestaurantOrderInfo?> OrderInfoAsync(Guid restaurantId, CancellationToken ct)
+    {
+        var row = await db.Restaurants.AsNoTracking()
+            .Where(r => r.Id == restaurantId && r.DeletedAt == null)
+            .Select(r => new { r.Name, r.Phone, r.Lat, r.Lng, r.AddressText })
+            .SingleOrDefaultAsync(ct);
+        return row is null
+            ? null
+            : new RestaurantOrderInfo(row.Name, row.Phone ?? string.Empty, GeoPoint.Create(row.Lat, row.Lng).Value, row.AddressText);
+    }
 }

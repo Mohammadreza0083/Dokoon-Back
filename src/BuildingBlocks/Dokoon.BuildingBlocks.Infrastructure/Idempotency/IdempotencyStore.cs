@@ -44,5 +44,9 @@ public sealed class IdempotencyStore(PlatformDbContext db, TimeProvider clock) :
             .ExecuteUpdateAsync(
                 s => s.SetProperty(x => x.StatusCode, statusCode).SetProperty(x => x.ResponseBody, responseBody), ct);
 
-    public Task ReleaseAsync(string scope, string key, CancellationToken ct) => throw new NotImplementedException();
+    /// <summary>Frees an unfinished claim; a completed response stays for replay.</summary>
+    public Task ReleaseAsync(string scope, string key, CancellationToken ct)
+        => db.IdempotencyKeys
+            .Where(x => x.Scope == scope && x.Key == key && x.StatusCode == null)
+            .ExecuteDeleteAsync(ct);
 }
