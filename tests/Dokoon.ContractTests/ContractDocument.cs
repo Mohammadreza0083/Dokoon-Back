@@ -13,7 +13,13 @@ public sealed class ContractDocument
     private const string OpenApiRef = "#/components/schemas/";
     private readonly JsonObject _schemas;
 
-    private ContractDocument(JsonObject schemas) => _schemas = schemas;
+    private readonly JsonObject _paths;
+
+    private ContractDocument(JsonObject schemas, JsonObject paths)
+    {
+        _schemas = schemas;
+        _paths = paths;
+    }
 
     public static ContractDocument Load(string name)
     {
@@ -28,7 +34,7 @@ public sealed class ContractDocument
         var document = ToJson(yaml.Documents[0].RootNode)!.AsObject();
         var schemas = document["components"]!["schemas"]!.AsObject();
         StripAnnotations(schemas, isPropertyMap: true);
-        return new ContractDocument(schemas);
+        return new ContractDocument(schemas, document["paths"]!.AsObject());
     }
 
     /// <summary>OpenAPI 3.0 "nullable: true" is "type: [t, null]" in JSON Schema 2020-12.</summary>
@@ -95,6 +101,19 @@ public sealed class ContractDocument
         var schema = JsonSchema.FromText(wrapper.ToJsonString());
         using var element = JsonDocument.Parse(instance.ToJsonString());
         return schema.Evaluate(element.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+    }
+
+    public EvaluationResults ValidateResponse(string path, string verb, string status, JsonNode instance)
+    {
+        var response = _paths[path]?[verb]?["responses"]?[status]?["content"]?["application/json"]?["schema"]
+            ?? throw new ArgumentException($"The contract has no JSON response for {verb} {path} ({status}).", nameof(path));
+        var normalized = response.DeepClone();
+        StripAnnotations(normalized);
+        var schema = normalized.AsObject();
+        schema["$defs"] = _schemas.DeepClone();
+        var json = schema.ToJsonString().Replace(OpenApiRef, "#/$defs/", StringComparison.Ordinal);
+        using var element = JsonDocument.Parse(instance.ToJsonString());
+        return JsonSchema.FromText(json).Evaluate(element.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
     }
 
     private static JsonNode? ToJson(YamlNode node) => node switch

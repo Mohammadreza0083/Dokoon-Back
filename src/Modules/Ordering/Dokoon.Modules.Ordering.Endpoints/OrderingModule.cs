@@ -5,6 +5,7 @@ using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Application.CustomerOrders;
+using Dokoon.Modules.Ordering.Application.RestaurantOrders;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Infrastructure;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
@@ -43,6 +44,7 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
         services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
         services.AddScoped<IActiveOrders, ActiveOrders>();
+        services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
         services.AddOutboxDispatcher<OrderingDbContext>();
     }
 
