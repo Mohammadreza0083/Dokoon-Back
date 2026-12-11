@@ -1,0 +1,362 @@
+{
+  "docTypes": [
+    {
+      "audience": "restaurant",
+      "key": "business-license",
+      "label": "\u062c\u0648\u0627\u0632 \u06a9\u0633\u0628",
+      "required": true,
+      "stage": "registration",
+      "accept": [
+        "image/png"
+      ],
+      "maxMb": 5
+    },
+    {
+      "audience": "restaurant",
+      "key": "owner-national-id-card",
+      "label": "\u06a9\u0627\u0631\u062a \u0645\u0644\u06cc \u0645\u0627\u0644\u06a9",
+      "required": true,
+      "stage": "registration",
+      "accept": [
+        "image/png"
+      ],
+      "maxMb": 5
+    },
+    {
+      "audience": "restaurant",
+      "key": "health-permit",
+      "label": "\u0645\u062c\u0648\u0632 \u0628\u0647\u062f\u0627\u0634\u062a",
+      "required": false,
+      "stage": "later",
+      "accept": [
+        "image/png"
+      ],
+      "maxMb": 5
+    },
+    {
+      "audience": "courier",
+      "key": "national-id-card",
+      "label": "\u06a9\u0627\u0631\u062a \u0645\u0644\u06cc",
+      "required": true,
+      "stage": "registration",
+      "accept": [
+        "image/png"
+      ],
+      "maxMb": 5
+    },
+    {
+      "audience": "courier",
+      "key": "driving-license",
+      "label": "\u06af\u0648\u0627\u0647\u06cc\u0646\u0627\u0645\u0647",
+      "required": true,
+      "stage": "registration",
+      "accept": [
+        "image/png"
+      ],
+      "maxMb": 5
+    },
+    {
+      "audience": "courier",
+      "key": "vehicle-card",
+      "label": "\u06a9\u0627\u0631\u062a \u0648\u0633\u06cc\u0644\u0647 \u0646\u0642\u0644\u06cc\u0647",
+      "required": true,
+      "stage": "registration",
+      "accept": [
+        "image/png"
+      ],
+      "maxMb": 5
+    },
+    {
+      "audience": "courier",
+      "key": "criminal-record",
+      "label": "\u06af\u0648\u0627\u0647\u06cc \u0639\u062f\u0645 \u0633\u0648\u0621 \u067e\u06cc\u0634\u06cc\u0646\u0647",
+      "required": true,
+      "stage": "registration",
+      "accept": [
+        "image/png"
+      ],
+      "maxMb": 5
+    }
+  ],
+  "restaurants": [
+    {
+      "phone": "09120000001",
+      "status": "active",
+      "name": "Dev Kitchen 01",
+      "sheba": "IR890000000000000012344567",
+      "documents": [
+        {
+          "docType": "business-license",
+          "status": "approved"
+        },
+        {
+          "docType": "owner-national-id-card",
+          "status": "approved"
+        }
+      ]
+    },
+    {
+      "phone": "09120000002",
+      "status": "active",
+      "name": "Dev Kitchen 02",
+      "sheba": "IR890000000000000012344567",
+      "documents": [
+        {
+          "docType": "business-license",
+          "status": "approved"
+        },
+        {
+          "docType": "owner-national-id-card",
+          "status": "approved"
+        }
+      ]
+    },
+    {
+      "phone": "09120000003",
+      "status": "active",
+      "name": "Dev Kitchen 03",
+      "sheba": "IR890000000000000012344567",
+      "documents": [
+        {
+          "docType": "business-license",
+          "status": "approved"
+        },
+        {
+          "docType": "owner-national-id-card",
+          "status": "approved"
+        }
+      ]
+    },
+    {
+      "phone": "09120000011",
+      "status": "pending",
+      "name": "Dev Kitchen 11",
+      "sheba": "IR890000000000000012344567",
+      "documents": [
+        {
+          "docType": "business-license",
+          "status": "waiting"
+        },
+        {
+          "docType": "owner-national-id-card",
+          "status": "waiting"
+        }
+      ]
+    },
+    {
+      "phone": "09120000012",
+      "status": "needs_docs",
+      "name": "Dev Kitchen 12",
+      "sheba": "IR890000000000000012344567",
+      "documents": [
+        {
+          "docType": "business-license",
+          "status": "waiting"
+        }
+      ]
+    },
+    {
+      "phone": "09120000013",
+      "status": "rejected",
+      "name": "Dev Kitchen 13",
+      "sheba": "IR890000000000000012344567",
+      "rejectReason": "Blurry business license photo",
+      "documents": [
+        {
+          "docType": "business-license",
+          "status": "rejected"
+        }
+      ]
+    },
+    {
+      "phone": "09120000014",
+      "status": "new"
+    }
+  ],
+  "couriers": [
+    {
+      "phone": "09130000001",
+      "status": "approved",
+      "name": "Dev Courier 01",
+      "nationalId": "1234567814",
+      "plate": "DEV-01",
+      "sheba": "IR890000000000000012344567",
+      "vehicleType": "motorcycle",
+      "documents": [
+        {
+          "docType": "national-id-card",
+          "status": "approved"
+        },
+        {
+          "docType": "driving-license",
+          "status": "approved",
+          "expiresInDays": 20
+        },
+        {
+          "docType": "vehicle-card",
+          "status": "approved"
+        },
+        {
+          "docType": "criminal-record",
+          "status": "approved"
+        }
+      ]
+    },
+    {
+      "phone": "09130000002",
+      "status": "pending",
+      "name": "Dev Courier 02",
+      "nationalId": "1234567822",
+      "plate": "DEV-02",
+      "sheba": "IR890000000000000012344567",
+      "vehicleType": "motorcycle",
+      "documents": [
+        {
+          "docType": "national-id-card",
+          "status": "waiting"
+        },
+        {
+          "docType": "driving-license",
+          "status": "waiting"
+        },
+        {
+          "docType": "vehicle-card",
+          "status": "waiting"
+        },
+        {
+          "docType": "criminal-record",
+          "status": "waiting"
+        }
+      ]
+    },
+    {
+      "phone": "09130000003",
+      "status": "rejected",
+      "name": "Dev Courier 03",
+      "nationalId": "1234567830",
+      "plate": "DEV-03",
+      "sheba": "IR890000000000000012344567",
+      "vehicleType": "motorcycle",
+      "rejectReason": "Document unreadable",
+      "documents": [
+        {
+          "docType": "national-id-card",
+          "status": "rejected"
+        }
+      ]
+    },
+    {
+      "phone": "09130000004",
+      "status": "approved",
+      "name": "Dev Courier 04",
+      "nationalId": "1234567849",
+      "plate": "DEV-04",
+      "sheba": "IR890000000000000012344567",
+      "vehicleType": "car",
+      "documents": [
+        {
+          "docType": "national-id-card",
+          "status": "approved"
+        },
+        {
+          "docType": "driving-license",
+          "status": "approved"
+        },
+        {
+          "docType": "vehicle-card",
+          "status": "approved",
+          "expiresInDays": -1
+        },
+        {
+          "docType": "criminal-record",
+          "status": "approved"
+        }
+      ]
+    },
+    {
+      "phone": "09130000005",
+      "status": "approved",
+      "name": "Dev Courier 05",
+      "nationalId": "1234567857",
+      "plate": "DEV-05",
+      "sheba": "IR890000000000000012344567",
+      "vehicleType": "motorcycle",
+      "documents": [
+        {
+          "docType": "national-id-card",
+          "status": "approved"
+        },
+        {
+          "docType": "driving-license",
+          "status": "approved"
+        },
+        {
+          "docType": "vehicle-card",
+          "status": "approved"
+        },
+        {
+          "docType": "criminal-record",
+          "status": "approved"
+        }
+      ],
+      "shebaChange": {
+        "status": "pending",
+        "newSheba": "IR580000000000000098765432"
+      }
+    },
+    {
+      "phone": "09130000009",
+      "status": "new"
+    }
+  ],
+  "fleets": [
+    {
+      "phone": "09140000001",
+      "name": "Dev Taxi",
+      "type": "taxi",
+      "status": "active",
+      "drivers": [
+        {
+          "phone": "09140000011",
+          "name": "Dev Driver 11",
+          "vehicleType": "car",
+          "active": true
+        },
+        {
+          "phone": "09140000012",
+          "name": "Dev Driver 12",
+          "vehicleType": "car",
+          "active": false
+        }
+      ]
+    },
+    {
+      "phone": "09140000002",
+      "name": "Dev Motor Team",
+      "type": "motor_team",
+      "status": "active",
+      "drivers": [
+        {
+          "phone": "09140000021",
+          "name": "Dev Driver 21",
+          "vehicleType": "motorcycle",
+          "active": true
+        }
+      ]
+    },
+    {
+      "phone": "09140000003",
+      "name": "Dev Paused Fleet",
+      "type": "taxi",
+      "status": "suspended",
+      "drivers": [
+        {
+          "phone": "09140000031",
+          "name": "Dev Driver 31",
+          "vehicleType": "car",
+          "active": true
+        }
+      ]
+    }
+  ]
+}

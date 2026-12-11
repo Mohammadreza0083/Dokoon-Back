@@ -7,6 +7,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
