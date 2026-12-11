@@ -1,9 +1,12 @@
+using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Onboarding.Application.Abstractions;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Onboarding.Infrastructure.Partners;
 using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
+using Mediator;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,12 +27,14 @@ public sealed class OnboardingModule : IModule
             configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
             OnboardingDbContext.SchemaName,
             typeof(OnboardingDbContext).Assembly));
+        services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OnboardingDbContext>(sp.GetRequiredService<OnboardingDbContext>()));
+        services.AddScoped<IRestaurantApplications, RestaurantApplications>();
+        services.AddScoped<IPartnerDocuments, PartnerDocuments>();
         services.AddScoped<IPartnerStatusQuery, PartnerStatusQuery>();
+        services.AddScoped<IRestaurantPayoutInfo, RestaurantPayoutInfo>();
         services.AddOutboxDispatcher<OnboardingDbContext>();
     }
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1)
-    {
-    }
+    public void MapEndpoints(IEndpointRouteBuilder v1) => OnboardingEndpoints.Map(v1);
 }

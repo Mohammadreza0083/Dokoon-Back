@@ -21,7 +21,9 @@ public sealed record RestaurantHourInput(int? Day, bool? Open, string? From, str
 public sealed record RestaurantSettingsInput(bool? AllowCash, bool? AllowExtras, int? EtaMin, int? EtaMax);
 
 public sealed record RestaurantProfileDto(Guid Id, string Name, string PhoneMasked, string Address, double Lat, double Lng,
-    double Rating, int ReviewCount, bool Open, decimal CommissionPercent, bool PendingShebaChange);
+    double Rating, int ReviewCount, bool Open, decimal CommissionPercent,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ShebaMasked,
+    bool PendingShebaChange);
 public sealed record RestaurantOpenDto(bool Open);
 public sealed record RestaurantHourDto(int Day, bool Open, string? From, string? To);
 public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int EtaMin, int EtaMax, int AcceptTimeoutSec);
@@ -96,7 +98,8 @@ public sealed class RestaurantPanelOptions
 }
 
 public sealed class PanelHandlers(
-    IManagedRestaurants restaurants, IUserDirectory users, CatalogLocationResolver locations, RestaurantPanelOptions settings)
+    IManagedRestaurants restaurants, IUserDirectory users, CatalogLocationResolver locations, RestaurantPanelOptions settings,
+    Dokoon.Modules.Onboarding.Contracts.IRestaurantPayoutInfo payouts)
     : IQueryHandler<GetPanelProfileQuery, Result<RestaurantProfileDto>>,
       ICommandHandler<UpdatePanelProfileCommand, Result<RestaurantProfileDto>>,
       ICommandHandler<SetRestaurantOpenCommand, Result<RestaurantOpenDto>>,
@@ -190,8 +193,10 @@ public sealed class PanelHandlers(
     {
         var phone = await users.PhoneOfAsync(restaurant.ManagerUserId, ct);
         var masked = phone is { Length: >= 8 } ? phone[..4] + "***" + phone[^4..] : string.Empty;
+        var payout = await payouts.ForManagerAsync(restaurant.ManagerUserId, ct);
         return new RestaurantProfileDto(restaurant.Id, restaurant.Name, masked, restaurant.AddressText, restaurant.Lat, restaurant.Lng,
-            restaurant.Rating, restaurant.ReviewCount, restaurant.IsOpenSwitch, restaurant.CommissionPercent, false);
+            restaurant.Rating, restaurant.ReviewCount, restaurant.IsOpenSwitch, restaurant.CommissionPercent,
+            payout?.ShebaMasked, payout?.PendingShebaChange ?? false);
     }
 
     private RestaurantSettingsDto Settings(Restaurant restaurant)

@@ -144,7 +144,12 @@ public static class DependencyInjection
         services.AddScoped<IIntegrationEventConsumer<SubjectReinstated>, SubjectReinstatedConsumer>();
         // E3 T1: the SubjectSuspended/SubjectReinstated consumers are registered by the implementation.
         services.AddScoped<SessionIssuer>();
-        services.AddScoped<IPartnerStatusReader, PendingPartnerStatusReader>();
+        // The real status comes from Onboarding through its Contracts; a host without that module
+        // (Identity-only integration tests) keeps the historical stand-in instead of failing to build.
+        services.AddScoped<IPartnerStatusReader>(sp =>
+            sp.GetService<Dokoon.Modules.Onboarding.Contracts.IPartnerStatusQuery>() is { } statuses
+                ? new OnboardingPartnerStatusReader(statuses)
+                : new PendingPartnerStatusReader());
         services.AddScoped<IAccessTokenValidator, OpaqueSessionValidator>();
     }
 }
