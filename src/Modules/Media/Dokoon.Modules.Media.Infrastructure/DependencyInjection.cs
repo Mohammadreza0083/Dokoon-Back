@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Media.Application.Abstractions;
+using Dokoon.Modules.Media.Application.UploadImage;
 using Dokoon.Modules.Media.Contracts;
 using Dokoon.Modules.Media.Domain;
 using Dokoon.Modules.Media.Infrastructure.Persistence;

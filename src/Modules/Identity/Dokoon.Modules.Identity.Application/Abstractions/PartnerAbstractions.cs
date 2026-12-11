@@ -3,7 +3,13 @@ namespace Dokoon.Modules.Identity.Application.Abstractions;
 /// <summary>Onboarding status values exactly as the restaurant and courier contracts spell them.</summary>
 public static class PartnerStatuses
 {
+    public const string New = "new";
     public const string Pending = "pending";
+    public const string NeedsDocs = "needs_docs";
+    public const string Rejected = "rejected";
+    public const string Active = "active";
+    public const string Approved = "approved";
+    public const string Suspended = "suspended";
 }
 
 /// <summary>

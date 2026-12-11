@@ -230,6 +230,14 @@ namespace Dokoon.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("phone");
 
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("SignIn")
+                        .HasColumnName("purpose");
+
                     b.HasKey("Id")
                         .HasName("pk_otp_challenges");
 

@@ -1,4 +1,5 @@
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
@@ -21,9 +22,18 @@ public sealed class OtpChallengeRepository(IdentityDbContext db) : IOtpChallenge
             .FirstOrDefaultAsync(ct);
 
     public Task<OtpChallenge?> GetLatestAsync(PhoneNumber phone, CancellationToken ct)
+        => GetLatestAsync(phone, OtpPurpose.SignIn, ct);
+
+    public Task<OtpChallenge?> GetLatestAsync(PhoneNumber phone, OtpPurpose purpose, CancellationToken ct)
         => db.OtpChallenges
             .AsNoTracking()
-            .Where(c => c.Phone == phone.Value && c.ExpiresAt > c.CreatedAt)
+            .Where(c => c.Phone == phone.Value && c.Purpose == purpose && c.ExpiresAt > c.CreatedAt)
+            .OrderByDescending(c => c.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+    public Task<OtpChallenge?> GetLatestForPurposeAsync(PhoneNumber phone, OtpPurpose purpose, CancellationToken ct)
+        => db.OtpChallenges
+            .Where(c => c.Phone == phone.Value && c.Purpose == purpose)
             .OrderByDescending(c => c.CreatedAt)
             .FirstOrDefaultAsync(ct);
 

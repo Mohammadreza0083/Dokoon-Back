@@ -17,7 +17,7 @@ public sealed class SensitivePropertyMasker : ILogEventEnricher
     private static readonly HashSet<string> Secrets = new(StringComparer.OrdinalIgnoreCase)
     {
         "Address", "Token", "AccessToken", "RefreshToken", "Code", "Otp", "OtpCode", "Password", "Secret",
-        "Authorization", "Sheba", "NationalId",
+        "Authorization", "Sheba", "NationalId", "Plate",
     };
 
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)

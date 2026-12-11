@@ -1,6 +1,8 @@
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Onboarding.Contracts;
+using Dokoon.Modules.Onboarding.Infrastructure.Partners;
 using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -22,6 +24,7 @@ public sealed class OnboardingModule : IModule
             configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
             OnboardingDbContext.SchemaName,
             typeof(OnboardingDbContext).Assembly));
+        services.AddScoped<IPartnerStatusQuery, PartnerStatusQuery>();
         services.AddOutboxDispatcher<OnboardingDbContext>();
     }
 

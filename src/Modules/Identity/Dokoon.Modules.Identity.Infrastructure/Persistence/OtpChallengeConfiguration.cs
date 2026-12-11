@@ -1,3 +1,4 @@
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -15,6 +16,8 @@ internal sealed class OtpChallengeConfiguration : IEntityTypeConfiguration<OtpCh
         builder.Property(x => x.CodeHash).HasMaxLength(128).IsRequired();
         builder.Property(x => x.ClientIp).HasMaxLength(45);
         builder.Property(x => x.DeviceId).HasMaxLength(128);
+        // Old rows are sign-in challenges; a step-up code is a separate purpose with its own cooldown.
+        builder.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(16).HasDefaultValue(OtpPurpose.SignIn);
 
         // Attempts are written by the attempt gate with its own UPDATE; the aggregate never saves them.
         builder.Property(x => x.Attempts).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);

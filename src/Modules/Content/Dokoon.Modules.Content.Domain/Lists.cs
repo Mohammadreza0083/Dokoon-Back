@@ -1,18 +1,28 @@
+using System.Text.RegularExpressions;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Content.Domain;
 
+/// <summary>Where the onboarding wizard asks for a document: during registration or later from the panel.</summary>
 public enum DocTypeStage { Registration, Later }
+
 /// <summary>A document a partner uploads during onboarding; the admin manages the list (B-56).</summary>
-public sealed class DocType : AggregateRoot<Guid>
+public sealed partial class DocType : AggregateRoot<Guid>
 {
     /// <summary>Formats a document may have. Uploads re-encode images; PDFs are B-28's concern.</summary>
     public static readonly IReadOnlySet<string> AllowedMimeTypes = new HashSet<string>(StringComparer.Ordinal)
     { "image/jpeg", "image/png", "image/webp", "application/pdf" };
 
+    /// <summary>What the media pipeline can actually ingest today: images only.</summary>
+    public static readonly IReadOnlySet<string> ImageMimeTypes = new HashSet<string>(StringComparer.Ordinal)
+    { "image/jpeg", "image/png", "image/webp" };
+
     public const int MaxLabelLength = 100;
     public const int MaxHintLength = 300;
     public const int MaxSizeMb = 20;
+    public const int MaxImageSizeMb = 5;
+    public const int MaxKeyLength = 40;
+    public const int MinKeyLength = 2;
 
     private DocType() { }
 
@@ -24,6 +34,11 @@ public sealed class DocType : AggregateRoot<Guid>
     public int MaxMb { get; private set; }
     public int SortOrder { get; private set; }
     public bool IsActive { get; private set; }
+
+    /// <summary>Stable ASCII identifier used by seed, logs and tests; the wire id stays the Guid Id.</summary>
+    public string Key { get; private set; } = string.Empty;
+
+    public DocTypeStage Stage { get; private set; }
 
     /// <summary>Active on creation. Throws for an empty label, an unknown mime type, no mime type or a size outside 1..20 MB.</summary>
     public static DocType Create(PartnerAudience audience, string label, string? hint, bool required, IReadOnlyList<string> accept, int maxMb, int sortOrder)
@@ -59,11 +74,56 @@ public sealed class DocType : AggregateRoot<Guid>
     }
 
     // TDD skeleton (E5)
-    public string Key => throw new NotImplementedException();
-    public DocTypeStage Stage => throw new NotImplementedException();
-
+    /// <summary>
+    /// The keyed onboarding API: images only (the media pipeline cannot ingest PDF yet) up to 5 MB,
+    /// an ASCII key and an explicit stage. The legacy overload above stays for existing admin callers.
+    /// </summary>
     public static DocType Create(PartnerAudience audience, string label, string? hint, bool required, IReadOnlyList<string> accept, int maxMb, int sortOrder, string key, DocTypeStage stage = DocTypeStage.Registration)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(accept);
+        if (!Enum.IsDefined(audience))
+        {
+            throw new ArgumentOutOfRangeException(nameof(audience), audience, "Unknown audience.");
+        }
+
+        if (key is null || key.Length is < MinKeyLength or > MaxKeyLength || !KeyPattern().IsMatch(key))
+        {
+            throw new ArgumentException("The key is 2..40 lowercase ASCII letters, digits or dashes.", nameof(key));
+        }
+
+        if (!Enum.IsDefined(stage))
+        {
+            throw new ArgumentOutOfRangeException(nameof(stage), stage, "Unknown stage.");
+        }
+
+        if (accept.Count == 0 || accept.Any(m => !ImageMimeTypes.Contains(m)))
+        {
+            throw new ArgumentException("Accept at least one image type.", nameof(accept));
+        }
+
+        if (maxMb is < 1 or > MaxImageSizeMb)
+        {
+            throw new ArgumentException($"The size limit is 1..{MaxImageSizeMb} MB.", nameof(maxMb));
+        }
+
+        return new DocType
+        {
+            Id = Ids.New(),
+            Audience = audience,
+            Label = Text.Required(label, MaxLabelLength, nameof(label)),
+            Hint = Text.Optional(hint, MaxHintLength, nameof(hint)),
+            Required = required,
+            Accept = accept.Distinct(StringComparer.Ordinal).ToList(),
+            MaxMb = maxMb,
+            SortOrder = sortOrder,
+            IsActive = true,
+            Key = key,
+            Stage = stage,
+        };
+    }
+
+    [GeneratedRegex(@"^[a-z0-9-]{2,40}\z")]
+    private static partial Regex KeyPattern();
 
     public void Deactivate() => IsActive = false;
 }
