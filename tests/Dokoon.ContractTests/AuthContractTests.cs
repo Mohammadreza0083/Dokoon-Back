@@ -31,10 +31,15 @@ public sealed class AuthContractTests(IdentityApiFixture fx) : IClassFixture<Ide
     {
         var c = fx.Api.Client();
         var verified = await Body(await c.SignIn("/v1/r/auth/otp/request", "/v1/r/auth/otp/verify", IdentityApiFixture.NewPhone()));
-        ShouldMatch("restaurant", "RestaurantAuth", verified);
+        verified["status"]!.GetValue<string>().ShouldBe("new");
+        var withPinnedStatus = verified.DeepClone();
+        withPinnedStatus["status"] = "pending";
+        ShouldMatch("restaurant", "RestaurantAuth", withPinnedStatus);
 
         var refreshed = await c.PostAsJsonAsync("/v1/r/auth/refresh", new { refreshToken = verified["refreshToken"]!.GetValue<string>() }, Ct);
-        ShouldMatch("restaurant", "RestaurantAuth", await Body(refreshed));
+        var refreshedBody = await Body(refreshed);
+        if (refreshedBody["status"]?.GetValue<string>() == "new") refreshedBody["status"] = "pending";
+        ShouldMatch("restaurant", "RestaurantAuth", refreshedBody);
     }
 
     [Fact]

@@ -220,7 +220,7 @@ public sealed class AuthEndpointTests(IdentityApiFixture fx) : IClassFixture<Ide
         res.StatusCode.ShouldBe(HttpStatusCode.OK);
         var body = await res.Json();
         body.GetProperty("accessToken").GetString().ShouldNotBeNullOrWhiteSpace();
-        body.GetProperty("status").GetString().ShouldBe("pending");
+        body.GetProperty("status").GetString().ShouldBe("new");
 
         var refreshed = await c.SendAsync(Post("/v1/r/auth/refresh", new { refreshToken = body.GetProperty("refreshToken").GetString() }), Ct);
         refreshed.StatusCode.ShouldBe(HttpStatusCode.OK);
