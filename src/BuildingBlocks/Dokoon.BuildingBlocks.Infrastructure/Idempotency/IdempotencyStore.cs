@@ -1,25 +1,9 @@
+using Dokoon.BuildingBlocks.Application.Idempotency;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.BuildingBlocks.Infrastructure.Idempotency;
 
-public abstract record IdempotencyBegin
-{
-    private IdempotencyBegin()
-    {
-    }
-
-    /// <summary>The caller owns the key and must call CompleteAsync.</summary>
-    public sealed record Started : IdempotencyBegin;
-
-    public sealed record Replay(int StatusCode, string Body) : IdempotencyBegin;
-
-    public sealed record InProgress : IdempotencyBegin;
-
-    /// <summary>The key was already used for a different request.</summary>
-    public sealed record Mismatch : IdempotencyBegin;
-}
-
-public sealed class IdempotencyStore(PlatformDbContext db, TimeProvider clock)
+public sealed class IdempotencyStore(PlatformDbContext db, TimeProvider clock) : IIdempotencyStore
 {
     public const int MaxKeyLength = 128;
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(24);
@@ -59,4 +43,6 @@ public sealed class IdempotencyStore(PlatformDbContext db, TimeProvider clock)
             .Where(x => x.Scope == scope && x.Key == key)
             .ExecuteUpdateAsync(
                 s => s.SetProperty(x => x.StatusCode, statusCode).SetProperty(x => x.ResponseBody, responseBody), ct);
+
+    public Task ReleaseAsync(string scope, string key, CancellationToken ct) => throw new NotImplementedException();
 }

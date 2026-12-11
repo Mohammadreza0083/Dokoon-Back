@@ -46,4 +46,13 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
         var now = clock.GetUtcNow();
         return rows.ToDictionary(r => r.Restaurant.Id, r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved));
     }
+
+    public Task<bool> DeliversToAsync(Guid restaurantId, GeoPoint point, CancellationToken ct)
+        => throw new NotImplementedException();
+
+    public Task<Guid?> RestaurantOfManagerAsync(Guid managerUserId, CancellationToken ct)
+        => throw new NotImplementedException();
+
+    public Task<RestaurantOrderInfo?> OrderInfoAsync(Guid restaurantId, CancellationToken ct)
+        => throw new NotImplementedException();
 }

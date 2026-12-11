@@ -42,5 +42,10 @@
     <ProjectReference Include="..\..\src\Modules\Catalog\Dokoon.Modules.Catalog.Infrastructure\Dokoon.Modules.Catalog.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Catalog\Dokoon.Modules.Catalog.Endpoints\Dokoon.Modules.Catalog.Endpoints.csproj" />
     <ProjectReference Include="..\..\src\Modules\Catalog\Dokoon.Modules.Catalog.Contracts\Dokoon.Modules.Catalog.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Ordering\Dokoon.Modules.Ordering.Domain\Dokoon.Modules.Ordering.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Ordering\Dokoon.Modules.Ordering.Application\Dokoon.Modules.Ordering.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Ordering\Dokoon.Modules.Ordering.Infrastructure\Dokoon.Modules.Ordering.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Ordering\Dokoon.Modules.Ordering.Endpoints\Dokoon.Modules.Ordering.Endpoints.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Ordering\Dokoon.Modules.Ordering.Contracts\Dokoon.Modules.Ordering.Contracts.csproj" />
   </ItemGroup>
 </Project>

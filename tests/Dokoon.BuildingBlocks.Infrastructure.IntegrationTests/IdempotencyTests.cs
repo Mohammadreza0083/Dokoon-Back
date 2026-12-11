@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Idempotency;
 using Dokoon.BuildingBlocks.Infrastructure.Idempotency;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -29,6 +30,38 @@ public sealed class IdempotencyTests(PostgresFixture db) : IAsyncLifetime
         var replay = (await Store().BeginAsync("orders:user-1", key, "hash-a", Ct)).ShouldBeOfType<IdempotencyBegin.Replay>();
         replay.StatusCode.ShouldBe(201);
         replay.Body.ShouldBe("{\"id\":\"o1\"}");
+    }
+
+    [Fact]
+    public async Task A_released_claim_can_start_again()
+    {
+        const string scope = "orders:user-1";
+        var key = Ids.New().ToString();
+        await using var context = PlatformDbContext.Create(db.App);
+        var store = new IdempotencyStore(context, _clock);
+        (await store.BeginAsync(scope, key, "hash-a", Ct)).ShouldBeOfType<IdempotencyBegin.Started>();
+
+        await store.ReleaseAsync(scope, key, Ct);
+
+        (await store.BeginAsync(scope, key, "hash-a", Ct)).ShouldBeOfType<IdempotencyBegin.Started>();
+    }
+
+    [Fact]
+    public async Task Release_preserves_a_completed_response()
+    {
+        const string scope = "orders:user-1";
+        const string response = "{\"id\":\"o1\"}";
+        var key = Ids.New().ToString();
+        await using var context = PlatformDbContext.Create(db.App);
+        var store = new IdempotencyStore(context, _clock);
+        (await store.BeginAsync(scope, key, "hash-a", Ct)).ShouldBeOfType<IdempotencyBegin.Started>();
+        await store.CompleteAsync(scope, key, 201, response, Ct);
+
+        await store.ReleaseAsync(scope, key, Ct);
+
+        var replay = (await store.BeginAsync(scope, key, "hash-a", Ct)).ShouldBeOfType<IdempotencyBegin.Replay>();
+        replay.StatusCode.ShouldBe(201);
+        replay.Body.ShouldBe(response);
     }
 
     [Fact]
