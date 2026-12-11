@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
+using Dokoon.Modules.Ordering.Application.CustomerOrders;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Infrastructure;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
@@ -39,6 +40,7 @@ public sealed class OrderingModule : IModule
         services.AddSingleton<IOrderPolicyInfo>(sp => sp.GetRequiredService<AcceptDeadlinePolicy>());
         services.AddScoped<IOrderCheckoutEvaluator, OrderCheckoutEvaluator>();
         services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
+        services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
     }
 
     /// <inheritdoc />

@@ -212,6 +212,9 @@ public sealed class Restaurant : AggregateRoot<Guid>
     }
 
     /// <summary>Kept by the reviews module (E9).</summary>
+    // TDD skeleton (E6)
+    public void AddRating(int stars) => throw new NotImplementedException();
+
     public void SetRating(double rating, int reviewCount)
     {
         if (!double.IsFinite(rating) || rating is < 0 or > 5)
