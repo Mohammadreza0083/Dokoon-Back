@@ -1,0 +1,99 @@
+using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Customers.Contracts;
+using Dokoon.Modules.Geo.Contracts;
+using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Application.Checkout;
+
+namespace Dokoon.Modules.Ordering.Tests.Application;
+
+public sealed class QuoteCheckoutHandlerTests
+{
+    private readonly IRestaurantCatalog _catalog = Substitute.For<IRestaurantCatalog>();
+    private readonly ICustomerAddressQuery _addresses = Substitute.For<ICustomerAddressQuery>();
+    private readonly IServiceAreaQuery _areas = Substitute.For<IServiceAreaQuery>();
+    private readonly IPaymentAvailability _payment = Substitute.For<IPaymentAvailability>();
+    private readonly IPromotionPricing _promo = Substitute.For<IPromotionPricing>();
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("unknown restaurant", "NOT_FOUND")]
+    [InlineData("closed", "RESTAURANT_CLOSED")]
+    [InlineData("address", "ADDRESS_INVALID")]
+    [InlineData("city", "OUT_OF_ZONE")]
+    [InlineData("radius", "OUT_OF_ZONE")]
+    [InlineData("wrong food", "ITEM_UNAVAILABLE")]
+    public async Task Invalid_checkout_preconditions_stop_before_later_work(string failAt, string code)
+    {
+        var query = Arrange(failAt);
+
+        var result = await HandleAsync(query);
+
+        result.Error.Code.ShouldBe(code);
+        if (failAt is "unknown restaurant" or "closed")
+            await _addresses.DidNotReceiveWithAnyArgs().GetOwnedAsync(default, default, Ct);
+        if (failAt is not "wrong food")
+            await _catalog.DidNotReceiveWithAnyArgs().FoodsForCheckoutAsync([], Ct);
+        await _promo.DidNotReceiveWithAnyArgs().QuoteAsync(default, default, Ct);
+    }
+
+    [Theory]
+    [InlineData("Sara", "09121234567", true)]
+    [InlineData("Sara", "\u06F0\u06F9\u06F1\u06F2\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7", true)]
+    [InlineData("S", "09121234567", false)]
+    [InlineData("Sara", "12", false)]
+    public async Task Other_recipient_needs_a_valid_name_and_phone(string name, string phone, bool valid)
+    {
+        var query = Arrange();
+        query = query with { Draft = query.Draft with { Recipient = new("other", name, phone) } };
+
+        (await HandleAsync(query)).IsSuccess.ShouldBe(valid);
+    }
+
+    [Fact]
+    public async Task Quote_uses_the_discounted_snapshot_price()
+    {
+        var query = Arrange();
+
+        var quote = (await HandleAsync(query)).Value;
+
+        quote.Cart.Lines.Single().UnitPrice.ShouldBe(100_000L);
+        quote.Cart.ItemsTotal.ShouldBe(100_000L);
+        quote.Cart.Total.ShouldBe(120_000L);
+    }
+
+    [Theory]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    public void Note_limit_is_checked_by_the_validator(int length, bool valid)
+    {
+        var query = Arrange();
+        query = query with { Draft = query.Draft with { Note = new string('x', length) } };
+
+        new QuoteCheckoutQueryValidator().Validate(query).IsValid.ShouldBe(valid);
+    }
+
+    private ValueTask<Result<CheckoutQuote>> HandleAsync(QuoteCheckoutQuery query)
+        => new QuoteCheckoutHandler(_catalog, _addresses, _areas, _payment, _promo).Handle(query, Ct);
+
+    private QuoteCheckoutQuery Arrange(string? failAt = null)
+    {
+        var query = new QuoteCheckoutQuery(Ids.New(), new(Ids.New(), Ids.New(), [new(Ids.New(), 1, [])], "cash"));
+        var draft = query.Draft;
+        var city = Ids.New();
+        var location = GeoPoint.Create(35, 51).Value;
+        var food = new FoodCheckoutSnapshot(draft.Lines[0].FoodId,
+            failAt == "wrong food" ? Ids.New() : draft.RestaurantId, "Pizza", 120_000, 100_000, true, []);
+        var restaurant = new RestaurantCheckoutSnapshot(draft.RestaurantId, city, location, failAt != "closed",
+            true, true, 20_000, 0, 20, 30, 0);
+        var address = new CustomerAddressSnapshot(draft.AddressId, "Home", "Main street 1", null, null,
+            location, "Sara", "09121234567", city);
+        _catalog.GetForCheckoutAsync(draft.RestaurantId, Ct).Returns(failAt == "unknown restaurant" ? null : restaurant);
+        _addresses.GetOwnedAsync(draft.AddressId, query.UserId, Ct).Returns(failAt == "address" ? null : address);
+        _areas.CityAtAsync(location, Ct).Returns(failAt == "city" ? Ids.New() : city);
+        _catalog.DeliversToAsync(draft.RestaurantId, location, Ct).Returns(failAt != "radius");
+        _catalog.FoodsForCheckoutAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(food.Id)), Ct)
+            .Returns(new[] { food });
+        _promo.QuoteAsync(null, 100_000, Ct).Returns(new PromotionQuote("none", null, 0));
+        return query;
+    }
+}
