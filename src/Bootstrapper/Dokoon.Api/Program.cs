@@ -20,6 +20,7 @@ using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Media.Application.UploadImage;
 using Dokoon.Modules.Media.Endpoints;
 using Dokoon.Modules.Media.Infrastructure;
+using Dokoon.Modules.Onboarding.Endpoints;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
@@ -52,7 +53,7 @@ if (builder.Configuration["DataProtection:KeyRingPath"] is { Length: > 0 } keyRi
 }
 
 // Real modules are listed here, one line each.
-IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule(), new CatalogModule()];
+IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule(), new CatalogModule(), new OnboardingModule()];
 
 builder.Services.AddProblemDetails(DokoonProblemDetails.Configure);
 // Binding failures answer 400 through the status-code pages instead of throwing.

@@ -64,6 +64,16 @@
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/" />
+  <Folder Name="/src/Modules/Onboarding/">
+    <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Application/Dokoon.Modules.Onboarding.Application.csproj" />
+    <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Contracts/Dokoon.Modules.Onboarding.Contracts.csproj" />
+    <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Domain/Dokoon.Modules.Onboarding.Domain.csproj" />
+    <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Endpoints/Dokoon.Modules.Onboarding.Endpoints.csproj" />
+    <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Infrastructure/Dokoon.Modules.Onboarding.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/Onboarding/">
+    <Project Path="tests/Modules/Onboarding/Dokoon.Modules.Onboarding.Tests/Dokoon.Modules.Onboarding.Tests.csproj" />
+  </Folder>
   <Folder Name="/tests/Modules/Catalog/">
     <Project Path="tests/Modules/Catalog/Dokoon.Modules.Catalog.Tests/Dokoon.Modules.Catalog.Tests.csproj" />
   </Folder>

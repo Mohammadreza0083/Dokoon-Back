@@ -60,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<IOtpAttemptGate, OtpAttemptGate>();
         services.AddSingleton<IOtpHasher, OtpHasher>();
         services.AddScoped<OtpVerifier>();
+        services.AddScoped<IStepUpOtp, StepUpOtp>();
 
         services.AddSingleton<IOtpCodeGenerator>(sp =>
         {

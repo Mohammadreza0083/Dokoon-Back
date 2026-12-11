@@ -20,6 +20,9 @@ public sealed class SensitiveDataTests
     [InlineData("RefreshToken", "r-1", "***")]
     [InlineData("OtpCode", "1234", "***")]
     [InlineData("Address", "Tehran, Valiasr 12", "***")]
+    [InlineData("Sheba", "IR890000000000000012344567", "***")]
+    [InlineData("NationalId", "1234567891", "***")]
+    [InlineData("Plate", "TEST-1234", "***")]
     [InlineData("OrderId", "o-1", "o-1")]
     public void Enricher_masks_sensitive_properties(string name, string value, string expected)
     {

@@ -2,6 +2,7 @@ using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Content.Domain;
 
+public enum DocTypeStage { Registration, Later }
 /// <summary>A document a partner uploads during onboarding; the admin manages the list (B-56).</summary>
 public sealed class DocType : AggregateRoot<Guid>
 {
@@ -56,6 +57,13 @@ public sealed class DocType : AggregateRoot<Guid>
             IsActive = true,
         };
     }
+
+    // TDD skeleton (E5)
+    public string Key => throw new NotImplementedException();
+    public DocTypeStage Stage => throw new NotImplementedException();
+
+    public static DocType Create(PartnerAudience audience, string label, string? hint, bool required, IReadOnlyList<string> accept, int maxMb, int sortOrder, string key, DocTypeStage stage = DocTypeStage.Registration)
+        => throw new NotImplementedException();
 
     public void Deactivate() => IsActive = false;
 }

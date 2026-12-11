@@ -32,6 +32,11 @@
     <ProjectReference Include="..\..\src\Modules\Customers\Dokoon.Modules.Customers.Infrastructure\Dokoon.Modules.Customers.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Customers\Dokoon.Modules.Customers.Endpoints\Dokoon.Modules.Customers.Endpoints.csproj" />
     <ProjectReference Include="..\..\src\Modules\Customers\Dokoon.Modules.Customers.Contracts\Dokoon.Modules.Customers.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Onboarding\Dokoon.Modules.Onboarding.Domain\Dokoon.Modules.Onboarding.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Onboarding\Dokoon.Modules.Onboarding.Application\Dokoon.Modules.Onboarding.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Onboarding\Dokoon.Modules.Onboarding.Infrastructure\Dokoon.Modules.Onboarding.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Onboarding\Dokoon.Modules.Onboarding.Endpoints\Dokoon.Modules.Onboarding.Endpoints.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Onboarding\Dokoon.Modules.Onboarding.Contracts\Dokoon.Modules.Onboarding.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\Catalog\Dokoon.Modules.Catalog.Domain\Dokoon.Modules.Catalog.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Catalog\Dokoon.Modules.Catalog.Application\Dokoon.Modules.Catalog.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Catalog\Dokoon.Modules.Catalog.Infrastructure\Dokoon.Modules.Catalog.Infrastructure.csproj" />

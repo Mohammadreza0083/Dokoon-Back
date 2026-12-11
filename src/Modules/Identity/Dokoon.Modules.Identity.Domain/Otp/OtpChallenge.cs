@@ -1,3 +1,4 @@
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Identity.Domain.Otp;
@@ -9,6 +10,12 @@ namespace Dokoon.Modules.Identity.Domain.Otp;
 public sealed class OtpChallenge : AggregateRoot<Guid>
 {
     private OtpChallenge() { }
+
+    // TDD skeleton (E5)
+    public OtpPurpose Purpose => throw new NotImplementedException();
+
+    public static OtpChallenge Issue(PhoneNumber phone, string codeHash, string? clientIp, string? deviceId, DateTimeOffset now, OtpPurpose purpose)
+        => throw new NotImplementedException();
 
     public string Phone { get; private set; } = string.Empty;
     public string CodeHash { get; private set; } = string.Empty;
