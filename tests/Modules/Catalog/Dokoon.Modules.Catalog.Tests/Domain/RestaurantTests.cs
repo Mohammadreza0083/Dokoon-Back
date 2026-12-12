@@ -14,6 +14,20 @@ public sealed class RestaurantTests
 
     private static Restaurant New() => Restaurant.Create(Manager, Details(), City, 25_000, Now).Value;
 
+    [Theory]
+    [InlineData(0.0, 0, 4, 4.0)]
+    [InlineData(3.4, 2, 5, 3.933333333333333)]
+    public void New_stars_update_the_incremental_average_without_rounding(double rating, int count, int stars, double expected)
+    {
+        var restaurant = New();
+        restaurant.SetRating(rating, count);
+
+        restaurant.AddRating(stars);
+
+        restaurant.Rating.ShouldBe(expected, 0.000001);
+        restaurant.ReviewCount.ShouldBe(count + 1);
+    }
+
     private static WeeklySchedule AllDay()
         => WeeklySchedule.Create(Enumerable.Range(0, 7).Select(d => new DayHours(d, true, new TimeOnly(0, 0), new TimeOnly(23, 59))).ToArray()).Value;
 

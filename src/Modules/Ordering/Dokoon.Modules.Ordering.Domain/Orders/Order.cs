@@ -214,6 +214,12 @@ public sealed class Order : AggregateRoot<Guid>
             return OrderingErrors.AlreadyAnswered;
         }
 
+        // The deadline owns a late answer, the same as for accept.
+        if (now >= AcceptDeadline)
+        {
+            return OrderingErrors.OrderExpired;
+        }
+
         Record(OrderStatus.Placed, OrderStatus.Rejected, ActorRestaurant, now, JsonSerializer.Serialize(new { reasonId }));
         Status = OrderStatus.Rejected;
         RejectReasonId = reasonId;
@@ -321,7 +327,16 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
 
-    public void MarkRated(DateTimeOffset now) => RatedAt = now;
+    public void MarkRated(int stars, DateTimeOffset now)
+    {
+        if (stars is < 1 or > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stars));
+        }
+
+        RatedAt = now;
+        Raise(new Dokoon.Modules.Ordering.Contracts.OrderRated(Ids.New(), now, RestaurantId, stars));
+    }
 
     private void Record(OrderStatus? from, OrderStatus to, string actor, DateTimeOffset now, string? data = null)
         => _events.Add(new OrderEvent(Ids.New(), Id, from, to, actor, null, now, data));

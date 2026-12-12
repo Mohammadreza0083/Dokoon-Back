@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../Dokoon.Modules.Content.Domain/Dokoon.Modules.Content.Domain.csproj" />
     <ProjectReference Include="../Dokoon.Modules.Content.Contracts/Dokoon.Modules.Content.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Ordering/Dokoon.Modules.Ordering.Contracts/Dokoon.Modules.Ordering.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Application/Dokoon.BuildingBlocks.Application.csproj" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="Mediator.Abstractions" />

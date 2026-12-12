@@ -11,6 +11,8 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
     public const string SchemaName = "ordering";
 
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderRatingEntry> OrderRatings => Set<OrderRatingEntry>();
+    public DbSet<OrderReportEntry> OrderReports => Set<OrderReportEntry>();
 
     public static OrderingDbContext Create(string connectionString)
         => new(new DbContextOptionsBuilder<OrderingDbContext>()

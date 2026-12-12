@@ -1,4 +1,5 @@
 using Dokoon.Modules.Content.Application.Abstractions;
+using Dokoon.Modules.Content.Contracts;
 using Dokoon.Modules.Content.Domain;
 using Dokoon.Modules.Content.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Dokoon.Modules.Content.Infrastructure;
 
 /// <summary>Active items only, sorted by the admin's order, filtered in the database.</summary>
-public sealed class ContentReadStore(ContentDbContext db) : IContentReadStore
+public sealed class ContentReadStore(ContentDbContext db) : IContentReadStore, IRejectReasons
 {
     public async Task<AppConfigView?> GetAppConfigAsync(CancellationToken ct)
     {
@@ -46,4 +47,10 @@ public sealed class ContentReadStore(ContentDbContext db) : IContentReadStore
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Label)
             .Select(r => new RejectReasonView(r.Id, r.Label))
             .ToListAsync(ct);
+
+    public async Task<string?> LabelOfAsync(Guid id, CancellationToken ct)
+        => await db.RejectReasons.AsNoTracking()
+            .Where(r => r.Id == id && r.IsActive)
+            .Select(r => r.Label)
+            .SingleOrDefaultAsync(ct);
 }

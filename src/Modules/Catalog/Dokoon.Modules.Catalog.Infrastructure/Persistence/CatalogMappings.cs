@@ -14,6 +14,7 @@ internal sealed class RestaurantConfiguration : IEntityTypeConfiguration<Restaur
     {
         builder.ToTable("restaurants");
         builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.Property<uint>("xmin").IsRowVersion();
         builder.Property(r => r.Name).HasMaxLength(Restaurant.NameMaxLength);
         builder.Property(r => r.Sub).HasMaxLength(Restaurant.SubMaxLength);
         builder.Property(r => r.SearchText).HasMaxLength(Restaurant.NameMaxLength + Restaurant.SubMaxLength + 1);
