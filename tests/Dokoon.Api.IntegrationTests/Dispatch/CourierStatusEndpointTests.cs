@@ -271,8 +271,8 @@ public sealed class CourierStatusEndpointTests(ApiStackFixture fx) : IClassFixtu
         await using var scope = fx.Api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<DispatchDbContext>();
         return await db.Database.SqlQuery<StoredLocation>($"""
-            SELECT ST_Y(location::geometry) AS "Lat", ST_X(location::geometry) AS "Lng",
-                   ST_SRID(location::geometry) AS "Srid", located_at AS "LocatedAt"
+            SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng,
+                   ST_SRID(location::geometry) AS srid, located_at
             FROM dispatch.courier_presence
             WHERE user_id = {userId}
             """).SingleAsync(Ct);
