@@ -260,6 +260,21 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    // TDD skeleton (E7)
+    public Guid? CourierUserId { get; private set; }
+    public string? CourierName { get; private set; }
+    public string? CourierPhone { get; private set; }
+    public string? CourierStage { get; private set; }
+
+    public Result AssignCourier(Guid courierUserId, string name, string phone, DateTimeOffset now)
+        => throw new NotImplementedException();
+
+    public Result ReleaseCourier(DateTimeOffset now) => throw new NotImplementedException();
+
+    public Result SetCourierStage(string stage, DateTimeOffset now) => throw new NotImplementedException();
+
+    public Result PickUpByCourier(DateTimeOffset now) => throw new NotImplementedException();
+
     public Result HandOver(DateTimeOffset now)
     {
         if (Status != OrderStatus.Ready)

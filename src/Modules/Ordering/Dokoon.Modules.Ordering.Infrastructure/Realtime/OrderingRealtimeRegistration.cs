@@ -13,7 +13,7 @@ public static class OrderingRealtimeRegistration
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddDokoonRealtime();
-        services.AddSingleton<IStreamTicketStore, StreamTicketStore>();
+        services.AddSingleton<Dokoon.Modules.Ordering.Application.Realtime.IStreamTicketStore, StreamTicketStore>();
         services.AddSingleton<IOrderStreamSource, OrderStreamSource>();
         services.AddScoped<IOrderStreamReader, OrderStreamReader>();
         services.AddScoped<OrderRealtimePublisher>();

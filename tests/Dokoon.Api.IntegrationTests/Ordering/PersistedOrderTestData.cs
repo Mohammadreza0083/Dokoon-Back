@@ -29,7 +29,13 @@ public static class PersistedOrderTestData
         if (status is OrderStatus.Ready or OrderStatus.OnTheWay or OrderStatus.Delivered)
             order.MarkReady(now.AddSeconds(1)).IsSuccess.ShouldBeTrue();
         if (status is OrderStatus.OnTheWay or OrderStatus.Delivered)
+        {
+            // Historical fixtures exercise handover to populate the transit timestamps and events.
+            var courier = typeof(Order).GetProperty(nameof(Order.CourierUserId))!;
+            courier.SetValue(order, Dokoon.SharedKernel.Ids.New());
             order.HandOver(now.AddSeconds(2)).IsSuccess.ShouldBeTrue();
+            courier.SetValue(order, null);
+        }
         if (status == OrderStatus.Delivered)
             order.Deliver(true, now.AddSeconds(3)).IsSuccess.ShouldBeTrue();
         if (status == OrderStatus.Rejected)

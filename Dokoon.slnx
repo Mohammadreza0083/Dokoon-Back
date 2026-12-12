@@ -31,6 +31,13 @@
     <Project Path="src/Modules/Customers/Dokoon.Modules.Customers.Endpoints/Dokoon.Modules.Customers.Endpoints.csproj" />
     <Project Path="src/Modules/Customers/Dokoon.Modules.Customers.Infrastructure/Dokoon.Modules.Customers.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Dispatch/">
+    <Project Path="src/Modules/Dispatch/Dokoon.Modules.Dispatch.Application/Dokoon.Modules.Dispatch.Application.csproj" />
+    <Project Path="src/Modules/Dispatch/Dokoon.Modules.Dispatch.Contracts/Dokoon.Modules.Dispatch.Contracts.csproj" />
+    <Project Path="src/Modules/Dispatch/Dokoon.Modules.Dispatch.Domain/Dokoon.Modules.Dispatch.Domain.csproj" />
+    <Project Path="src/Modules/Dispatch/Dokoon.Modules.Dispatch.Endpoints/Dokoon.Modules.Dispatch.Endpoints.csproj" />
+    <Project Path="src/Modules/Dispatch/Dokoon.Modules.Dispatch.Infrastructure/Dokoon.Modules.Dispatch.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Geo/">
     <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Application/Dokoon.Modules.Geo.Application.csproj" />
     <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Contracts/Dokoon.Modules.Geo.Contracts.csproj" />
@@ -91,6 +98,9 @@
   <Folder Name="/tests/Modules/Customers/">
     <Project Path="tests/Modules/Customers/Dokoon.Modules.Customers.IntegrationTests/Dokoon.Modules.Customers.IntegrationTests.csproj" />
     <Project Path="tests/Modules/Customers/Dokoon.Modules.Customers.Tests/Dokoon.Modules.Customers.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/Dispatch/">
+    <Project Path="tests/Modules/Dispatch/Dokoon.Modules.Dispatch.Tests/Dokoon.Modules.Dispatch.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/Geo/">
     <Project Path="tests/Modules/Geo/Dokoon.Modules.Geo.IntegrationTests/Dokoon.Modules.Geo.IntegrationTests.csproj" />

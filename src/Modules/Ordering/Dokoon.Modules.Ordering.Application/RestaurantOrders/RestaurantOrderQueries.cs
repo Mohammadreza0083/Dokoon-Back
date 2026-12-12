@@ -27,7 +27,7 @@ public sealed record RestaurantOrderDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PrepMinutes { get; init; }
     public DateTimeOffset AcceptDeadline { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? RejectReason { get; init; }
-    public object? Courier { get; init; }
+    public RestaurantOrderCourierDto? Courier { get; init; }
 }
 
 /// <summary>The restaurant contract types nextCursor as a plain string, so it is omitted at the end.</summary>
@@ -203,3 +203,6 @@ public sealed class GetRestaurantOrderHandler(IRestaurantCatalog catalog, IResta
         return order is null ? CommonErrors.NotFound : order.ToDto();
     }
 }
+
+// TDD skeleton (E7)
+public sealed record RestaurantOrderCourierDto(string Name, string StatusText, bool CanCall);

@@ -40,7 +40,6 @@ public sealed class OrderStateMachineTests
             (OrderStatus.Preparing, Action.Extend) => (OrderStatus.Preparing, "restaurant"),
             (OrderStatus.Preparing, Action.CancelByRestaurant) => (OrderStatus.Rejected, "restaurant"),
             (OrderStatus.Preparing, Action.Ready) => (OrderStatus.Ready, "restaurant"),
-            (OrderStatus.Ready, Action.Handover) => (OrderStatus.OnTheWay, "restaurant"),
             (OrderStatus.OnTheWay, Action.Deliver) => (OrderStatus.Delivered, "courier"),
             _ => ((OrderStatus?)null, ""),
         };
@@ -56,6 +55,7 @@ public sealed class OrderStateMachineTests
             {
                 Action.Accept or Action.Reject => "ALREADY_ANSWERED",
                 Action.CancelByCustomer => "CANCEL_NOT_ALLOWED",
+                Action.Handover when from == OrderStatus.Ready => "COURIER_NOT_ASSIGNED",
                 _ => "ORDER_STATE_CONFLICT",
             });
             events.ShouldBeEmpty();
@@ -162,7 +162,13 @@ public sealed class OrderStateMachineTests
         if (status is OrderStatus.Ready or OrderStatus.OnTheWay or OrderStatus.Delivered)
             order.MarkReady(now.AddSeconds(1)).IsSuccess.ShouldBeTrue();
         if (status is OrderStatus.OnTheWay or OrderStatus.Delivered)
+        {
+            // Historical fixtures exercise handover to populate the transit timestamps and events.
+            var courier = typeof(Order).GetProperty(nameof(Order.CourierUserId))!;
+            courier.SetValue(order, Dokoon.SharedKernel.Ids.New());
             order.HandOver(now.AddSeconds(2)).IsSuccess.ShouldBeTrue();
+            courier.SetValue(order, null);
+        }
         if (status == OrderStatus.Delivered)
             order.Deliver(true, now.AddSeconds(3)).IsSuccess.ShouldBeTrue();
         if (status == OrderStatus.Rejected)
