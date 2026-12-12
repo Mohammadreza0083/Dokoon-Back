@@ -1,15 +1,59 @@
-// TDD skeleton (E8)
 using Dokoon.BuildingBlocks.Application.Events;
+using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Contracts;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Ordering.Infrastructure;
 
-public sealed class PaymentEventConsumers : IIntegrationEventConsumer<PaymentSucceeded>, IIntegrationEventConsumer<PaymentFailed>,
-    IIntegrationEventConsumer<PaymentRefunded>
+/// <summary>Applies the payment module's outcome events to the order that owns the payment.</summary>
+public sealed class PaymentEventConsumers(OrderingDbContext db, IAcceptDeadlinePolicy deadlinePolicy)
+    : IIntegrationEventConsumer<PaymentSucceeded>, IIntegrationEventConsumer<PaymentFailed>,
+        IIntegrationEventConsumer<PaymentRefunded>
 {
-    public Task HandleAsync(PaymentSucceeded integrationEvent, CancellationToken ct) => throw new NotImplementedException();
+    public async Task HandleAsync(PaymentSucceeded integrationEvent, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var order = await db.Orders.SingleOrDefaultAsync(value => value.Id == integrationEvent.OrderId, ct);
+        if (order is null || order.PaidPaymentId == integrationEvent.PaymentId)
+        {
+            return;
+        }
 
-    public Task HandleAsync(PaymentFailed integrationEvent, CancellationToken ct) => throw new NotImplementedException();
+        var paid = order.MarkPaid(integrationEvent.PaymentId,
+            TimeSpan.FromSeconds(deadlinePolicy.AcceptTimeoutSec), integrationEvent.OccurredAt);
+        if (paid.IsFailure)
+        {
+            order.RecordOrphanedPayment(integrationEvent.PaymentId, integrationEvent.AmountToman,
+                integrationEvent.OccurredAt);
+        }
 
-    public Task HandleAsync(PaymentRefunded integrationEvent, CancellationToken ct) => throw new NotImplementedException();
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task HandleAsync(PaymentFailed integrationEvent, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var order = await db.Orders.SingleOrDefaultAsync(value => value.Id == integrationEvent.OrderId, ct);
+        if (order is null)
+        {
+            return;
+        }
+
+        order.MarkPaymentAttemptFailed();
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task HandleAsync(PaymentRefunded integrationEvent, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var order = await db.Orders.SingleOrDefaultAsync(value => value.Id == integrationEvent.OrderId, ct);
+        if (order is null)
+        {
+            return;
+        }
+
+        order.MarkRefunded();
+        await db.SaveChangesAsync(ct);
+    }
 }

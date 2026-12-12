@@ -19,13 +19,15 @@ internal static class OrderEndpoints
     {
         v1.MapPost("/orders", async (CheckoutDraft draft, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new PlaceOrderCommand(AccessClaims.UserIdOf(user), draft), ct))
-                    .ToHttpResult(order => TypedResults.Created($"/v1/orders/{order.Id}", new CreateOrderResultDto(order.ToDto()))))
+                    .ToHttpResult(order => TypedResults.Created($"/v1/orders/{order.Id}",
+                        new CreateOrderResultDto(order.ToDto(), order.Payment))))
             .RequireAuthorization(AuthorizationPolicies.Customer)
             .RequireRateLimiting(RateLimitPolicies.Checkout)
             .RequireIdempotencyKey()
             .WithTags(Tag)
-            .WithSummary("Place a cash order")
-            .WithDescription("Server prices win. An invalid promo code places the order without a discount. fulfillment defaults to delivery; a pickup order needs no address and has no delivery fee.")
+            .WithSummary("Place an order")
+            .WithDescription("Server prices win. An invalid promo code places the order without a discount. " +
+                             "An online order answers 201 with payment null when no gateway could start; the client then retries the payment.")
             .Produces<CreateOrderResultDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

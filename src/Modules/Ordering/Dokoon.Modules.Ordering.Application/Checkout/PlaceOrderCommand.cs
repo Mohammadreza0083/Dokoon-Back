@@ -1,8 +1,11 @@
+using Dokoon.BuildingBlocks.Application;
 using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Application.CustomerOrders;
 using Dokoon.Modules.Ordering.Domain;
 using Dokoon.Modules.Ordering.Domain.Orders;
+using Dokoon.Modules.Payments.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -12,7 +15,7 @@ namespace Dokoon.Modules.Ordering.Application.Checkout;
 public sealed record PlacedOrder(Guid Id, string Number, string Status, int Step, long Discount, long Total,
     DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline, long ItemsTotal = 0, long DeliveryFee = 0,
     string PayMethod = Order.Cash, string PaymentStatus = Order.CashDue, int EtaMin = 0, int EtaMax = 0,
-    string? Fulfillment = null, string? CourierMode = null);
+    string? Fulfillment = null, string? CourierMode = null, PaymentInitDto? Payment = null);
 
 public sealed record EvaluatedCheckout(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant,
     RestaurantOrderInfo RestaurantDetails, CustomerAddressSnapshot? Address);
@@ -27,9 +30,13 @@ public interface IOrderPlacementWriter
     Task<string> NextNumberAsync(CancellationToken ct);
 
     Task<Guid> AddAsync(OrderPlacement placement, CancellationToken ct);
+
+    /// <summary>Commits the staged order before the payment gateway is called (slow external work).</summary>
+    Task SaveAsync(CancellationToken ct);
 }
 
-public sealed record PlaceOrderCommand(Guid UserId, CheckoutDraft Draft) : ICommand<Result<PlacedOrder>>;
+public sealed record PlaceOrderCommand(Guid UserId, CheckoutDraft Draft)
+    : ICommand<Result<PlacedOrder>>, INonTransactionalCommand;
 
 public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCommand>
 {
@@ -62,7 +69,8 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
 }
 
 public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPlacementWriter orders,
-    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock) : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
+    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, IPaymentInitiator? payments = null)
+    : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
 {
     public async ValueTask<Result<PlacedOrder>> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)
     {
@@ -98,11 +106,6 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
             return OrderingErrors.PayMethodUnavailable;
         }
 
-        if (command.Draft.PayMethod == "online")
-        {
-            throw new NotImplementedException();
-        }
-
         var recipient = command.Draft.Fulfillment == Order.Pickup
             ? Result<(string Name, string Phone, string Mode)>.Success(
                 (value.Address?.RecipientName ?? string.Empty, value.Address?.RecipientPhone ?? string.Empty, "self"))
@@ -114,6 +117,8 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
 
         var now = clock.GetUtcNow();
         var deadline = now.AddSeconds(deadlinePolicy.AcceptTimeoutSec);
+        var online = command.Draft.PayMethod == Order.Online;
+        var paymentDeadline = online ? now.AddSeconds(deadlinePolicy.PaymentTimeoutSec) : (DateTimeOffset?)null;
         var number = await orders.NextNumberAsync(cancellationToken);
         var address = value.Address;
         // Pickup has no delivery address, but the order row keeps non-null address columns: a
@@ -129,10 +134,30 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
                 (line.Options ?? []).Select(option => new OrderOption(option.Id, option.Title, option.PriceDelta)).ToArray())).ToArray(),
             quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, quote.Cart.Discount, quote.Cart.Total,
             value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline, command.Draft.PayMethod,
-            Fulfillment: command.Draft.Fulfillment);
+            Fulfillment: command.Draft.Fulfillment, PaymentDeadline: paymentDeadline);
         var id = await orders.AddAsync(placement, cancellationToken);
-        return new PlacedOrder(id, number, OrderStatus.Placed.ToContract(), 0, quote.Cart.Discount, quote.Cart.Total,
-            now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Cash, Order.CashDue,
-            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Fulfillment, CourierMode: null);
+        await orders.SaveAsync(cancellationToken);
+        if (!online)
+        {
+            return new PlacedOrder(id, number, OrderStatus.Placed.ToContract(), 0, quote.Cart.Discount, quote.Cart.Total,
+                now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Cash, Order.CashDue,
+                value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Fulfillment);
+        }
+
+        // The initiator is best effort: a gateway failure still answers 201 and the client retries.
+        PaymentInitDto? payment = null;
+        if (payments is not null)
+        {
+            var started = await payments.StartAsync(new PaymentStartRequest(id, command.UserId, quote.Cart.Total,
+                paymentDeadline!.Value, recipient.Value.Phone), cancellationToken);
+            if (started.IsSuccess)
+            {
+                payment = new PaymentInitDto(started.Value.Provider, started.Value.RedirectUrl, started.Value.ExpiresAt);
+            }
+        }
+
+        return new PlacedOrder(id, number, OrderStatus.PendingPayment.ToContract(), 0, quote.Cart.Discount,
+            quote.Cart.Total, now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Online, "pending",
+            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Fulfillment, Payment: payment);
     }
 }

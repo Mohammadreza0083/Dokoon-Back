@@ -1,10 +1,20 @@
-// TDD skeleton (E8)
+using Dokoon.Modules.Payments.Application.Abstractions;
 using Dokoon.Modules.Payments.Contracts;
+using Dokoon.Modules.Payments.Infrastructure.Gateways;
+using Dokoon.Modules.Payments.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Payments.Infrastructure;
 
-public sealed class PaymentMethods : IPaymentMethods
+/// <summary>Online is offered only when at least one enabled gateway has its merchant credential.</summary>
+public sealed class PaymentMethods(PaymentsDbContext db, IPaymentGatewayRegistry gateways) : IPaymentMethods
 {
-    // Keep cash checkout operational until Task 1 implements gateway availability.
-    public Task<bool> OnlineAvailableAsync(CancellationToken ct) => Task.FromResult(false);
+    public async Task<bool> OnlineAvailableAsync(CancellationToken ct)
+    {
+        var enabled = await db.GatewaySettings.AsNoTracking()
+            .Where(setting => setting.Enabled)
+            .Select(setting => setting.Kind)
+            .ToArrayAsync(ct);
+        return enabled.Any(kind => gateways.Find(kind) is { IsConfigured: true });
+    }
 }

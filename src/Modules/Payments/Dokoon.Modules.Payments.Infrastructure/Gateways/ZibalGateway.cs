@@ -2,14 +2,18 @@
 using Dokoon.Modules.Payments.Application.Abstractions;
 using Dokoon.Modules.Payments.Domain.Gateways;
 using Dokoon.SharedKernel;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Payments.Infrastructure.Gateways;
 
-public sealed class ZibalGateway : IPaymentGateway
+public sealed class ZibalGateway(IOptions<PaymentsOptions> options) : IPaymentGateway
 {
     public string Kind => GatewayKinds.Zibal;
-    public bool IsConfigured => throw new NotImplementedException();
-    public bool SupportsRefund => throw new NotImplementedException();
+
+    /// <summary>The merchant credential comes only from the environment, never from the database.</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.Gateways.Zibal.Merchant);
+
+    public bool SupportsRefund => false;
 
     public Task<Result<GatewayStart>> StartAsync(GatewayStartRequest request, CancellationToken ct) => throw new NotImplementedException();
 

@@ -1,4 +1,3 @@
-// TDD skeleton (E8)
 using System.Globalization;
 using System.Text.Json;
 using Dokoon.Modules.Ordering.Contracts;
@@ -100,6 +99,7 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
     public const string Cash = "cash";
+    public const string Online = "online";
     public const string CashDue = "cash_due";
     public const string CashCollected = "cash_collected";
     public const int MaxPrepMinutes = 180;
@@ -155,15 +155,15 @@ public sealed class Order : AggregateRoot<Guid>
     public static Order Place(OrderPlacement placement)
     {
         ArgumentNullException.ThrowIfNull(placement);
-        if (placement.PayMethod == "online")
+        if (placement.PayMethod is not (Cash or Online))
         {
-            throw new NotImplementedException();
+            throw new ArgumentException("The payment method must be cash or online.", nameof(placement));
         }
 
-        // Online payment arrives with E8; until then only cash is a valid input, never a silent fallback.
-        if (placement.PayMethod != Cash)
+        var online = placement.PayMethod == Online;
+        if (online && placement.PaymentDeadline is null)
         {
-            throw new ArgumentException("Only cash orders exist until E8.", nameof(placement));
+            throw new ArgumentException("An online order needs a payment deadline.", nameof(placement));
         }
 
         var order = new Order
@@ -189,15 +189,25 @@ public sealed class Order : AggregateRoot<Guid>
             Note = placement.Note,
             PlacedAt = placement.PlacedAt,
             AcceptDeadline = placement.AcceptDeadline,
-            Status = OrderStatus.Placed,
+            Status = online ? OrderStatus.PendingPayment : OrderStatus.Placed,
             Step = 0,
             PayMethod = placement.PayMethod,
             Fulfillment = placement.Fulfillment,
-            PaymentStatus = CashDue,
+            PaymentStatus = online ? "pending" : CashDue,
+            PaymentDeadline = online ? placement.PaymentDeadline : null,
         };
         order._lines.AddRange(placement.Lines);
-        order.Record(null, OrderStatus.Placed, ActorCustomer, placement.PlacedAt);
-        order.Raise(new OrderPlaced(Ids.New(), placement.PlacedAt, order.Id, order.RestaurantId, order.CustomerUserId));
+        if (online)
+        {
+            order.Record(null, OrderStatus.PendingPayment, ActorCustomer, placement.PlacedAt);
+            order.Raise(new OrderAwaitingPayment(Ids.New(), placement.PlacedAt, order.Id, order.CustomerUserId));
+        }
+        else
+        {
+            order.Record(null, OrderStatus.Placed, ActorCustomer, placement.PlacedAt);
+            order.Raise(new OrderPlaced(Ids.New(), placement.PlacedAt, order.Id, order.RestaurantId, order.CustomerUserId));
+        }
+
         return order;
     }
 
@@ -530,13 +540,60 @@ public sealed class Order : AggregateRoot<Guid>
         Raise(new Dokoon.Modules.Ordering.Contracts.OrderRated(Ids.New(), now, RestaurantId, stars));
     }
 
-    public Result MarkPaid(Guid paymentId, TimeSpan acceptTimeout, DateTimeOffset now) => throw new NotImplementedException();
+    /// <summary>The gateway verified the payment before the deadline: the order enters the restaurant queue.</summary>
+    public Result MarkPaid(Guid paymentId, TimeSpan acceptTimeout, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.PendingPayment || PaymentDeadline is not { } deadline || now >= deadline)
+        {
+            return OrderingErrors.PaymentNotApplicable;
+        }
 
-    public void MarkPaymentAttemptFailed() => throw new NotImplementedException();
+        Record(OrderStatus.PendingPayment, OrderStatus.Placed, ActorSystem, now);
+        Status = OrderStatus.Placed;
+        PaymentStatus = "paid";
+        PaidPaymentId = paymentId;
+        AcceptDeadline = now + acceptTimeout;
+        Raise(new OrderPlaced(Ids.New(), now, Id, RestaurantId, CustomerUserId));
+        return Result.Success();
+    }
 
-    public Result ExpirePayment(DateTimeOffset now) => throw new NotImplementedException();
+    /// <summary>A failed attempt keeps the order payable until its deadline.</summary>
+    public void MarkPaymentAttemptFailed()
+    {
+        if (Status == OrderStatus.PendingPayment)
+        {
+            PaymentStatus = "failed";
+        }
+    }
 
-    public void MarkRefunded() => throw new NotImplementedException();
+    /// <summary>The payment deadline passed: expire it, or close it as failed when the last attempt failed.</summary>
+    public Result ExpirePayment(DateTimeOffset now)
+    {
+        if (Status != OrderStatus.PendingPayment || PaymentDeadline is not { } deadline || now < deadline)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        ClosedAt = now;
+        if (PaymentStatus == "failed")
+        {
+            Record(OrderStatus.PendingPayment, OrderStatus.PaymentFailed, ActorSystem, now);
+            Status = OrderStatus.PaymentFailed;
+            RaiseStatus(now);
+            return Result.Success();
+        }
+
+        Record(OrderStatus.PendingPayment, OrderStatus.Expired, ActorSystem, now);
+        Status = OrderStatus.Expired;
+        Raise(new OrderExpired(Ids.New(), now, Id, RestaurantId, CustomerUserId));
+        return Result.Success();
+    }
+
+    public void MarkRefunded() => PaymentStatus = "refunded";
+
+    /// <summary>A late or second verified payment on an order that can no longer be paid.</summary>
+    public void RecordOrphanedPayment(Guid paymentId, long amountToman, DateTimeOffset now)
+        => Raise(new OrderPaymentOrphaned(Ids.New(), now, Id, paymentId, amountToman));
 
     private void Record(OrderStatus? from, OrderStatus to, string actor, DateTimeOffset now, string? data = null)
         => _events.Add(new OrderEvent(Ids.New(), Id, from, to, actor, null, now, data));

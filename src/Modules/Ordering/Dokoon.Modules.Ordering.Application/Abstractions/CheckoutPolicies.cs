@@ -18,6 +18,9 @@ public sealed record PromotionQuote(string Status, string? Message, long Discoun
 public interface IAcceptDeadlinePolicy
 {
     int AcceptTimeoutSec { get; }
+
+    /// <summary>How long an online order may wait for its payment before it expires.</summary>
+    int PaymentTimeoutSec { get; }
 }
 
 public interface IRouteEstimator

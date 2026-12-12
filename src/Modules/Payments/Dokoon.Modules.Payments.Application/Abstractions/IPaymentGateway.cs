@@ -1,4 +1,3 @@
-// TDD skeleton (E8)
 using Dokoon.Modules.Payments.Domain.Gateways;
 using Dokoon.SharedKernel;
 
@@ -14,6 +13,14 @@ public interface IPaymentGateway
     Task<Result<GatewayVerification>> VerifyAsync(GatewayVerifyRequest request, CancellationToken ct);
     Task<Result<GatewayInquiry>> InquireAsync(string providerRef, long amountRial, CancellationToken ct);
     Task<Result<GatewayRefundResult>> RefundAsync(GatewayRefundRequest request, CancellationToken ct);
+}
+
+/// <summary>The plugin set: every gateway kind the application knows, keyed by its kind.</summary>
+public interface IPaymentGatewayRegistry
+{
+    IReadOnlyList<IPaymentGateway> All { get; }
+
+    IPaymentGateway? Find(string kind);
 }
 
 public sealed record GatewayStartRequest(Guid PaymentId, long AmountRial, Uri CallbackUrl, string? Mobile);

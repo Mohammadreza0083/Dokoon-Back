@@ -14,6 +14,11 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
     private static readonly OrderStatus[] History =
         [OrderStatus.Delivered, OrderStatus.Rejected, OrderStatus.Expired, OrderStatus.CanceledByCustomer];
 
+    // An online order belongs in the restaurant queue and history only after it has been paid.
+    private IQueryable<Order> RestaurantOrders(Guid restaurantId)
+        => db.Orders.Where(order => order.RestaurantId == restaurantId
+            && (order.PayMethod != Order.Online || order.PaidPaymentId != null));
+
     public async Task<RestaurantOrderForAcceptance?> GetOwnedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
     {
         if (!await VisibleAsync(restaurantId, ct))
@@ -21,8 +26,8 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return null;
         }
 
-        var row = await db.Orders.AsNoTracking()
-            .Where(order => order.Id == orderId && order.RestaurantId == restaurantId)
+        var row = await RestaurantOrders(restaurantId).AsNoTracking()
+            .Where(order => order.Id == orderId)
             .Select(order => new
             {
                 order.Id,
@@ -135,7 +140,7 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
     public async Task<IReadOnlyList<Order>> ListAsync(Guid restaurantId, string tab, CursorPosition? after,
         DateTimeOffset? from, DateTimeOffset? to, int take, CancellationToken ct)
     {
-        var source = db.Orders.AsNoTracking().Where(order => order.RestaurantId == restaurantId);
+        var source = RestaurantOrders(restaurantId).AsNoTracking();
         var descending = tab == "history";
         source = tab switch
         {
@@ -170,7 +175,7 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
     }
 
     public Task<Order?> FindOwnedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
-        => db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orderId && o.RestaurantId == restaurantId, ct);
+        => RestaurantOrders(restaurantId).AsNoTracking().SingleOrDefaultAsync(order => order.Id == orderId, ct);
 
     private async Task<Result<Order>> OwnedTrackedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
     {
@@ -179,7 +184,7 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return CommonErrors.Forbidden;
         }
 
-        var order = await db.Orders.SingleOrDefaultAsync(value => value.Id == orderId && value.RestaurantId == restaurantId, ct);
+        var order = await RestaurantOrders(restaurantId).SingleOrDefaultAsync(value => value.Id == orderId, ct);
         return order is null ? CommonErrors.NotFound : order;
     }
 
