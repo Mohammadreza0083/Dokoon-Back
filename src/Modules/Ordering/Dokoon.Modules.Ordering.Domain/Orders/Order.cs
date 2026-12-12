@@ -44,7 +44,8 @@ public sealed record OrderAddress(Guid Id, string Title, string FullText, string
 public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid RestaurantId, string RestaurantName,
     GeoPoint RestaurantLocation, decimal CommissionPercent, OrderAddress Address, string RecipientName, string RecipientPhone,
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
-    int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline);
+    int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline,
+    string PayMethod = Order.Cash);
 
 /// <summary>
 /// B-33. The state machine lives here: only these methods change a status, and each legal transition
@@ -110,6 +111,12 @@ public sealed class Order : AggregateRoot<Guid>
     public static Order Place(OrderPlacement placement)
     {
         ArgumentNullException.ThrowIfNull(placement);
+        // Online payment arrives with E8; until then only cash is a valid input, never a silent fallback.
+        if (placement.PayMethod != Cash)
+        {
+            throw new ArgumentException("Only cash orders exist until E8.", nameof(placement));
+        }
+
         var order = new Order
         {
             Id = Ids.New(),
@@ -135,7 +142,7 @@ public sealed class Order : AggregateRoot<Guid>
             AcceptDeadline = placement.AcceptDeadline,
             Status = OrderStatus.Placed,
             Step = 0,
-            PayMethod = Cash,
+            PayMethod = placement.PayMethod,
             PaymentStatus = CashDue,
         };
         order._lines.AddRange(placement.Lines);

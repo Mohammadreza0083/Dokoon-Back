@@ -32,7 +32,7 @@ public sealed class OrderingModule : IModule
         services.AddSingleton<IRouteEstimator, RouteEstimator>();
         services.AddScoped<IPaymentAvailability, PaymentAvailability>();
         services.AddScoped<IPromotionPricing, PromotionPricing>();
-        services.AddOptions<AcceptDeadlineOptions>().BindConfiguration("Ordering");
+        services.AddOptions<AcceptDeadlineOptions>().BindConfiguration("Ordering").ValidateOnStart();
         services.AddSingleton<IValidateOptions<AcceptDeadlineOptions>, AcceptDeadlineOptionsValidator>();
         services.AddSingleton<AcceptDeadlinePolicy>();
         services.AddSingleton<IAcceptDeadlinePolicy>(sp => sp.GetRequiredService<AcceptDeadlinePolicy>());

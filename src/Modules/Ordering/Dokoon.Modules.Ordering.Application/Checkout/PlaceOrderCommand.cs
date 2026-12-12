@@ -110,7 +110,7 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
             quote.Cart.Lines.Select(line => new OrderLine(line.FoodId, line.Title, line.Qty, line.UnitPrice, line.Total,
                 (line.Options ?? []).Select(option => new OrderOption(option.Id, option.Title, option.PriceDelta)).ToArray())).ToArray(),
             quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, quote.Cart.Discount, quote.Cart.Total,
-            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline);
+            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline, command.Draft.PayMethod);
         var id = await orders.AddAsync(placement, cancellationToken);
         return new PlacedOrder(id, number, OrderStatus.Placed.ToContract(), 0, quote.Cart.Discount, quote.Cart.Total,
             now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Cash, Order.CashDue,
