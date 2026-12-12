@@ -32,6 +32,9 @@ public sealed class ApiStackFixture : IAsyncLifetime
 
     public StackApiFactory Api { get; private set; } = null!;
 
+    /// <summary>Creates another api host on the same Postgres, Redis and storage containers.</summary>
+    public StackApiFactory CreateSiblingApi(string? ticketTtlSeconds = null) => Api.CreateSibling(ticketTtlSeconds);
+
     /// <summary>Connection of the DML-only application role, for seeding test data.</summary>
     public string AppConnection => _db.App;
 
@@ -118,9 +121,19 @@ public sealed class ApiStackFixture : IAsyncLifetime
     }
 }
 
-public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> settings) : WebApplicationFactory<Program>
+public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> settings, bool receiveOnly = false) : WebApplicationFactory<Program>
 {
     public CollectingSink Logs { get; } = new();
+
+    internal StackApiFactory CreateSibling(string? ticketTtlSeconds)
+    {
+        var siblingSettings = new Dictionary<string, string?>(settings);
+        if (ticketTtlSeconds is not null)
+        {
+            siblingSettings["Ordering:StreamTicketTtlSeconds"] = ticketTtlSeconds;
+        }
+        return new StackApiFactory(siblingSettings, receiveOnly: true);
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -128,6 +141,14 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
         foreach (var (k, v) in settings) builder.UseSetting(k, v);
         builder.ConfigureTestServices(s =>
         {
+            if (receiveOnly)
+            {
+                // The cross-instance receiver must never dispatch the writer's outbox row itself.
+                var dispatcher = typeof(Dokoon.BuildingBlocks.Infrastructure.Outbox.OutboxDispatcher<Dokoon.Modules.Ordering.Infrastructure.Persistence.OrderingDbContext>);
+                foreach (var descriptor in s.Where(service => service.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
+                    && (service.ImplementationType == dispatcher || service.ImplementationFactory?.Method.ReturnType == dispatcher)).ToArray())
+                    s.Remove(descriptor);
+            }
             s.AddSingleton<ILogEventSink>(Logs);
             s.AddSingleton<IStartupFilter, RemoteIpFromHeader>();
         });

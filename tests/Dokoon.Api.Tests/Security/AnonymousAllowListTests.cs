@@ -30,6 +30,7 @@ public sealed class AnonymousAllowListTests
         ["GET /v1/app/config"] = "app start-up configuration",
         ["GET /v1/content/{key}"] = "public static pages",
         ["GET /v1/support/info"] = "support contact before sign-in",
+        ["GET /v1/r/stream"] = "ticket-authenticated WebSocket",
         ["POST /v1/auth/otp/request"] = "customer sign-in step 1",
         ["POST /v1/auth/otp/verify"] = "customer sign-in step 2",
         ["POST /v1/auth/refresh"] = "token refresh (the refresh token is the credential)",
