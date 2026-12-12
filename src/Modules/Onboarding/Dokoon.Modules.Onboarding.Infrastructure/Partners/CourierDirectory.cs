@@ -42,17 +42,39 @@ public sealed class CourierDocumentExpiryStore(OnboardingDbContext db) : Dokoon.
             .Where(row => row.Kind == DocumentOwner.Courier
                 && row.Status == PartnerDocumentStatus.Approved
                 && row.ExpiresAt != null
-                && row.ExpiresAt <= through)
+                && row.ExpiresAt <= through
+                // The expired notice is final: nothing is sent after it, so the row leaves the scan.
+                && (row.LastExpiryNotice == null || row.LastExpiryNotice != "expired"))
             .Select(row => new Dokoon.Modules.Onboarding.Application.ExpiringCourierDocument(
                 row.OwnerUserId, row.DocTypeId, row.ExpiresAt!.Value, row.LastExpiryNotice))
             .ToListAsync(ct);
 
+    /// <summary>
+    /// The row is locked before the read-check-write, so two instances (or a restart that overlaps
+    /// the previous run) cannot record the same stage twice: the second one waits, sees the stored
+    /// stage and publishes nothing. The stage update and its outbox event commit together.
+    /// </summary>
     public async Task RecordNoticeAsync(CourierDocumentExpiring notice, CancellationToken ct)
     {
-        var document = await db.PartnerDocuments.SingleAsync(
-            row => row.OwnerUserId == notice.UserId && row.DocTypeId == notice.DocTypeId && row.Kind == DocumentOwner.Courier, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var rows = await db.PartnerDocuments
+            .FromSqlInterpolated($"""
+                SELECT * FROM onboarding.partner_documents
+                WHERE owner_user_id = {notice.UserId}
+                  AND doc_type_id = {notice.DocTypeId}
+                  AND kind = 'Courier'
+                FOR UPDATE
+                """)
+            .ToListAsync(ct);
+        var document = rows.SingleOrDefault();
+        if (document is null || string.Equals(document.LastExpiryNotice, notice.Stage, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         document.RecordExpiryNotice(notice);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 }
 

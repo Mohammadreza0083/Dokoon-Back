@@ -3,6 +3,18 @@ using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Onboarding.Application;
 
+/// <summary>
+/// Partner-facing dates use Tehran local time. Catalog keeps its own copy (a module may not reference
+/// another module's domain), so this is the Onboarding one.
+/// </summary>
+public static class OnboardingTime
+{
+    public static TimeZoneInfo Tehran { get; } = TimeZoneInfo.FindSystemTimeZoneById(
+        OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
+
+    public static DateOnly Today(DateTimeOffset utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utc, Tehran).DateTime);
+}
+
 public sealed record ExpiringCourierDocument(Guid UserId, Guid DocTypeId, DateOnly ExpiresAt, string? LastNotice);
 
 public interface ICourierDocumentExpiryStore
@@ -10,7 +22,10 @@ public interface ICourierDocumentExpiryStore
     /// <summary>Approved courier documents whose expiry is on or before <paramref name="through"/>.</summary>
     Task<IReadOnlyList<ExpiringCourierDocument>> ApprovedExpiringByAsync(DateOnly through, CancellationToken ct);
 
-    /// <summary>Stores the notice stage on the row and publishes the event through the outbox.</summary>
+    /// <summary>
+    /// Stores the notice stage on the row and publishes the event through the outbox, once: when the
+    /// stage is already stored (another instance, a restart) nothing is published again.
+    /// </summary>
     Task RecordNoticeAsync(CourierDocumentExpiring notice, CancellationToken ct);
 }
 
@@ -27,7 +42,8 @@ public sealed class CourierDocumentExpiryScanner(ICourierDocumentExpiryStore sto
     public async Task ScanOnceAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        // A courier's document dates are civil dates in Tehran, not UTC: around midnight they differ.
+        var today = OnboardingTime.Today(now);
         var documents = await store.ApprovedExpiringByAsync(today.AddDays(WarningDays), ct);
         foreach (var document in documents)
         {

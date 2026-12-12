@@ -169,8 +169,12 @@ public static class SessionCookie
 
 /// <summary>
 /// Marks an endpoint used by a native app, which has no browser origin: cookie-authorized writes are
-/// guarded by the double-submit token instead of the origin and JSON rules. SameSite=Strict already
-/// keeps the session cookie off cross-site requests; the token must still match.
+/// guarded by the double-submit token instead of the origin and JSON rules.
+/// The real protection is the required custom header (X-CSRF-Token) plus the CORS preflight that a
+/// custom header forces: dk_csrf is a readable cookie and is not bound to the user, so a script that
+/// can read it can replay it. SameSite=Strict keeps the session cookie off cross-site requests, and a
+/// foreign Origin is still refused whenever the client sends one. Only courier-app routes
+/// (/v1/c/*) may carry it; web clients (including the courier PWA) use the __Host- cookie + CSRF path.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
 public sealed class NativeClientCsrfAttribute : Attribute;
