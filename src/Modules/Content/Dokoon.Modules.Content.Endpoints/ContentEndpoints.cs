@@ -45,13 +45,6 @@ internal static class ContentEndpoints
 
     private static void MapRestaurant(RouteGroupBuilder r)
     {
-        r.MapGet("/doc-types", async (ISender sender, CancellationToken ct)
-                => (await sender.Send(new GetDocTypesQuery(PartnerAudience.Restaurant), ct))
-                    .ToHttpResult(list => TypedResults.Ok(list.Select(RestaurantDocTypeResponse.From).ToList())))
-            .Partner("Documents a restaurant uploads", "Managed from the admin panel. Active types only, in display order.")
-            .ExemptFromPaging("Admin-curated restaurant document checklist.")
-            .Produces<IReadOnlyList<RestaurantDocTypeResponse>>();
-
         r.MapGet("/reject-reasons", async (ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetRejectReasonsQuery(), ct))
                     .ToHttpResult(list => TypedResults.Ok(list.Select(x => new RejectReasonResponse(x.Id.ToString(), x.Label)).ToList())))

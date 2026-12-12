@@ -1,0 +1,40 @@
+using Dokoon.Modules.Onboarding.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence;
+
+internal sealed class RestaurantApplicationConfiguration : IEntityTypeConfiguration<RestaurantApplication>
+{
+    public void Configure(EntityTypeBuilder<RestaurantApplication> builder)
+    {
+        builder.ToTable("restaurant_applications");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Name).HasMaxLength(RestaurantApplication.NameMaxLength).IsRequired();
+        builder.Property(x => x.AddressText).HasMaxLength(RestaurantApplication.AddressMaxLength).IsRequired();
+        builder.Property(x => x.Sheba).HasColumnName("sheba").HasMaxLength(34).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.RejectReason).HasMaxLength(RestaurantApplication.RejectReasonMaxLength);
+        builder.HasIndex(x => x.ManagerUserId).IsUnique();
+        builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
+    }
+}
+
+internal sealed class PartnerDocumentConfiguration : IEntityTypeConfiguration<PartnerDocument>
+{
+    public void Configure(EntityTypeBuilder<PartnerDocument> builder)
+    {
+        builder.ToTable("partner_documents");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.RejectReason).HasMaxLength(PartnerDocument.RejectReasonMaxLength);
+        builder.Property(x => x.ExpiresAt).HasColumnType("date");
+        builder.Property(x => x.LastExpiryNotice).HasMaxLength(8);
+        // One live row per owner, kind and type: a renewal updates it instead of adding another.
+        builder.HasIndex(x => new { x.OwnerUserId, x.Kind, x.DocTypeId }).IsUnique();
+        builder.HasIndex(x => new { x.Status, x.ExpiresAt });
+    }
+}

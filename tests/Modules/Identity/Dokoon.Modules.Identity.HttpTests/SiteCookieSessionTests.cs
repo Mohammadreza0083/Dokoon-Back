@@ -112,7 +112,7 @@ public sealed class SiteCookieSessionTests(IdentityApiFixture fx) : IClassFixtur
 
     [Fact]
     public async Task The_restaurant_site_answer_keeps_the_onboarding_status()
-        => (await (await SignInFromSite(Restaurant)).Verify.Json()).GetProperty("status").GetString().ShouldBe("pending");
+        => (await (await SignInFromSite(Restaurant)).Verify.Json()).GetProperty("status").GetString().ShouldBe("new");
 
     [Theory]
     [InlineData("customer")]

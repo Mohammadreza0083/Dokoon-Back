@@ -22,6 +22,12 @@ public static class RateLimitPolicies
     public const string PartnerRequest = "partner-request";
     public const string Upload = "upload";
     public const string RegisterDevice = "register-device";
+
+    /// <summary>Five registrations per user per hour.</summary>
+    public const string Registration = "registration";
+
+    /// <summary>Sixty fleet writes per manager per hour.</summary>
+    public const string FleetWrite = "fleet-write";
 }
 
 /// <summary>Requests per minute and client address, from "RateLimiting:Budgets".</summary>
@@ -36,8 +42,10 @@ public sealed class RateLimitBudgets
     public int PartnerRequest { get; set; } = 5;
     public int Upload { get; set; } = 20;
     public int RegisterDevice { get; set; } = 10;
+    public int Registration { get; set; } = 5;
+    public int FleetWrite { get; set; } = 60;
 
-    internal bool AllPositive => new[] { General, Public, Otp, Auth, Promo, Review, PartnerRequest, Upload, RegisterDevice }.All(b => b > 0);
+    internal bool AllPositive => new[] { General, Public, Otp, Auth, Promo, Review, PartnerRequest, Upload, RegisterDevice, Registration, FleetWrite }.All(b => b > 0);
 }
 
 /// <summary>
@@ -84,6 +92,12 @@ public static partial class RateLimitingSetup
                 options.AddPolicy(policy, context => PerClient(context, policy, budget));
             }
 
+            // Per authenticated user, hourly: the address is shared by many people and rotates easily.
+            options.AddPolicy(RateLimitPolicies.Registration, context =>
+                PerUser(context, RateLimitPolicies.Registration, TimeSpan.FromHours(1), b => b.Registration));
+            options.AddPolicy(RateLimitPolicies.FleetWrite, context =>
+                PerUser(context, RateLimitPolicies.FleetWrite, TimeSpan.FromHours(1), b => b.FleetWrite));
+
             options.OnRejected = RejectAsync;
         });
     }
@@ -96,6 +110,16 @@ public static partial class RateLimitingSetup
         return RateLimitPartition.GetFixedWindowLimiter(
             $"{policy}:{client}",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = Window, QueueLimit = 0 });
+    }
+
+    private static RateLimitPartition<string> PerUser(HttpContext context, string policy, TimeSpan window, Func<RateLimitBudgets, int> budget)
+    {
+        var user = AccessClaims.UserIdOf(context.User);
+        var key = user != Guid.Empty ? user.ToString() : context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var limit = budget(context.RequestServices.GetRequiredService<IOptions<RateLimitBudgets>>().Value);
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"{policy}:{key}",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = window, QueueLimit = 0 });
     }
 
     private static async ValueTask RejectAsync(OnRejectedContext rejected, CancellationToken ct)

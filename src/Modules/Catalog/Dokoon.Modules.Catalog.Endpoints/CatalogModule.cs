@@ -47,7 +47,11 @@ public sealed class CatalogModule : IModule
         services.AddSingleton<IHomeBanners, EmptyHomeBanners>();
         services.AddOptions<HomeOptions>().BindConfiguration("Catalog:Home");
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<HomeOptions>>().Value);
-        services.AddScoped<IManagedRestaurants, ManagedRestaurants>();
+        services.AddScoped<ManagedRestaurants>();
+        services.AddScoped<IManagedRestaurants>(sp => sp.GetRequiredService<ManagedRestaurants>());
+        services.AddScoped<Dokoon.Modules.Catalog.Contracts.IManagedRestaurantDirectory>(sp => sp.GetRequiredService<ManagedRestaurants>());
+        services.AddScoped<Dokoon.BuildingBlocks.Application.Events.IIntegrationEventConsumer<Dokoon.Modules.Onboarding.Contracts.RestaurantApplicationSubmitted>, Dokoon.Modules.Catalog.Infrastructure.Persistence.RestaurantApplicationSubmittedConsumer>();
+        services.AddScoped<Dokoon.BuildingBlocks.Application.Events.IIntegrationEventConsumer<Dokoon.Modules.Onboarding.Contracts.RestaurantApplicationApproved>, Dokoon.Modules.Catalog.Infrastructure.Persistence.RestaurantApplicationApprovedConsumer>();
         services.AddScoped<IManagedMenu, ManagedMenuStore>();
         services.AddScoped<IPhotoOwners, PhotoOwners>();
         services.AddHostedService<ExpiredDiscountSweeper>();

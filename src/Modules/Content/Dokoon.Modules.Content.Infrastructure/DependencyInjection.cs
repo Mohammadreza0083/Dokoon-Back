@@ -66,6 +66,7 @@ public static class DependencyInjection
             typeof(ContentDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(ModuleKey, (sp, _) => new EfUnitOfWork<ContentDbContext>(sp.GetRequiredService<ContentDbContext>()));
         services.AddScoped<IContentReadStore, ContentReadStore>();
+        services.AddScoped<Dokoon.Modules.Content.Contracts.IPartnerDocTypes, PartnerDocTypes>();
 
         // Fail closed: invalid defaults stop the start-up instead of reaching clients.
         services.AddOptions<AppConfigDefaultsOptions>()
