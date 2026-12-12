@@ -21,6 +21,10 @@ namespace Dokoon.Modules.Payments.Endpoints;
 /// <summary>Composition entry point of the Payments module.</summary>
 public sealed class PaymentsModule : IModule
 {
+    private static readonly TimeSpan GatewayTimeout = TimeSpan.FromSeconds(10);
+
+    private static SocketsHttpHandler CreateGatewayHandler() => new() { AllowAutoRedirect = false, UseCookies = false };
+
     /// <inheritdoc />
     public string Name => "Payments";
 
@@ -37,14 +41,29 @@ public sealed class PaymentsModule : IModule
         services.AddSingleton<IValidateOptions<PaymentsOptions>, PaymentsOptionsValidator>();
         services.AddScoped<IPaymentInitiator, PaymentInitiator>();
         services.AddScoped<IPaymentMethods, PaymentMethods>();
+        services.AddScoped<IPaymentSettings, PaymentSettings>();
         services.AddScoped<ISettlePayment, SettlePaymentService>();
         services.AddScoped<IPaymentAlerts, PaymentAlerts>();
         services.AddScoped<IPaymentGatewayRegistry, PaymentGatewayRegistry>();
         services.AddScoped<IGatewaySettingsStore, GatewaySettingsStore>();
+        services.AddScoped<PaymentStore>();
+        services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<PaymentStore>());
+        services.AddScoped<IPaymentSettlementStore>(sp => sp.GetRequiredService<PaymentStore>());
         services.AddScoped<IPaymentGateway, ZibalGateway>();
         services.AddScoped<IPaymentGateway, ZarinpalGateway>();
-        services.AddHttpClient("payments-zibal");
-        services.AddHttpClient("payments-zarinpal");
+        services.AddHttpClient("payments-zibal", (sp, client) =>
+        {
+            client.BaseAddress = sp.GetRequiredService<IOptions<PaymentsOptions>>().Value.Gateways.Zibal.BaseUrl;
+            client.Timeout = GatewayTimeout;
+            client.MaxResponseContentBufferSize = 64 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(CreateGatewayHandler).RemoveAllLoggers();
+        services.AddHttpClient("payments-zarinpal", (sp, client) =>
+        {
+            client.BaseAddress = sp.GetRequiredService<IOptions<PaymentsOptions>>().Value.Gateways.Zarinpal.BaseUrl;
+            client.Timeout = GatewayTimeout;
+            client.MaxResponseContentBufferSize = 64 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(CreateGatewayHandler).RemoveAllLoggers();
+        services.AddHostedService<PaymentAttemptExpirer>();
     }
 
     /// <inheritdoc />

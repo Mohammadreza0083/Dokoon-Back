@@ -18,6 +18,6 @@ public sealed partial class PaymentAlerts(ILogger<PaymentAlerts> logger) : IPaym
         LogAlert(logger, code, subjectId);
     }
 
-    [LoggerMessage(EventId = AlertEventId, Level = LogLevel.Warning, Message = "PaymentAlert {Code} for {SubjectId}")]
-    private static partial void LogAlert(ILogger logger, string code, Guid subjectId);
+    [LoggerMessage(EventId = AlertEventId, EventName = "PaymentAlert", Level = LogLevel.Warning, Message = "PaymentAlert {AlertCode} for {SubjectId}")]
+    private static partial void LogAlert(ILogger logger, string alertCode, Guid subjectId);
 }
