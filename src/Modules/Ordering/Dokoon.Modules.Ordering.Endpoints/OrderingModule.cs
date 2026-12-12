@@ -27,10 +27,13 @@ public sealed class OrderingModule : IModule
             typeof(OrderingDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OrderingDbContext>(sp.GetRequiredService<OrderingDbContext>()));
         services.AddSingleton<IRouteEstimator, RouteEstimator>();
+        services.AddScoped<IPaymentAvailability, PaymentAvailability>();
+        services.AddScoped<IPromotionPricing, PromotionPricing>();
     }
 
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
+        CheckoutEndpoints.Map(v1);
     }
 }

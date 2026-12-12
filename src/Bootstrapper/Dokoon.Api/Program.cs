@@ -24,6 +24,7 @@ using Dokoon.Modules.Media.Endpoints;
 using Dokoon.Modules.Media.Infrastructure;
 using Dokoon.Modules.Onboarding.Application.Registration;
 using Dokoon.Modules.Onboarding.Endpoints;
+using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Endpoints;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
@@ -74,7 +75,7 @@ builder.Services.AddDokoonAntiforgery();
 builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly, typeof(GetCitiesQuery).Assembly, typeof(GetAppConfigQuery).Assembly,
-    typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly, typeof(ListRestaurantsQuery).Assembly, typeof(SubmitRestaurantRegistrationCommand).Assembly);
+    typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly, typeof(ListRestaurantsQuery).Assembly, typeof(SubmitRestaurantRegistrationCommand).Assembly, typeof(QuoteCheckoutQuery).Assembly);
 builder.Services.AddDokoonSettings();
 builder.Services.AddScoped(sp => PlatformDbContext.Create(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString!));
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();

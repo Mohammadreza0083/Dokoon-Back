@@ -17,6 +17,7 @@
     <Compile Include="$(DokoonRoot)tests/Dokoon.Api.IntegrationTests/ApiStackFixture.cs" Link="Fixtures/ApiStackFixture.cs" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.Api.IntegrationTests/Catalog/CatalogTestData.cs" Link="Fixtures/CatalogTestData.cs" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.Api.IntegrationTests/Onboarding/OnboardingTestData.cs" Link="Fixtures/OnboardingTestData.cs" />
+    <Compile Include="$(DokoonRoot)tests/Dokoon.Api.IntegrationTests/Ordering/OrderingTestData.cs" Link="Fixtures/OrderingTestData.cs" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Catalog/Dokoon.Modules.Catalog.Infrastructure/Dokoon.Modules.Catalog.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Geo/Dokoon.Modules.Geo.Infrastructure/Dokoon.Modules.Geo.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Content/Dokoon.Modules.Content.Infrastructure/Dokoon.Modules.Content.Infrastructure.csproj" />
