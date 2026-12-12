@@ -18,6 +18,9 @@ public interface IDeliveryJobStore
     /// <summary>Revokes every pending offer of a courier who went offline; returns their ids.</summary>
     Task<IReadOnlyList<Guid>> RevokePendingForCourierAsync(Guid courierUserId, DateTimeOffset now, CancellationToken ct);
 
+    Task<DeliveryJob?> LockForCourierAsync(Guid orderId, Guid courierUserId, CancellationToken ct, bool includeDelivered = false);
+    Task<bool> HasRecentUnreachableAsync(Guid jobId, DateTimeOffset after, CancellationToken ct);
+    void Add(DeliveryIssue issue);
     void Add(DeliveryJob job);
 
     /// <summary>

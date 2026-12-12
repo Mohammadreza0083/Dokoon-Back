@@ -17,7 +17,8 @@ namespace Dokoon.BuildingBlocks.Web.Idempotency;
 /// releases the claim around the endpoint. The scope includes the user so one caller's key can never
 /// return another caller's response.
 /// </summary>
-public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, bool required) : IEndpointFilter
+public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, bool required,
+    Func<EndpointFilterInvocationContext, ValueTask<object?>>? replaySuccess = null) : IEndpointFilter
 {
     public const string HeaderName = "Idempotency-Key";
     public const string ReplayedHeaderName = "Idempotent-Replayed";
@@ -53,6 +54,16 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
                     http.Response.Headers.Location = location;
                 }
 
+                if (replaySuccess is not null && replay.StatusCode < StatusCodes.Status300MultipleChoices)
+                {
+                    return await replaySuccess(context);
+                }
+
+                if (replay.StatusCode == StatusCodes.Status204NoContent)
+                {
+                    return Results.NoContent();
+                }
+
                 // Stored 4xx bodies are ProblemDetails, so they replay with the problem content type.
                 var contentType = replay.StatusCode >= StatusCodes.Status400BadRequest
                     ? "application/problem+json"
@@ -85,7 +96,8 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
         var status = StatusOf(result);
         if (IsStorable(status))
         {
-            var body = result is IValueHttpResult { Value: { } value }
+            var rebuildOnReplay = replaySuccess is not null && status < StatusCodes.Status300MultipleChoices;
+            var body = !rebuildOnReplay && result is IValueHttpResult { Value: { } value }
                 ? JsonSerializer.Serialize(value, value.GetType(), SerializerOptions(http))
                 : string.Empty;
             // Not RequestAborted: a client that drops after the handler committed must not strand the
@@ -155,6 +167,11 @@ public static class IdempotencyEndpointExtensions
     public static RouteHandlerBuilder AcceptIdempotencyKey(this RouteHandlerBuilder endpoint)
         => AddFilter(endpoint, required: false);
 
+    /// <summary>Rebuilds successful responses that contain access-controlled data instead of caching their bodies.</summary>
+    public static RouteHandlerBuilder AcceptIdempotencyKey(this RouteHandlerBuilder endpoint,
+        Func<EndpointFilterInvocationContext, ValueTask<object?>> replaySuccess)
+        => AddFilter(endpoint, required: false, replaySuccess);
+
     /// <summary>
     /// Keeps the request body readable for the idempotency filter. The filter runs after model binding,
     /// so the endpoint's own request delegate is wrapped to buffer the body before it is bound.
@@ -174,13 +191,14 @@ public static class IdempotencyEndpointExtensions
             };
         });
 
-    private static RouteHandlerBuilder AddFilter(RouteHandlerBuilder endpoint, bool required)
+    private static RouteHandlerBuilder AddFilter(RouteHandlerBuilder endpoint, bool required,
+        Func<EndpointFilterInvocationContext, ValueTask<object?>>? replaySuccess = null)
     {
         BufferBody(endpoint);
         return endpoint.AddEndpointFilterFactory((_, next) => invocation =>
         {
             var store = invocation.HttpContext.RequestServices.GetRequiredService<IIdempotencyStore>();
-            return new IdempotencyEndpointFilter(store, required).InvokeAsync(invocation, next);
+            return new IdempotencyEndpointFilter(store, required, replaySuccess).InvokeAsync(invocation, next);
         });
     }
 }

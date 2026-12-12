@@ -28,7 +28,9 @@ internal static class OfferEndpoints
 
         couriers.MapPost("/offers/{id:guid}/accept", async (Guid id, ISender sender, CancellationToken ct)
                 => (await sender.Send(new AcceptOfferCommand(id), ct)).ToHttpResult(TypedResults.Ok))
-            .AcceptIdempotencyKey()
+            .AddEndpointFilter(ActiveDeliveryEndpoints.DoNotCache)
+            .AcceptIdempotencyKey(context => ActiveDeliveryEndpoints.ReplayActiveOrder(context,
+                new GetActiveOrderQuery { OfferId = context.GetArgument<Guid>(0) }))
             .WithMetadata(new NativeClientCsrfAttribute())
             .RequireRateLimiting(RateLimitPolicies.General)
             .WithSummary("Accept an offer")

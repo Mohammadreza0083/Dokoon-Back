@@ -39,6 +39,22 @@ public sealed partial class OrderRealtimePublisher(OrderingDbContext db, IRealti
     public Task HandleAsync(OrderExpired integrationEvent, CancellationToken ct)
         => PublishAsync(integrationEvent.OrderId, "order.expired", order => new { orderId = order.Id }, ct);
 
+    internal async Task PublishCourierUpdateAsync(DomainOrder order, CancellationToken ct)
+    {
+        try
+        {
+            await PublishRestaurantAsync(order.RestaurantId, "order.updated", order.ToDto(), ct);
+        }
+        catch (RedisException error)
+        {
+            LogUndelivered(order.Id, error.GetType().Name);
+        }
+    }
+
+    private ValueTask PublishRestaurantAsync(Guid restaurantId, string eventName, object data, CancellationToken ct)
+        => bus.PublishAsync(RealtimeChannels.Restaurant(restaurantId),
+            new RealtimeEvent(eventName, JsonSerializer.SerializeToElement(data, Web)), ct);
+
     private async Task PublishAsync(Guid orderId, string restaurantEvent, Func<DomainOrder, object> restaurantData,
         CancellationToken ct)
     {
@@ -50,8 +66,7 @@ public sealed partial class OrderRealtimePublisher(OrderingDbContext db, IRealti
 
         try
         {
-            await bus.PublishAsync(RealtimeChannels.Restaurant(order.RestaurantId),
-                new RealtimeEvent(restaurantEvent, JsonSerializer.SerializeToElement(restaurantData(order), Web)), ct);
+            await PublishRestaurantAsync(order.RestaurantId, restaurantEvent, restaurantData(order), ct);
             await bus.PublishAsync(RealtimeChannels.Order(order.Id), new RealtimeEvent("status",
                 JsonSerializer.SerializeToElement(new
                 {

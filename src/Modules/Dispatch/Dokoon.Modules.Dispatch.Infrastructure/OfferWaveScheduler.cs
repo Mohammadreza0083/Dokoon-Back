@@ -49,7 +49,7 @@ public sealed partial class OfferWaveScheduler(
         }
 
         var jobs = services.GetRequiredService<IDeliveryJobStore>();
-        var job = await jobs.GetByIdAsync(jobId, ct);
+        var job = await services.GetRequiredService<DeliveryJobStore>().LockByIdAsync(jobId, ct);
         if (job is not { Status: JobStatus.Offering })
         {
             await transaction.RollbackAsync(ct);

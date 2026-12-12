@@ -51,6 +51,9 @@ public sealed class DeliveryOffer : Entity<Guid>
         WithdrawnAt = now;
     }
 
+    /// <summary>The courier gave the accepted job back; history shows it as withdrawn.</summary>
+    internal void Withdraw(DateTimeOffset now) => WithdrawnAt = now;
+
     /// <summary>Withdraws a pending offer without an answer from the courier.</summary>
     public void Revoke(DateTimeOffset now)
     {

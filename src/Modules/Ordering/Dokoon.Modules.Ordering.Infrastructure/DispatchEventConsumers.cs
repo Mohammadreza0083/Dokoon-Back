@@ -13,7 +13,7 @@ namespace Dokoon.Modules.Ordering.Infrastructure;
 /// canceled order is an expected case: a failed domain call is only logged with the order id, never
 /// thrown, so one stale event cannot block the dispatch outbox.
 /// </summary>
-public sealed partial class DispatchEventConsumers(OrderingDbContext db, TimeProvider clock,
+public sealed partial class DispatchEventConsumers(OrderingDbContext db, OrderRealtimePublisher realtime, TimeProvider clock,
     ILogger<DispatchEventConsumers> logger) :
     IIntegrationEventConsumer<CourierAssigned>,
     IIntegrationEventConsumer<CourierReleased>,
@@ -25,38 +25,41 @@ public sealed partial class DispatchEventConsumers(OrderingDbContext db, TimePro
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         return ApplyAsync(integrationEvent.OrderId, order => order.AssignCourier(integrationEvent.CourierUserId,
-            integrationEvent.CourierName, integrationEvent.CourierPhone, clock.GetUtcNow()), ct);
+            integrationEvent.CourierName, integrationEvent.CourierPhone, clock.GetUtcNow()), ct, publishRestaurantUpdate: true);
     }
 
     public Task HandleAsync(CourierReleased integrationEvent, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
-        return ApplyAsync(integrationEvent.OrderId, order => order.ReleaseCourier(clock.GetUtcNow()), ct);
+        return ApplyAsync(integrationEvent.OrderId, order => order.ReleaseCourier(clock.GetUtcNow()),
+            ct, integrationEvent.CourierUserId, publishRestaurantUpdate: true);
     }
 
     public Task HandleAsync(DeliveryStageChanged integrationEvent, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
-        return ApplyAsync(integrationEvent.OrderId, order => order.SetCourierStage(integrationEvent.Stage, clock.GetUtcNow()), ct);
+        return ApplyAsync(integrationEvent.OrderId, order => order.SetCourierStage(integrationEvent.Stage, clock.GetUtcNow()),
+            ct, integrationEvent.CourierUserId, publishRestaurantUpdate: true);
     }
 
     public Task HandleAsync(DeliveryPickedUp integrationEvent, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
-        return ApplyAsync(integrationEvent.OrderId, order => order.PickUpByCourier(clock.GetUtcNow()), ct);
+        return ApplyAsync(integrationEvent.OrderId, order => order.PickUpByCourier(clock.GetUtcNow()), ct, integrationEvent.CourierUserId);
     }
 
     public Task HandleAsync(DeliveryCompleted integrationEvent, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         return ApplyAsync(integrationEvent.OrderId,
-            order => order.Deliver(integrationEvent.CashCollectedToman is not null, clock.GetUtcNow()), ct);
+            order => order.Deliver(integrationEvent.CashCollectedToman is not null, clock.GetUtcNow()), ct, integrationEvent.CourierUserId);
     }
 
-    private async Task ApplyAsync(Guid orderId, Func<Order, Result> apply, CancellationToken ct)
+    private async Task ApplyAsync(Guid orderId, Func<Order, Result> apply, CancellationToken ct,
+        Guid? expectedCourier = null, bool publishRestaurantUpdate = false)
     {
         var order = await db.Orders.SingleOrDefaultAsync(value => value.Id == orderId, ct);
-        if (order is null)
+        if (order is null || (expectedCourier is { } courier && order.CourierUserId != courier))
         {
             return;
         }
@@ -69,6 +72,10 @@ public sealed partial class DispatchEventConsumers(OrderingDbContext db, TimePro
         }
 
         await db.SaveChangesAsync(ct);
+        if (publishRestaurantUpdate)
+        {
+            await realtime.PublishCourierUpdateAsync(order, ct);
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Dispatch event for order {OrderId} was not applied ({ErrorCode})")]

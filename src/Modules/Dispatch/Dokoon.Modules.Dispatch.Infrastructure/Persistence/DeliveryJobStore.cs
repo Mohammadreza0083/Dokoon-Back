@@ -34,6 +34,45 @@ public sealed class DeliveryJobStore(DispatchDbContext db) : IDeliveryJobStore
             .Where(offer => offer.CourierUserId == courierUserId && offer.Status == OfferStatus.Pending && offer.ExpiresAt > now)
             .OrderBy(offer => offer.ExpiresAt).ToArrayAsync(ct);
 
+    public Task<DeliveryJob?> ReadAssignedForCourierAsync(Guid orderId, Guid courierUserId, CancellationToken ct)
+        => db.DeliveryJobs.AsNoTracking().SingleOrDefaultAsync(job => job.OrderId == orderId
+            && job.CourierUserId == courierUserId && job.Status == JobStatus.Assigned, ct);
+
+    public async Task<DeliveryJob?> LockForCourierAsync(Guid orderId, Guid courierUserId, CancellationToken ct,
+        bool includeDelivered = false)
+    {
+        // The command unit of work holds the row lock through its outbox and presence writes.
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM dispatch.delivery_jobs
+            WHERE order_id = {orderId} AND courier_user_id = {courierUserId}
+              AND (status = 'assigned' OR ({includeDelivered} AND status = 'delivered'))
+            FOR UPDATE
+            """).ToListAsync(ct);
+        return ids.Count == 0 ? null : await GetByIdAsync(ids[0], ct);
+    }
+
+    public async Task<DeliveryJob?> LockByOrderIdAsync(Guid orderId, CancellationToken ct)
+    {
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM dispatch.delivery_jobs WHERE order_id = {orderId} FOR UPDATE
+            """).ToListAsync(ct);
+        return ids.Count == 0 ? null : await GetByIdAsync(ids[0], ct);
+    }
+
+    public async Task<DeliveryJob?> LockByIdAsync(Guid jobId, CancellationToken ct)
+    {
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM dispatch.delivery_jobs WHERE id = {jobId} FOR UPDATE
+            """).ToListAsync(ct);
+        return ids.Count == 0 ? null : await GetByIdAsync(ids[0], ct);
+    }
+
+    public Task<bool> HasRecentUnreachableAsync(Guid jobId, DateTimeOffset after, CancellationToken ct)
+        => db.DeliveryIssues.AnyAsync(issue => issue.JobId == jobId && issue.Kind == DeliveryIssue.Unreachable
+            && issue.CreatedAt > after, ct);
+
+    public void Add(DeliveryIssue issue) => db.DeliveryIssues.Add(issue);
+
     public void Add(DeliveryJob job) => db.DeliveryJobs.Add(job);
 
     public async Task<IReadOnlyList<Guid>> RevokePendingForCourierAsync(Guid courierUserId, DateTimeOffset now,
