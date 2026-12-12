@@ -68,7 +68,11 @@ public sealed class AdminGatewayEndpointTests(ApiStackFixture fx) : IClassFixtur
     public async Task An_unconfigured_gateway_cannot_be_enabled()
     {
         await ResetGatewaysAsync();
-        using var admin = await AdminClientAsync(fx.Api, AdminPermissions.PaymentsManage);
+        await using var api = fx.CreatePaymentApi(new Dictionary<string, string?>
+        {
+            ["Payments:Gateways:Zibal:Merchant"] = string.Empty,
+        });
+        using var admin = await AdminClientAsync(api, AdminPermissions.PaymentsManage);
         var id = (await AddAsync(admin, "zibal", 10)).GetProperty("id").GetGuid();
 
         using var response = await admin.PatchAsJsonAsync($"{Path}/{id}", new { enabled = true }, Ct);

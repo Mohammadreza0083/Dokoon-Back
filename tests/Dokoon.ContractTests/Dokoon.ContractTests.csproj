@@ -14,6 +14,7 @@
     <!-- The auth contract tests run the real stack: the same fixture as the Identity HTTP tests. -->
     <Compile Include="$(DokoonRoot)tests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests/PostgresFixture.cs" Link="Fixtures/PostgresFixture.cs" />
     <Compile Include="$(DokoonRoot)tests/Modules/Identity/Dokoon.Modules.Identity.HttpTests/IdentityApiFixture.cs" Link="Fixtures/IdentityApiFixture.cs" />
+    <Compile Include="$(DokoonRoot)tests/Fixtures/Payments/StubGatewayHandler.cs" Link="Fixtures/StubGatewayHandler.cs" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.Api.IntegrationTests/ApiStackFixture.cs" Link="Fixtures/ApiStackFixture.cs" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.Api.IntegrationTests/Catalog/CatalogTestData.cs" Link="Fixtures/CatalogTestData.cs" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.Api.IntegrationTests/Onboarding/OnboardingTestData.cs" Link="Fixtures/OnboardingTestData.cs" />

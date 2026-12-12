@@ -6,6 +6,8 @@
     <NoWarn>$(NoWarn);xUnit1051;CA1707</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Dokoon.Modules.Payments.Domain.Gateways" />
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Infrastructure/Dokoon.Modules.Payments.Infrastructure.csproj" />
