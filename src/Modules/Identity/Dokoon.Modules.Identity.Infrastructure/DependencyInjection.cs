@@ -119,6 +119,7 @@ public static class DependencyInjection
         services.AddScoped<IAdminUserRepository, AdminUserRepository>();
         services.AddScoped<IAdminLockout, AdminLockout>();
         services.AddScoped<IAuditLog, AuditLog>();
+        services.AddScoped<Dokoon.Modules.Identity.Contracts.IAdminAuditLog, AdminAuditLog>();
         services.AddScoped<IAdminSetupTokens, AdminSetupTokens>();
         services.AddScoped<IPermissionChecker, AdminPermissionChecker>();
         services.AddHostedService<AdminBootstrapper>();

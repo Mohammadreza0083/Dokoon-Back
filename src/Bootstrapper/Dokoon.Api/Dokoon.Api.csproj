@@ -11,6 +11,7 @@
     <ProjectReference Include="$(DokoonRoot)src/Modules/Onboarding/Dokoon.Modules.Onboarding.Endpoints/Dokoon.Modules.Onboarding.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Dispatch/Dokoon.Modules.Dispatch.Endpoints/Dokoon.Modules.Dispatch.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Ordering/Dokoon.Modules.Ordering.Endpoints/Dokoon.Modules.Ordering.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Endpoints/Dokoon.Modules.Payments.Endpoints.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" />

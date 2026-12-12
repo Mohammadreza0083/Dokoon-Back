@@ -9,6 +9,8 @@ public static class OrderingErrors
     public static readonly Error ItemUnavailable = new("ITEM_UNAVAILABLE", "An item is no longer available.", ErrorKind.Conflict);
     public static readonly Error AddressInvalid = new("ADDRESS_INVALID", "The address is invalid.", ErrorKind.Validation);
     public static readonly Error OutOfZone = new("OUT_OF_ZONE", "The address is outside the restaurant's delivery zone.", ErrorKind.Validation);
+    public static readonly Error PaymentNotApplicable = new("PAYMENT_NOT_APPLICABLE", "The payment cannot be applied to this order.", ErrorKind.Conflict);
+    public static readonly Error OrderNotPayable = new("ORDER_NOT_PAYABLE", "The order cannot be paid in its current state.", ErrorKind.Conflict);
     public static readonly Error PayMethodUnavailable = new("PAY_METHOD_UNAVAILABLE", "The payment method is not available.", ErrorKind.Validation);
     public static readonly Error CancelNotAllowed = new("CANCEL_NOT_ALLOWED", "The order can no longer be canceled.", ErrorKind.Conflict);
     public static readonly Error AlreadyAnswered = new("ALREADY_ANSWERED", "The order was already answered.", ErrorKind.Conflict);

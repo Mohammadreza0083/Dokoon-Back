@@ -73,15 +73,13 @@ public sealed class PlaceOrderTests(ApiStackFixture fx) : IClassFixture<ApiStack
 
     [Theory]
     [InlineData("unavailable", HttpStatusCode.Conflict, "ITEM_UNAVAILABLE")]
-    [InlineData("online", HttpStatusCode.UnprocessableEntity, "PAY_METHOD_UNAVAILABLE")]
     [InlineData("closed", HttpStatusCode.Conflict, "RESTAURANT_CLOSED")]
     public async Task Place_rejects_unavailable_cash_orders(string scenario, HttpStatusCode status, string code)
     {
         var fixture = await _data.CheckoutAsync(Ct, open: scenario != "closed");
         if (scenario == "unavailable")
             await _data.Catalog.UpdateFoodAsync(fixture.FoodId, f => f.SetAvailable(false, TimeProvider.System.GetUtcNow()), Ct);
-        using var response = await OrderingTestData.PlaceAsync(fixture.Customer,
-            fixture.Draft(payMethod: scenario == "online" ? "online" : "cash"), Ct);
+        using var response = await OrderingTestData.PlaceAsync(fixture.Customer, fixture.Draft(), Ct);
 
         var error = await OrderingTestData.ErrorAsync(response, status, code, Ct);
         if (scenario == "unavailable")

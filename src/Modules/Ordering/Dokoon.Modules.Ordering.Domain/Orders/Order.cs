@@ -1,3 +1,4 @@
+// TDD skeleton (E8)
 using System.Globalization;
 using System.Text.Json;
 using Dokoon.Modules.Ordering.Contracts;
@@ -45,7 +46,7 @@ public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid Res
     GeoPoint RestaurantLocation, decimal CommissionPercent, OrderAddress Address, string RecipientName, string RecipientPhone,
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
     int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline,
-    string PayMethod = Order.Cash, string Fulfillment = Order.Delivery);
+    string PayMethod = Order.Cash, string Fulfillment = Order.Delivery, DateTimeOffset? PaymentDeadline = null);
 
 /// <summary>
 /// B-33. The state machine lives here: only these methods change a status, and each legal transition
@@ -136,6 +137,8 @@ public sealed class Order : AggregateRoot<Guid>
     public int? PrepMinutes { get; private set; }
     public DateTimeOffset PlacedAt { get; private set; }
     public DateTimeOffset AcceptDeadline { get; private set; }
+    public DateTimeOffset? PaymentDeadline { get; private set; }
+    public Guid? PaidPaymentId { get; private set; }
     public DateTimeOffset? AcceptedAt { get; private set; }
     public DateTimeOffset? ReadyAt { get; private set; }
     public DateTimeOffset? HandedOverAt { get; private set; }
@@ -152,6 +155,11 @@ public sealed class Order : AggregateRoot<Guid>
     public static Order Place(OrderPlacement placement)
     {
         ArgumentNullException.ThrowIfNull(placement);
+        if (placement.PayMethod == "online")
+        {
+            throw new NotImplementedException();
+        }
+
         // Online payment arrives with E8; until then only cash is a valid input, never a silent fallback.
         if (placement.PayMethod != Cash)
         {
@@ -521,6 +529,14 @@ public sealed class Order : AggregateRoot<Guid>
         RatedAt = now;
         Raise(new Dokoon.Modules.Ordering.Contracts.OrderRated(Ids.New(), now, RestaurantId, stars));
     }
+
+    public Result MarkPaid(Guid paymentId, TimeSpan acceptTimeout, DateTimeOffset now) => throw new NotImplementedException();
+
+    public void MarkPaymentAttemptFailed() => throw new NotImplementedException();
+
+    public Result ExpirePayment(DateTimeOffset now) => throw new NotImplementedException();
+
+    public void MarkRefunded() => throw new NotImplementedException();
 
     private void Record(OrderStatus? from, OrderStatus to, string actor, DateTimeOffset now, string? data = null)
         => _events.Add(new OrderEvent(Ids.New(), Id, from, to, actor, null, now, data));

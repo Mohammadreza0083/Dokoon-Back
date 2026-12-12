@@ -1,0 +1,26 @@
+// TDD skeleton (E8)
+using Dokoon.Modules.Payments.Domain.Gateways;
+using Dokoon.SharedKernel;
+
+namespace Dokoon.Modules.Payments.Application.Abstractions;
+
+public interface IPaymentGateway
+{
+    string Kind { get; }
+    bool IsConfigured { get; }
+    bool SupportsRefund { get; }
+    Task<Result<GatewayStart>> StartAsync(GatewayStartRequest request, CancellationToken ct);
+    GatewayCallback? ParseCallback(IReadOnlyDictionary<string, string> query);
+    Task<Result<GatewayVerification>> VerifyAsync(GatewayVerifyRequest request, CancellationToken ct);
+    Task<Result<GatewayInquiry>> InquireAsync(string providerRef, long amountRial, CancellationToken ct);
+    Task<Result<GatewayRefundResult>> RefundAsync(GatewayRefundRequest request, CancellationToken ct);
+}
+
+public sealed record GatewayStartRequest(Guid PaymentId, long AmountRial, Uri CallbackUrl, string? Mobile);
+public sealed record GatewayStart(string ProviderRef, Uri RedirectUrl);
+public sealed record GatewayCallback(string ProviderRef, bool ReportedSuccess);
+public sealed record GatewayVerifyRequest(string ProviderRef, long AmountRial);
+public enum GatewayPaymentState { Unknown, Pending, PaidUnverified, Verified, Failed, Reversed }
+public sealed record GatewayInquiry(GatewayPaymentState State, long AmountRial);
+public sealed record GatewayRefundRequest(string ProviderRef, string? RefNumber, long AmountRial);
+public sealed record GatewayRefundResult(string RefundRef);

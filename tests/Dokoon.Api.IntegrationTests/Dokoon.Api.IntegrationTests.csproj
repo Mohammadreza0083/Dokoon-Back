@@ -16,6 +16,7 @@
     <ProjectReference Include="$(DokoonRoot)src/Modules/Media/Dokoon.Modules.Media.Infrastructure/Dokoon.Modules.Media.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Customers/Dokoon.Modules.Customers.Infrastructure/Dokoon.Modules.Customers.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Catalog/Dokoon.Modules.Catalog.Infrastructure/Dokoon.Modules.Catalog.Infrastructure.csproj" />
+    <Compile Include="$(DokoonRoot)tests/Fixtures/Payments/StubGatewayHandler.cs" Link="StubGatewayHandler.cs" />
     <Compile Include="$(DokoonRoot)tests/Modules/Media/Dokoon.Modules.Media.IntegrationTests/SeaweedFixture.cs" Link="SeaweedFixture.cs" />
     <None Include="$(DokoonRoot)tests/Modules/Media/Dokoon.Modules.Media.Tests/Fixtures/**" Link="MediaFixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="$(DokoonRoot)tests/Dokoon.BuildingBlocks.Infrastructure.IntegrationTests/PostgresFixture.cs" Link="PostgresFixture.cs" />
@@ -23,6 +24,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Shouldly" />
+    <PackageReference Include="NSubstitute" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Testcontainers.PostgreSql" />

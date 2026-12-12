@@ -51,6 +51,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(x => new { x.CustomerUserId, x.PlacedAt, x.Id }).IsDescending(false, true, true);
         builder.HasIndex(x => new { x.RestaurantId, x.Status, x.PlacedAt });
         builder.HasIndex(x => x.AcceptDeadline).HasFilter("status = 'Placed'");
+        builder.HasIndex(x => x.PaymentDeadline).HasFilter("status = 'PendingPayment'");
 
         builder.OwnsOne(x => x.Address, address =>
         {

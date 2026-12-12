@@ -5,6 +5,11 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Application/Dokoon.Modules.Payments.Application.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Contracts/Dokoon.Modules.Payments.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Domain/Dokoon.Modules.Payments.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Endpoints/Dokoon.Modules.Payments.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Infrastructure/Dokoon.Modules.Payments.Infrastructure.csproj" />
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
   </ItemGroup>

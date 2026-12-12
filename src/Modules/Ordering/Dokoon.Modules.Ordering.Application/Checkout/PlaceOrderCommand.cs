@@ -98,6 +98,11 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
             return OrderingErrors.PayMethodUnavailable;
         }
 
+        if (command.Draft.PayMethod == "online")
+        {
+            throw new NotImplementedException();
+        }
+
         var recipient = command.Draft.Fulfillment == Order.Pickup
             ? Result<(string Name, string Phone, string Mode)>.Success(
                 (value.Address?.RecipientName ?? string.Empty, value.Address?.RecipientPhone ?? string.Empty, "self"))
