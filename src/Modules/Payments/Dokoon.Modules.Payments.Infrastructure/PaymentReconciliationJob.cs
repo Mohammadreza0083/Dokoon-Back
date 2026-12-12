@@ -29,6 +29,8 @@ public static class PaymentReconciliationRegistration
         {
             options.Queues = [PaymentReconciliationJob.Queue];
             options.WorkerCount = 1;
+            // Matches the OTP server: the default 15s poll makes every host shutdown wait for it.
+            options.SchedulePollingInterval = TimeSpan.FromSeconds(1);
         });
         services.AddHostedService<PaymentReconciler>();
     }
