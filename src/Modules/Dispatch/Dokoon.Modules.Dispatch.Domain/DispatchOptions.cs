@@ -1,4 +1,3 @@
-// TDD skeleton (E7)
 namespace Dokoon.Modules.Dispatch.Domain;
 
 

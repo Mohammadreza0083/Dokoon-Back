@@ -1,4 +1,3 @@
-// TDD skeleton (E7)
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
@@ -13,7 +12,9 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Dispatch.Endpoints;
 
@@ -33,9 +34,10 @@ public sealed class DispatchModule : IModule
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<DispatchDbContext>(sp.GetRequiredService<DispatchDbContext>()));
         services.AddOutboxDispatcher<DispatchDbContext>();
 
-        services.AddOptions<DispatchOptions>().BindConfiguration(Name);
-        services.AddSingleton<DispatchOptionsValidator>();
-        services.AddSingleton<IStreamTicketStore, StreamTicketStore>();
+        services.AddOptions<DispatchOptions>().BindConfiguration(Name).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<DispatchOptions>, DispatchOptionsValidator>();
+        services.AddDokoonRealtime();
+        services.TryAddSingleton<IStreamTicketStore, StreamTicketStore>();
         services.AddScoped<ICourierPresenceStore, CourierPresenceStore>();
         services.AddScoped<IDeliveryJobStore, DeliveryJobStore>();
         services.AddScoped<INearbyCouriers, NearbyCouriers>();

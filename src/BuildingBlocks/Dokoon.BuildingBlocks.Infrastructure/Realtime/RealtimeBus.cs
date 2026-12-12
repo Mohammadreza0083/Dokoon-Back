@@ -29,12 +29,11 @@ public static class RealtimeChannels
 {
     public const string RestaurantPrefix = "rt:restaurant:";
     public const string OrderPrefix = "rt:order:";
+    public const string CourierPrefix = "rt:courier:";
 
     public static string Restaurant(Guid restaurantId) => RestaurantPrefix + restaurantId;
     public static string Order(Guid orderId) => OrderPrefix + orderId;
-
-    // TDD skeleton (E7)
-    public static string Courier(Guid userId) => throw new NotImplementedException();
+    public static string Courier(Guid userId) => CourierPrefix + userId;
 }
 
 /// <summary>

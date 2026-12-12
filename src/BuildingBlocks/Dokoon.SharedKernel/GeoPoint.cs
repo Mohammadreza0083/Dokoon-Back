@@ -14,8 +14,19 @@ public sealed record GeoPoint
     public double Lat { get; }
     public double Lng { get; }
 
-    // TDD skeleton (E7)
-    public double DistanceKmTo(GeoPoint other) => throw new NotImplementedException();
+    /// <summary>Great-circle distance in kilometres (haversine, mean Earth radius 6371.0088 km).</summary>
+    public double DistanceKmTo(GeoPoint other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        const double earthRadiusKm = 6371.0088;
+        var dLat = Radians(other.Lat - Lat);
+        var dLng = Radians(other.Lng - Lng);
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
+                + Math.Cos(Radians(Lat)) * Math.Cos(Radians(other.Lat)) * Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
+        return earthRadiusKm * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+    }
+
+    private static double Radians(double degrees) => degrees * Math.PI / 180;
 
     /// <summary>Latitude in [-90, 90], longitude in [-180, 180]; NaN and infinity are refused.</summary>
     public static Result<GeoPoint> Create(double lat, double lng)

@@ -50,7 +50,6 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IActiveOrders, ActiveOrders>();
         services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
         services.AddHostedService<AcceptDeadlineExpirer>();
-        // TDD skeleton (E7)
         services.AddScoped<IOrderDispatchInfo, OrderDispatchInfoReader>();
         services.AddScoped<IIntegrationEventConsumer<CourierAssigned>, DispatchEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<CourierReleased>, DispatchEventConsumers>();

@@ -1,4 +1,3 @@
-// TDD skeleton (E7)
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Ordering.Contracts;

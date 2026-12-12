@@ -111,7 +111,10 @@ public static class RestaurantOrderMapping
             PrepMinutes = order.PrepMinutes,
             AcceptDeadline = order.AcceptDeadline,
             RejectReason = order.RejectReasonLabel,
-            Courier = null,
+            Courier = order.CourierUserId is null
+                ? null
+                : new RestaurantOrderCourierDto(order.CourierName ?? string.Empty,
+                    order.CourierStage ?? Order.StageToRest, order.Status != OrderStatus.Delivered),
         };
     }
 }
@@ -204,5 +207,4 @@ public sealed class GetRestaurantOrderHandler(IRestaurantCatalog catalog, IResta
     }
 }
 
-// TDD skeleton (E7)
 public sealed record RestaurantOrderCourierDto(string Name, string StatusText, bool CanCall);
