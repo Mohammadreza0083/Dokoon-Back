@@ -153,6 +153,26 @@
         { "id": "019b0000-0000-7000-8000-00000000b071", "from": null, "to": "PLACED", "actor": "customer", "atOffsetMinutes": -45 },
         { "id": "019b0000-0000-7000-8000-00000000b072", "from": "PLACED", "to": "CANCELED_BY_CUSTOMER", "actor": "customer", "atOffsetMinutes": -40 }
       ]
+    },
+    {
+      "id": "019b0000-0000-7000-8000-00000000a009",
+      "number": "9009",
+      "restaurantId": "019b0000-0000-7000-8000-000000002002",
+      "status": "DELIVERED",
+      "placedAtOffsetMinutes": -150,
+      "itemsTotal": 320000,
+      "deliveryFee": 20000,
+      "total": 340000,
+      "etaMin": 35,
+      "etaMax": 45,
+      "events": [
+        { "id": "019b0000-0000-7000-8000-00000000b081", "from": null, "to": "PLACED", "actor": "customer", "atOffsetMinutes": -150 },
+        { "id": "019b0000-0000-7000-8000-00000000b082", "from": "PLACED", "to": "ACCEPTED", "actor": "restaurant", "atOffsetMinutes": -140 },
+        { "id": "019b0000-0000-7000-8000-00000000b083", "from": "ACCEPTED", "to": "PREPARING", "actor": "restaurant", "atOffsetMinutes": -140 },
+        { "id": "019b0000-0000-7000-8000-00000000b084", "from": "PREPARING", "to": "READY", "actor": "restaurant", "atOffsetMinutes": -100 },
+        { "id": "019b0000-0000-7000-8000-00000000b085", "from": "READY", "to": "ON_THE_WAY", "actor": "restaurant", "atOffsetMinutes": -90 },
+        { "id": "019b0000-0000-7000-8000-00000000b086", "from": "ON_THE_WAY", "to": "DELIVERED", "actor": "courier", "atOffsetMinutes": -60 }
+      ]
     }
   ]
 }

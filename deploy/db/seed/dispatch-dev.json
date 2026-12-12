@@ -1,0 +1,42 @@
+{
+  "couriers": [
+    {
+      "phone": "09130000001",
+      "online": true,
+      "lat": 35.704,
+      "lng": 51.406
+    },
+    {
+      "phone": "09130000004",
+      "online": true,
+      "lat": 35.695,
+      "lng": 51.399
+    },
+    {
+      "phone": "09130000005",
+      "online": false,
+      "lat": 35.706,
+      "lng": 51.395
+    }
+  ],
+  "deliveries": [
+    {
+      "id": "019b0000-0000-7000-8000-00000000c001",
+      "orderId": "019b0000-0000-7000-8000-00000000a005",
+      "courierPhone": "09130000001",
+      "status": "delivered",
+      "earn": 18000,
+      "cashCollected": 258000,
+      "atOffsetMinutes": -30
+    },
+    {
+      "id": "019b0000-0000-7000-8000-00000000c002",
+      "orderId": "019b0000-0000-7000-8000-00000000a009",
+      "courierPhone": "09130000004",
+      "status": "delivered",
+      "earn": 20000,
+      "cashCollected": 340000,
+      "atOffsetMinutes": -60
+    }
+  ]
+}
