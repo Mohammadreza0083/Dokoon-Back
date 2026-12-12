@@ -1,4 +1,3 @@
-// TDD skeleton (E5)
 namespace Dokoon.Modules.Onboarding.Contracts;
 
 public interface IPartnerStatusQuery

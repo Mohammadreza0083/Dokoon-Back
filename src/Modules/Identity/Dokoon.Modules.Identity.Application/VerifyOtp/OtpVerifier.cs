@@ -21,10 +21,11 @@ public sealed class OtpVerifier(IOtpChallengeRepository challenges, IOtpAttemptG
         }
 
         var now = clock.GetUtcNow();
-        var challenge = await challenges.GetLatestActiveAsync(phone.Value, now, ct);
+        // Sign-in only sees sign-in codes: a newer step-up code (Sheba change) neither signs anyone in
+        // nor blocks a still-valid sign-in code.
+        var challenge = await challenges.GetLatestActiveAsync(phone.Value, now, ct, OtpPurpose.SignIn);
         if (challenge is null || challenge.Purpose != OtpPurpose.SignIn)
         {
-            // A step-up code (Sheba change) is newest for this phone; it must never sign anyone in.
             return OtpErrors.Invalid;
         }
 

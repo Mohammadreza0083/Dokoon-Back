@@ -15,9 +15,10 @@ public sealed class OtpChallengeRepository(IdentityDbContext db) : IOtpChallenge
         // Held until the surrounding transaction ends. Needs the command's transaction to be open.
         => await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"otp:" + phone.Value}, 0))", ct);
 
-    public Task<OtpChallenge?> GetLatestActiveAsync(PhoneNumber phone, DateTimeOffset now, CancellationToken ct)
+    public Task<OtpChallenge?> GetLatestActiveAsync(
+        PhoneNumber phone, DateTimeOffset now, CancellationToken ct, OtpPurpose purpose = OtpPurpose.SignIn)
         => db.OtpChallenges
-            .Where(c => c.Phone == phone.Value && c.ConsumedAt == null && c.ExpiresAt > now)
+            .Where(c => c.Phone == phone.Value && c.Purpose == purpose && c.ConsumedAt == null && c.ExpiresAt > now)
             .OrderByDescending(c => c.CreatedAt)
             .FirstOrDefaultAsync(ct);
 

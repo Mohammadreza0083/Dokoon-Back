@@ -40,7 +40,11 @@ public sealed partial class DocType : AggregateRoot<Guid>
 
     public DocTypeStage Stage { get; private set; }
 
-    /// <summary>Active on creation. Throws for an empty label, an unknown mime type, no mime type or a size outside 1..20 MB.</summary>
+    /// <summary>
+    /// Legacy (Ruling 6), do not use for new code: existing admin callers still rely on PDF and up to
+    /// 20 MB. Onboarding uses the keyed overload below (images only, 5 MB, stage). Active on creation.
+    /// Throws for an empty label, an unknown mime type, no mime type or a size outside 1..20 MB.
+    /// </summary>
     public static DocType Create(PartnerAudience audience, string label, string? hint, bool required, IReadOnlyList<string> accept, int maxMb, int sortOrder)
     {
         ArgumentNullException.ThrowIfNull(accept);
@@ -73,7 +77,6 @@ public sealed partial class DocType : AggregateRoot<Guid>
         };
     }
 
-    // TDD skeleton (E5)
     /// <summary>
     /// The keyed onboarding API: images only (the media pipeline cannot ingest PDF yet) up to 5 MB,
     /// an ASCII key and an explicit stage. The legacy overload above stays for existing admin callers.

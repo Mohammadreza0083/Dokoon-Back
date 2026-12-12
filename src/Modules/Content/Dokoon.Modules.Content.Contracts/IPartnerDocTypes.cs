@@ -1,4 +1,3 @@
-// TDD skeleton (E5)
 namespace Dokoon.Modules.Content.Contracts;
 
 public enum PartnerKind { Restaurant, Courier }

@@ -30,8 +30,12 @@ public interface IOtpChallengeRepository
 {
     void Add(OtpChallenge challenge);
 
-    /// <summary>The newest challenge of this phone that is neither consumed nor expired.</summary>
-    Task<OtpChallenge?> GetLatestActiveAsync(PhoneNumber phone, DateTimeOffset now, CancellationToken ct);
+    /// <summary>
+    /// The newest challenge of this phone and purpose that is neither consumed nor expired. The purpose
+    /// defaults to sign-in; a newer step-up challenge must never shadow or sign in the sign-in flow.
+    /// </summary>
+    Task<OtpChallenge?> GetLatestActiveAsync(
+        PhoneNumber phone, DateTimeOffset now, CancellationToken ct, OtpPurpose purpose = OtpPurpose.SignIn);
 
     /// <summary>The newest sign-in challenge of this phone, for the sign-in resend cooldown.</summary>
     Task<OtpChallenge?> GetLatestAsync(PhoneNumber phone, CancellationToken ct);
