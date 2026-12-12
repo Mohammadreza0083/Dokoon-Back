@@ -1,15 +1,15 @@
-// TDD skeleton (E7)
 using Dokoon.Modules.Dispatch.Application.Presence;
 using Dokoon.Modules.Dispatch.Domain.Presence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 
-
-public sealed class CourierPresenceStore : ICourierPresenceStore
+public sealed class CourierPresenceStore(DispatchDbContext db) : ICourierPresenceStore
 {
-    public Task<CourierPresence?> GetAsync(Guid userId, CancellationToken ct) => throw new NotImplementedException();
+    public Task<CourierPresence?> GetAsync(Guid userId, CancellationToken ct)
+        => db.CourierPresence.SingleOrDefaultAsync(row => row.Id == userId, ct);
 
-    public void Add(CourierPresence p) => throw new NotImplementedException();
+    public void Add(CourierPresence p) => db.CourierPresence.Add(p);
 
-    public Task SaveAsync(CancellationToken ct) => throw new NotImplementedException();
+    public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }
