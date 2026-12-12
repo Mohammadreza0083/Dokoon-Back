@@ -1,18 +1,26 @@
 using Dokoon.Modules.Content.Application.Abstractions;
 using Dokoon.Modules.Content.Domain;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
 
 namespace Dokoon.Modules.Content.Application;
 
-public sealed record GetAppConfigQuery : IQuery<Result<AppConfigView>>;
+public sealed record GetAppConfigQuery(Guid? UserId = null) : IQuery<Result<AppConfigView>>;
 
-public sealed class GetAppConfigQueryHandler(IContentReadStore store, IAppConfigDefaults defaults) : IQueryHandler<GetAppConfigQuery, Result<AppConfigView>>
+public sealed class GetAppConfigQueryHandler(IContentReadStore store, IAppConfigDefaults defaults, IActiveOrders? activeOrders = null)
+    : IQueryHandler<GetAppConfigQuery, Result<AppConfigView>>
 {
-    /// <summary>The saved configuration, or the defaults when none is saved.</summary>
+    /// <summary>The saved configuration, or the defaults when none is saved; active orders only for a caller.</summary>
     public async ValueTask<Result<AppConfigView>> Handle(GetAppConfigQuery query, CancellationToken cancellationToken)
-        => await store.GetAppConfigAsync(cancellationToken) ?? defaults.Defaults;
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var config = await store.GetAppConfigAsync(cancellationToken) ?? defaults.Defaults;
+        return query.UserId is { } userId && userId != Guid.Empty && activeOrders is not null
+            ? config with { User = new AppConfigUserView(await activeOrders.CountAsync(userId, cancellationToken)) }
+            : config;
+    }
 }
 
 public sealed record GetContentPageQuery(string Key) : IQuery<Result<PageView>>;

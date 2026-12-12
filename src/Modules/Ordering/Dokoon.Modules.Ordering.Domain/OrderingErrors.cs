@@ -15,6 +15,10 @@ public static class OrderingErrors
     public static readonly Error OrderExpired = new("ORDER_EXPIRED", "The accept deadline has passed.", ErrorKind.Conflict);
     public static readonly Error OrderStateConflict = new("ORDER_STATE_CONFLICT", "The order is not in a state that allows this.", ErrorKind.Conflict);
     public static readonly Error PrepTooLong = new("PREP_TOO_LONG", "The total preparation time would exceed the limit.", ErrorKind.Validation);
+    public static readonly Error OrderNotDelivered = new("ORDER_NOT_DELIVERED", "Only a delivered order can be rated.", ErrorKind.Conflict);
+    public static readonly Error AlreadyRated = new("ALREADY_RATED", "This order was already rated.", ErrorKind.Conflict);
+    public static readonly Error ReportLimit = new("REPORT_LIMIT", "This order has reached its report limit.", ErrorKind.Conflict);
+    public static readonly Error UploadNotFound = new("UPLOAD_NOT_FOUND", "An attached upload was not found.", ErrorKind.Validation);
 
     public static Error OptionInvalid(Guid? groupId = null)
         => new("OPTION_INVALID", "An option selection is invalid.", ErrorKind.Validation)

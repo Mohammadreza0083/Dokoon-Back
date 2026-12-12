@@ -22,8 +22,8 @@ internal static class ContentEndpoints
 
     private static void MapPublic(IEndpointRouteBuilder v1)
     {
-        v1.MapGet("/app/config", async (ISender sender, CancellationToken ct)
-                => (await sender.Send(new GetAppConfigQuery(), ct)).ToHttpResult(TypedResults.Ok))
+        v1.MapGet("/app/config", async (System.Security.Claims.ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetAppConfigQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
             .Public("Boot configuration of the app",
                 "Minimum app version, maintenance flag, enabled map providers (Neshan, Balad) with the default one, and feature flags.")
             .Produces<AppConfigView>();

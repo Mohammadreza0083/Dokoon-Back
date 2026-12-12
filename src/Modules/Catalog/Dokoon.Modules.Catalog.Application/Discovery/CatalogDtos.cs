@@ -75,6 +75,7 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
         ArgumentNullException.ThrowIfNull(restaurant);
         return CatalogMapper.Card(restaurant) with
         {
+            Rating = Math.Round(restaurant.Rating, 1, MidpointRounding.AwayFromZero),
             Fee = delivery.FeeFor(restaurant),
             DistanceKm = distance is { } km ? Math.Round(km, 1) : null,
             Open = restaurant.IsOpenAt(now),

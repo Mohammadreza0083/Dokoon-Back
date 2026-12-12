@@ -8,6 +8,7 @@ using Dokoon.Modules.Catalog.Application.Photos;
 using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Contracts;
+using Dokoon.Modules.Ordering.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -44,6 +45,7 @@ public sealed class CatalogModule : IModule
         services.AddScoped<IRestaurantCatalog>(sp => sp.GetRequiredService<CatalogCardsProvider>());
         services.AddScoped<ICatalogExplore, CatalogExploreStore>();
         services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, DeleteCatalogSearchHistory>();
+        services.AddScoped<IIntegrationEventConsumer<OrderRated>, ApplyOrderRating>();
         services.AddSingleton<IHomeBanners, EmptyHomeBanners>();
         services.AddOptions<HomeOptions>().BindConfiguration("Catalog:Home");
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<HomeOptions>>().Value);

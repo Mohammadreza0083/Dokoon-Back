@@ -213,7 +213,16 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
     /// <summary>Kept by the reviews module (E9).</summary>
     // TDD skeleton (E6)
-    public void AddRating(int stars) => throw new NotImplementedException();
+    public void AddRating(int stars)
+    {
+        if (stars is < 1 or > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stars));
+        }
+
+        Rating = (Rating * ReviewCount + stars) / (ReviewCount + 1);
+        ReviewCount++;
+    }
 
     public void SetRating(double rating, int reviewCount)
     {

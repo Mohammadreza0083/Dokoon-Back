@@ -2,7 +2,11 @@ using Dokoon.Modules.Content.Domain;
 
 namespace Dokoon.Modules.Content.Application.Abstractions;
 
-public sealed record AppConfigView(string MinVersion, bool Maintenance, IReadOnlyList<string> Maps, string DefaultMap, IReadOnlyDictionary<string, bool> Features);
+public sealed record AppConfigView(string MinVersion, bool Maintenance, IReadOnlyList<string> Maps, string DefaultMap,
+    IReadOnlyDictionary<string, bool> Features, AppConfigUserView? User = null);
+
+/// <summary>Per-caller values the app needs at start-up.</summary>
+public sealed record AppConfigUserView(int ActiveOrders);
 
 public sealed record PageView(string Title, string Body, string Version);
 

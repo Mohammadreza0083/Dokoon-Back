@@ -281,6 +281,94 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("orders", "ordering");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Ordering.Infrastructure.Persistence.OrderRatingEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<int?>("CourierStars")
+                        .HasColumnType("integer")
+                        .HasColumnName("courier_stars");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<int>("RestaurantStars")
+                        .HasColumnType("integer")
+                        .HasColumnName("restaurant_stars");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_order_ratings");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_order_ratings_order_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_order_ratings_user_id");
+
+                    b.ToTable("order_ratings", "ordering");
+                });
+
+            modelBuilder.Entity("Dokoon.Modules.Ordering.Infrastructure.Persistence.OrderReportEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("PhotoUploadIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("photo_upload_ids");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("text");
+
+                    b.Property<string>("TypeId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("type_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_order_reports");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_order_reports_order_id");
+
+                    b.ToTable("order_reports", "ordering");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Ordering.Domain.Orders.Order", b =>
                 {
                     b.OwnsOne("Dokoon.Modules.Ordering.Domain.Orders.OrderAddress", "Address", b1 =>

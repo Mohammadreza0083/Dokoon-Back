@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Ordering.Application.Abstractions;
@@ -41,6 +42,8 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IOrderCheckoutEvaluator, OrderCheckoutEvaluator>();
         services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
         services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
+        services.AddScoped<IActiveOrders, ActiveOrders>();
+        services.AddOutboxDispatcher<OrderingDbContext>();
     }
 
     /// <inheritdoc />
@@ -48,5 +51,6 @@ public sealed class OrderingModule : IModule
     {
         CheckoutEndpoints.Map(v1);
         OrderEndpoints.Map(v1);
+        CustomerOrderEndpoints.Map(v1);
     }
 }
