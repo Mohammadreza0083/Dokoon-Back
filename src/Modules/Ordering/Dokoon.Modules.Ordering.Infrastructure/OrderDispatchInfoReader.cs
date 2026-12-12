@@ -58,7 +58,9 @@ public sealed class OrderDispatchInfoReader(OrderingDbContext db, IRestaurantCat
                 line.Options.Count == 0 ? null : string.Join(", ", line.Options.Select(option => option.Title)))).ToArray(),
             CashOrder: order.PayMethod == Order.Cash,
             DueToman: order.PayMethod == Order.Cash ? order.Total : 0,
-            DeliveryFeeToman: order.DeliveryFee);
+            DeliveryFeeToman: order.DeliveryFee,
+            Fulfillment: order.Fulfillment,
+            CourierMode: order.CourierMode);
     }
 
     /// <summary>A deterministic UUIDv5-like id from the order and the persisted line key.</summary>

@@ -1,13 +1,17 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Infrastructure.Realtime;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Dispatch.Application.Abstractions;
 using Dokoon.Modules.Dispatch.Application.Presence;
+using Dokoon.Modules.Dispatch.Application.Realtime;
 using Dokoon.Modules.Dispatch.Domain;
 using Dokoon.Modules.Dispatch.Infrastructure;
 using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
+using Dokoon.Modules.Ordering.Contracts;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -36,14 +40,30 @@ public sealed class DispatchModule : IModule
 
         services.AddOptions<DispatchOptions>().BindConfiguration(Name).ValidateOnStart();
         services.AddSingleton<IValidateOptions<DispatchOptions>, DispatchOptionsValidator>();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<DispatchOptions>>().Value);
         services.AddDokoonRealtime();
         services.TryAddSingleton<IStreamTicketStore, StreamTicketStore>();
+
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddScoped<ICourierStreamTickets, CourierStreamTickets>();
+        services.AddScoped<ICourierStreamSource, CourierStreamSource>();
+        services.AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, CourierStreamAuthentication>(
+                CourierStreamAuthentication.SchemeName, null);
         services.AddScoped<ICourierPresenceStore, CourierPresenceStore>();
         services.AddScoped<IDeliveryJobStore, DeliveryJobStore>();
         services.AddScoped<INearbyCouriers, NearbyCouriers>();
         services.AddScoped<ICourierNotifier, CourierRealtimeNotifier>();
         services.AddScoped<ICourierEarningPolicy, DefaultEarningPolicy>();
+        services.AddScoped<OfferWaves>();
+
         services.AddScoped<OrderEventConsumers>();
+        services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>>(sp => sp.GetRequiredService<OrderEventConsumers>());
+        services.AddScoped<IIntegrationEventConsumer<OrderCanceled>>(sp => sp.GetRequiredService<OrderEventConsumers>());
+        services.AddScoped<IIntegrationEventConsumer<OrderExpired>>(sp => sp.GetRequiredService<OrderEventConsumers>());
+
+        services.AddHostedService<OfferWaveScheduler>();
     }
 
     /// <inheritdoc />

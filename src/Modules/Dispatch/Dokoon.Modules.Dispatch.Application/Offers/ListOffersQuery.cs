@@ -1,17 +1,41 @@
-// TDD skeleton (E7)
+using Dokoon.Modules.Dispatch.Application.Abstractions;
+using Dokoon.Modules.Dispatch.Application.Presence;
+using Dokoon.Modules.Dispatch.Domain.Jobs;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
 using Mediator;
 
 namespace Dokoon.Modules.Dispatch.Application.Offers;
-
 
 public sealed record ListOffersQuery : IQuery<Result<IReadOnlyList<OfferDto>>>;
 
 public sealed record OfferDto(Guid Id, string Rest, string FromArea, string ToArea, double Km, double KmToRest,
     int Minutes, long Earn, bool Cash, DateTimeOffset ExpiresAt);
 
-public sealed class ListOffersQueryHandler : IQueryHandler<ListOffersQuery, Result<IReadOnlyList<OfferDto>>>
+public sealed class ListOffersQueryHandler(
+    IDeliveryJobStore jobs, ICourierPresenceStore presence, IOrderDispatchInfo orders, ICurrentUser currentUser,
+    TimeProvider clock) : IQueryHandler<ListOffersQuery, Result<IReadOnlyList<OfferDto>>>
 {
-    public ValueTask<Result<IReadOnlyList<OfferDto>>> Handle(ListOffersQuery request, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async ValueTask<Result<IReadOnlyList<OfferDto>>> Handle(ListOffersQuery request, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var courier = await presence.GetAsync(currentUser.UserId, cancellationToken);
+        var offers = await jobs.ListPendingForCourierAsync(currentUser.UserId, now, cancellationToken);
+        var result = new List<OfferDto>(offers.Count);
+        foreach (var offer in offers)
+        {
+            if (offer.Job is not { } job)
+            {
+                continue;
+            }
+
+            var order = await orders.GetAsync(job.OrderId, cancellationToken);
+            if (order is not null)
+            {
+                result.Add(offer.ToOffer(job, order, courier?.Location));
+            }
+        }
+
+        return result.OrderBy(offer => offer.ExpiresAt).ToArray();
+    }
 }

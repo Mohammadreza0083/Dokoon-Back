@@ -1,10 +1,17 @@
-// TDD skeleton (E7)
 namespace Dokoon.Modules.Dispatch.Domain.Jobs;
 
 
 public static class OfferEconomics
 {
-    public static double RadiusForWave(int wave, DispatchOptions o) => throw new NotImplementedException();
+    /// <summary>The search radius of a wave: Initial, growing by Step, never past Max.</summary>
+    public static double RadiusForWave(int wave, DispatchOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(o);
+        var effective = Math.Max(wave, 1);
+        return Math.Min(o.InitialRadiusKm + (effective - 1) * o.RadiusStepKm, o.MaxRadiusKm);
+    }
 
-    public static int Minutes(double kmToRest, double km) => throw new NotImplementedException();
+    /// <summary>A rough ETA: the combined distance at 25 km/h plus congestion, floored at five minutes.</summary>
+    public static int Minutes(double kmToRest, double km)
+        => Math.Max(5, (int)Math.Ceiling((kmToRest + km) * 1.3 / 25 * 60));
 }
