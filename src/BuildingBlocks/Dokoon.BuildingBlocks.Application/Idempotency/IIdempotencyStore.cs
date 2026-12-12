@@ -9,7 +9,8 @@ public abstract record IdempotencyBegin
     /// <summary>The caller owns the key and must complete or release it.</summary>
     public sealed record Started : IdempotencyBegin;
 
-    public sealed record Replay(int StatusCode, string Body) : IdempotencyBegin;
+    /// <summary>A stored response; Location is a created resource's URL, replayed with it.</summary>
+    public sealed record Replay(int StatusCode, string Body, string? Location = null) : IdempotencyBegin;
 
     public sealed record InProgress : IdempotencyBegin;
 
@@ -21,7 +22,9 @@ public interface IIdempotencyStore
 {
     Task<IdempotencyBegin> BeginAsync(string scope, string key, string requestHash, CancellationToken ct);
 
-    Task CompleteAsync(string scope, string key, int statusCode, string responseBody, CancellationToken ct);
+    /// <summary>Stores the response for replay. <paramref name="location"/> keeps a created resource's URL.</summary>
+    Task CompleteAsync(string scope, string key, int statusCode, string responseBody, CancellationToken ct,
+        string? location = null);
 
     Task ReleaseAsync(string scope, string key, CancellationToken ct);
 }

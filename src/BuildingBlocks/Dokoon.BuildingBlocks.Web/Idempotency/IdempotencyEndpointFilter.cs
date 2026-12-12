@@ -48,7 +48,16 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
         {
             case IdempotencyBegin.Replay replay:
                 http.Response.Headers[ReplayedHeaderName] = "true";
-                return Results.Content(replay.Body, "application/json", statusCode: replay.StatusCode);
+                if (replay.Location is { Length: > 0 } location)
+                {
+                    http.Response.Headers.Location = location;
+                }
+
+                // Stored 4xx bodies are ProblemDetails, so they replay with the problem content type.
+                var contentType = replay.StatusCode >= StatusCodes.Status400BadRequest
+                    ? "application/problem+json"
+                    : "application/json";
+                return Results.Content(replay.Body, contentType, statusCode: replay.StatusCode);
             case IdempotencyBegin.InProgress:
                 return Problem(StatusCodes.Status409Conflict, "IDEMPOTENCY_IN_PROGRESS",
                     "A request with this Idempotency-Key is still running.");
@@ -68,7 +77,8 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
         }
         catch
         {
-            await store.ReleaseAsync(scope, key, http.RequestAborted);
+            // The client may already be gone; the claim must be freed anyway.
+            await store.ReleaseAsync(scope, key, CancellationToken.None);
             throw;
         }
 
@@ -78,15 +88,21 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
             var body = result is IValueHttpResult { Value: { } value }
                 ? JsonSerializer.Serialize(value, value.GetType(), SerializerOptions(http))
                 : string.Empty;
-            await store.CompleteAsync(scope, key, status, body, http.RequestAborted);
+            // Not RequestAborted: a client that drops after the handler committed must not strand the
+            // claim as "in progress" (a retry would answer 409 for the whole lease).
+            await store.CompleteAsync(scope, key, status, body, CancellationToken.None, LocationOf(result));
         }
         else
         {
-            await store.ReleaseAsync(scope, key, http.RequestAborted);
+            await store.ReleaseAsync(scope, key, CancellationToken.None);
         }
 
         return result;
     }
+
+    /// <summary>Created results carry their resource URL; the replay must answer it too.</summary>
+    private static string? LocationOf(object? result)
+        => result?.GetType().GetProperty("Location")?.GetValue(result) as string;
 
     private static string RouteTemplate(HttpContext http)
         => (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? http.Request.Path.Value ?? string.Empty;

@@ -12,6 +12,13 @@ public sealed class IdempotencyRecord
     public required string RequestHash { get; init; }
     public int? StatusCode { get; set; }
     public string? ResponseBody { get; set; }
+
+    /// <summary>The Location header of a created response, replayed with it.</summary>
+    public string? Location { get; set; }
+
+    /// <summary>Until when the current owner may finish; an expired lease can be taken over.</summary>
+    public DateTimeOffset? LockedUntil { get; set; }
+
     public DateTimeOffset ExpiresAt { get; init; }
 }
 
@@ -44,6 +51,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             builder.Property(x => x.Scope).HasMaxLength(IdempotencyStore.MaxKeyLength);
             builder.Property(x => x.Key).HasMaxLength(IdempotencyStore.MaxKeyLength);
             builder.Property(x => x.RequestHash).HasMaxLength(IdempotencyStore.MaxKeyLength);
+            builder.Property(x => x.Location).HasMaxLength(IdempotencyStore.MaxLocationLength);
             builder.HasIndex(x => x.ExpiresAt);
         });
     }
