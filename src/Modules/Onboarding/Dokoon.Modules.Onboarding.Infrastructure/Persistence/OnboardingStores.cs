@@ -30,5 +30,19 @@ public sealed class PartnerDocuments(OnboardingDbContext db) : IPartnerDocuments
         return ids.ToHashSet();
     }
 
+    public async Task<IReadOnlyList<PartnerDocument>> ListAsync(Guid ownerUserId, DocumentOwner kind, CancellationToken ct)
+        => await db.PartnerDocuments.AsNoTracking()
+            .Where(row => row.OwnerUserId == ownerUserId && row.Kind == kind)
+            .ToListAsync(ct);
+
     public void Add(PartnerDocument document) => db.PartnerDocuments.Add(document);
+}
+
+/// <summary>See <see cref="ICouriers"/>: one row per user.</summary>
+public sealed class Couriers(OnboardingDbContext db) : ICouriers
+{
+    public Task<Courier?> FindAsync(Guid userId, CancellationToken ct)
+        => db.Couriers.SingleOrDefaultAsync(row => row.UserId == userId, ct);
+
+    public void Add(Courier courier) => db.Couriers.Add(courier);
 }

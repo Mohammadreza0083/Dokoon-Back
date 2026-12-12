@@ -14,8 +14,17 @@ public interface IPartnerDocuments
 {
     Task<PartnerDocument?> FindAsync(Guid ownerUserId, DocumentOwner kind, Guid docTypeId, CancellationToken ct);
 
+    Task<IReadOnlyList<PartnerDocument>> ListAsync(Guid ownerUserId, DocumentOwner kind, CancellationToken ct);
+
     /// <summary>Types with a live Waiting or Approved row; a rejected one needs action again.</summary>
     Task<IReadOnlySet<Guid>> UploadedDocTypeIdsAsync(Guid ownerUserId, DocumentOwner kind, CancellationToken ct);
 
     void Add(PartnerDocument document);
+}
+
+/// <summary>Couriers, one row per user (independent or fleet driver).</summary>
+public interface ICouriers
+{
+    Task<Courier?> FindAsync(Guid userId, CancellationToken ct);
+    void Add(Courier courier);
 }

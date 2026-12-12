@@ -2,6 +2,7 @@ using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Onboarding.Application;
 using Dokoon.Modules.Onboarding.Application.Abstractions;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Onboarding.Infrastructure.Partners;
@@ -30,8 +31,13 @@ public sealed class OnboardingModule : IModule
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OnboardingDbContext>(sp.GetRequiredService<OnboardingDbContext>()));
         services.AddScoped<IRestaurantApplications, RestaurantApplications>();
         services.AddScoped<IPartnerDocuments, PartnerDocuments>();
+        services.AddScoped<ICouriers, Couriers>();
         services.AddScoped<IPartnerStatusQuery, PartnerStatusQuery>();
         services.AddScoped<IRestaurantPayoutInfo, RestaurantPayoutInfo>();
+        services.AddScoped<ICourierDirectory, CourierDirectory>();
+        services.AddScoped<ICourierDocumentExpiryStore, CourierDocumentExpiryStore>();
+        services.AddScoped<CourierDocumentExpiryScanner>();
+        services.AddHostedService<CourierDocumentExpiryJob>();
         services.AddOutboxDispatcher<OnboardingDbContext>();
     }
 

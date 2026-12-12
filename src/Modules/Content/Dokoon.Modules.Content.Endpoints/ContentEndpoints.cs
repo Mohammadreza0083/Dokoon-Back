@@ -18,7 +18,6 @@ internal static class ContentEndpoints
     {
         MapPublic(v1);
         MapRestaurant(v1.MapGroup("/r").RequireAuthorization(AuthorizationPolicies.Restaurant).WithTags("settings"));
-        MapCourier(v1.MapGroup("/c").RequireAuthorization(AuthorizationPolicies.Courier).WithTags("courier"));
     }
 
     private static void MapPublic(IEndpointRouteBuilder v1)
@@ -53,14 +52,6 @@ internal static class ContentEndpoints
             .ExemptFromPaging("Admin-curated order rejection menu.")
             .Produces<IReadOnlyList<RejectReasonResponse>>();
     }
-
-    private static void MapCourier(RouteGroupBuilder c)
-        => c.MapGet("/doc-types", async (ISender sender, CancellationToken ct)
-                => (await sender.Send(new GetDocTypesQuery(PartnerAudience.Courier), ct))
-                    .ToHttpResult(list => TypedResults.Ok(list.Select(CourierDocTypeResponse.From).ToList())))
-            .Partner("Documents a courier uploads", "Managed from the admin panel. Active types only, in display order.")
-            .ExemptFromPaging("Admin-curated courier document checklist.")
-            .Produces<IReadOnlyList<CourierDocTypeResponse>>();
 
     private static RouteHandlerBuilder Public(this RouteHandlerBuilder b, string summary, string description)
         => b.AllowAnonymous()
