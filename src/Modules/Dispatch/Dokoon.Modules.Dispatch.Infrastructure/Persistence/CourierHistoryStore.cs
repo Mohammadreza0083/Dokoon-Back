@@ -7,15 +7,18 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 
 /// <summary>
 /// Finished jobs the courier owns: delivered, cancelled after he was assigned, or withdrawn by him
-/// (the accepted offer keeps the withdrawal marker after the job returns to the offering pool).
+/// (his offer stays accepted after the job returns to the offering pool or goes to another courier).
 /// </summary>
 public sealed class CourierHistoryStore(DispatchDbContext db) : ICourierHistoryStore
 {
     public async Task<IReadOnlyList<CourierHistoryRow>> ListAsync(Guid courierUserId, CursorPosition? after, int take,
         CancellationToken ct)
     {
+        // WithdrawnAt is the time an offer was closed (accepted, rejected or expired), so it alone does not
+        // mean a withdrawal: the courier withdrew when he accepted the job but it is no longer his.
         var withdrawn = db.DeliveryOffers.AsNoTracking()
-            .Where(offer => offer.CourierUserId == courierUserId && offer.WithdrawnAt != null)
+            .Where(offer => offer.CourierUserId == courierUserId && offer.Status == OfferStatus.Accepted
+                && db.DeliveryJobs.Any(job => job.Id == offer.JobId && job.CourierUserId != courierUserId))
             .Select(offer => offer.JobId);
 
         var source = db.DeliveryJobs.AsNoTracking()
