@@ -135,6 +135,19 @@ public sealed class RestaurantApplication : AggregateRoot<Guid>
     private void RaiseSubmitted(DateTimeOffset now)
         => Raise(new RestaurantApplicationSubmitted(Ids.New(), now, ManagerUserId, Name, AddressText, Lat, Lng, CityId, AllowCash));
 
+    /// <summary>An approved Sheba change: the new account replaces the old one.</summary>
+    public Result ChangeSheba(string sheba)
+    {
+        var parsed = Dokoon.SharedKernel.Sheba.Create(sheba);
+        if (parsed.IsFailure)
+        {
+            return parsed.Error;
+        }
+
+        Sheba = parsed.Value.Value;
+        return Result.Success();
+    }
+
     private static Result Validate(RestaurantRegistration registration)
     {
         var fields = new Dictionary<string, string[]>();

@@ -1,5 +1,6 @@
 using Dokoon.Modules.Onboarding.Application.Registration;
 using Dokoon.Modules.Onboarding.Contracts;
+using Dokoon.Modules.Onboarding.Domain;
 using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Mediator;
@@ -40,7 +41,9 @@ public sealed class RestaurantPayoutInfo(OnboardingDbContext db) : IRestaurantPa
             return null;
         }
 
+        var pending = await db.ShebaChangeRequests.AsNoTracking().AnyAsync(
+            row => row.UserId == userId && row.Kind == DocumentOwner.Restaurant && row.Status == ShebaChangeStatus.Pending, ct);
         var sheba = Sheba.Create(application.Sheba);
-        return new PayoutInfo(sheba.IsSuccess ? sheba.Value.Masked : "IR00 **** **** **** **** ****", false);
+        return new PayoutInfo(sheba.IsSuccess ? sheba.Value.Masked : "IR00 **** **** **** **** ****", pending);
     }
 }
