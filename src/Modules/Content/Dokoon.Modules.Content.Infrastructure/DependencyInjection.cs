@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Content.Application.Abstractions;
+using Dokoon.Modules.Content.Contracts;
 using Dokoon.Modules.Content.Domain;
 using Dokoon.Modules.Content.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
@@ -67,6 +68,7 @@ public static class DependencyInjection
         services.AddKeyedScoped<IUnitOfWork>(ModuleKey, (sp, _) => new EfUnitOfWork<ContentDbContext>(sp.GetRequiredService<ContentDbContext>()));
         services.AddScoped<IContentReadStore, ContentReadStore>();
         services.AddScoped<Dokoon.Modules.Content.Contracts.IPartnerDocTypes, PartnerDocTypes>();
+        services.AddScoped<IRejectReasons>(sp => (IRejectReasons)sp.GetRequiredService<IContentReadStore>());
 
         // Fail closed: invalid defaults stop the start-up instead of reaching clients.
         services.AddOptions<AppConfigDefaultsOptions>()

@@ -45,6 +45,7 @@ public sealed class OrderingModule : IModule
         services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
         services.AddScoped<IActiveOrders, ActiveOrders>();
         services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
+        services.AddHostedService<AcceptDeadlineExpirer>();
         services.AddOutboxDispatcher<OrderingDbContext>();
     }
 
@@ -54,5 +55,6 @@ public sealed class OrderingModule : IModule
         CheckoutEndpoints.Map(v1);
         OrderEndpoints.Map(v1);
         CustomerOrderEndpoints.Map(v1);
+        RestaurantOrderEndpoints.Map(v1);
     }
 }
