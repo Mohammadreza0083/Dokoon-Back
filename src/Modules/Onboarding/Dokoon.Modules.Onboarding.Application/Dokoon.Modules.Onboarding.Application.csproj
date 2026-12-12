@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Dokoon.Modules.Onboarding.Domain/Dokoon.Modules.Onboarding.Domain.csproj" />
+    <ProjectReference Include="../Dokoon.Modules.Onboarding.Contracts/Dokoon.Modules.Onboarding.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Application/Dokoon.BuildingBlocks.Application.csproj" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+</Project>

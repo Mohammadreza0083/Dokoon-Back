@@ -1,3 +1,4 @@
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.SharedKernel;
 
@@ -29,10 +30,21 @@ public interface IOtpChallengeRepository
 {
     void Add(OtpChallenge challenge);
 
-    /// <summary>The newest challenge of this phone that is neither consumed nor expired.</summary>
-    Task<OtpChallenge?> GetLatestActiveAsync(PhoneNumber phone, DateTimeOffset now, CancellationToken ct);
+    /// <summary>
+    /// The newest challenge of this phone and purpose that is neither consumed nor expired. The purpose
+    /// defaults to sign-in; a newer step-up challenge must never shadow or sign in the sign-in flow.
+    /// </summary>
+    Task<OtpChallenge?> GetLatestActiveAsync(
+        PhoneNumber phone, DateTimeOffset now, CancellationToken ct, OtpPurpose purpose = OtpPurpose.SignIn);
 
+    /// <summary>The newest sign-in challenge of this phone, for the sign-in resend cooldown.</summary>
     Task<OtpChallenge?> GetLatestAsync(PhoneNumber phone, CancellationToken ct);
+
+    /// <summary>The newest challenge of this phone and purpose, for a purpose-scoped resend cooldown.</summary>
+    Task<OtpChallenge?> GetLatestAsync(PhoneNumber phone, OtpPurpose purpose, CancellationToken ct);
+
+    /// <summary>The newest challenge of this phone and purpose, in any state, tracked so it can be consumed.</summary>
+    Task<OtpChallenge?> GetLatestForPurposeAsync(PhoneNumber phone, OtpPurpose purpose, CancellationToken ct);
 
     /// <summary>
     /// Serializes issuing for one phone until the surrounding transaction ends, so parallel requests

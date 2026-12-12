@@ -1,3 +1,4 @@
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Identity.Domain.Otp;
@@ -10,16 +11,10 @@ public sealed class OtpChallenge : AggregateRoot<Guid>
 {
     private OtpChallenge() { }
 
-    public string Phone { get; private set; } = string.Empty;
-    public string CodeHash { get; private set; } = string.Empty;
-    public string? ClientIp { get; private set; }
-    public string? DeviceId { get; private set; }
-    public DateTimeOffset CreatedAt { get; private set; }
-    public DateTimeOffset ExpiresAt { get; private set; }
-    public int Attempts { get; private set; }
-    public DateTimeOffset? ConsumedAt { get; private set; }
+    /// <summary>SignIn for the login code; ShebaChange for a step-up code. Old rows default to SignIn.</summary>
+    public OtpPurpose Purpose { get; private set; }
 
-    public static OtpChallenge Issue(PhoneNumber phone, string codeHash, string? clientIp, string? deviceId, DateTimeOffset now)
+    public static OtpChallenge Issue(PhoneNumber phone, string codeHash, string? clientIp, string? deviceId, DateTimeOffset now, OtpPurpose purpose)
     {
         ArgumentNullException.ThrowIfNull(phone);
         ArgumentException.ThrowIfNullOrEmpty(codeHash);
@@ -33,8 +28,22 @@ public sealed class OtpChallenge : AggregateRoot<Guid>
             DeviceId = deviceId,
             CreatedAt = now,
             ExpiresAt = now + OtpPolicy.Lifetime,
+            Purpose = purpose,
         };
     }
+
+    public string Phone { get; private set; } = string.Empty;
+    public string CodeHash { get; private set; } = string.Empty;
+    public string? ClientIp { get; private set; }
+    public string? DeviceId { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset ExpiresAt { get; private set; }
+    public int Attempts { get; private set; }
+    public DateTimeOffset? ConsumedAt { get; private set; }
+
+    /// <summary>Sign-in keeps its historical signature; it always issues a SignIn challenge.</summary>
+    public static OtpChallenge Issue(PhoneNumber phone, string codeHash, string? clientIp, string? deviceId, DateTimeOffset now)
+        => Issue(phone, codeHash, clientIp, deviceId, now, OtpPurpose.SignIn);
 
     /// <summary>Whether a code may still be tried: not consumed, not expired, attempts left.</summary>
     public Result EnsureCanBeTried(DateTimeOffset now)

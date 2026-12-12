@@ -1,4 +1,5 @@
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.SharedKernel;
 
@@ -20,8 +21,10 @@ public sealed class OtpVerifier(IOtpChallengeRepository challenges, IOtpAttemptG
         }
 
         var now = clock.GetUtcNow();
-        var challenge = await challenges.GetLatestActiveAsync(phone.Value, now, ct);
-        if (challenge is null)
+        // Sign-in only sees sign-in codes: a newer step-up code (Sheba change) neither signs anyone in
+        // nor blocks a still-valid sign-in code.
+        var challenge = await challenges.GetLatestActiveAsync(phone.Value, now, ct, OtpPurpose.SignIn);
+        if (challenge is null || challenge.Purpose != OtpPurpose.SignIn)
         {
             return OtpErrors.Invalid;
         }

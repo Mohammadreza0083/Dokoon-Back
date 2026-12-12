@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Media.Application.Abstractions;
+using Dokoon.Modules.Media.Application.UploadImage;
 using Dokoon.Modules.Media.Contracts;
 using Dokoon.Modules.Media.Domain;
 using Dokoon.Modules.Media.Infrastructure.Persistence;
@@ -33,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<IUploadRepository>(sp => sp.GetRequiredService<UploadRepository>());
         services.AddScoped<IUploadQuery>(sp => sp.GetRequiredService<UploadRepository>());
         services.AddScoped<IImagePublisher, ImagePublisher>();
+        services.AddScoped<IPrivateImageIngest, PrivateImageIngest>();
         services.AddSingleton<IImageProcessor>(_ => new ThrottledImageProcessor(new SkiaImageProcessor(), MediaPolicy.MaxConcurrentDecodes));
         services.AddSingleton<IObjectStorage>(sp => new S3ObjectStorage(
             configuration.GetSection("Storage").Get<MediaStorageOptions>() ?? throw new InvalidOperationException("Storage settings are required."),

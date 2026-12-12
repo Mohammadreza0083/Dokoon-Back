@@ -60,12 +60,16 @@ public static class DependencyInjection
         services.AddScoped<IOtpAttemptGate, OtpAttemptGate>();
         services.AddSingleton<IOtpHasher, OtpHasher>();
         services.AddScoped<OtpVerifier>();
+        services.AddScoped<IStepUpOtp, StepUpOtp>();
 
         services.AddSingleton<IOtpCodeGenerator>(sp =>
         {
-            var options = sp.GetRequiredService<IOptions<IdentityOptions>>().Value;
-            return !string.IsNullOrWhiteSpace(options.FixedOtpCode) && IdentityOptions.FixedCodeAllowed(environment)
-                ? new FixedOtpCodeGenerator(options.FixedOtpCode)
+            // Reads the raw setting instead of the validated options: the generator is also resolved
+            // by tests that configure only a fixed code and a database. Host start-up still validates
+            // the full Identity options (fail-closed), so production stays guarded.
+            var fixedCode = configuration[$"{IdentityOptions.Section}:FixedOtpCode"];
+            return !string.IsNullOrWhiteSpace(fixedCode) && IdentityOptions.FixedCodeAllowed(environment)
+                ? new FixedOtpCodeGenerator(fixedCode)
                 : new RandomOtpCodeGenerator();
         });
 
@@ -140,7 +144,7 @@ public static class DependencyInjection
         services.AddScoped<IIntegrationEventConsumer<SubjectReinstated>, SubjectReinstatedConsumer>();
         // E3 T1: the SubjectSuspended/SubjectReinstated consumers are registered by the implementation.
         services.AddScoped<SessionIssuer>();
-        services.AddSingleton<IPartnerStatusReader, PendingPartnerStatusReader>();
+        services.AddScoped<IPartnerStatusReader, PendingPartnerStatusReader>();
         services.AddScoped<IAccessTokenValidator, OpaqueSessionValidator>();
     }
 }

@@ -78,6 +78,9 @@ internal sealed class DocTypeConfiguration : IEntityTypeConfiguration<DocType>
         builder.Property(x => x.Label).HasMaxLength(DocType.MaxLabelLength).IsRequired();
         builder.Property(x => x.Hint).HasMaxLength(DocType.MaxHintLength);
         builder.Property(x => x.Accept).AsJsonList().IsRequired();
+        builder.Property(x => x.Key).HasMaxLength(DocType.MaxKeyLength).IsRequired();
+        builder.Property(x => x.Stage).HasConversion<string>().HasMaxLength(16);
+        builder.HasIndex(x => new { x.Audience, x.Key }).IsUnique().HasFilter("key <> ''");
         builder.HasIndex(x => new { x.Audience, x.IsActive, x.SortOrder });
     }
 }

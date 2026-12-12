@@ -196,6 +196,12 @@ namespace Dokoon.Modules.Content.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
 
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("key");
+
                     b.Property<string>("Label")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -214,8 +220,19 @@ namespace Dokoon.Modules.Content.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
 
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("stage");
+
                     b.HasKey("Id")
                         .HasName("pk_doc_types");
+
+                    b.HasIndex("Audience", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_doc_types_audience_key")
+                        .HasFilter("key <> ''");
 
                     b.HasIndex("Audience", "IsActive", "SortOrder")
                         .HasDatabaseName("ix_doc_types_audience_is_active_sort_order");

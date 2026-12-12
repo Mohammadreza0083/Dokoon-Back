@@ -3,7 +3,7 @@ using Dokoon.Modules.Identity.Domain.Otp;
 namespace Dokoon.Modules.Identity.Application.VerifyOtp;
 
 /// <summary>Codes arrive typed on Persian or Arabic keyboards; they are folded to ASCII before comparing.</summary>
-internal static class OtpDigits
+public static class OtpDigits
 {
     public static bool IsValidCode(string? code)
         => code is not null && code.Length == OtpPolicy.CodeLength && code.All(c => ToAscii(c) is >= '0' and <= '9');
