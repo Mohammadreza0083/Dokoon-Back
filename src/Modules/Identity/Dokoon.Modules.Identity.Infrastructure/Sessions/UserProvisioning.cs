@@ -7,6 +7,7 @@ using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Sessions;
 
@@ -27,8 +28,18 @@ public sealed class UserProvisioning(IdentityDbContext db, TimeProvider clock) :
 
         var user = User.Register(phone, clock.GetUtcNow());
         db.Users.Add(user);
-        await db.SaveChangesAsync(ct);
-        return user.Id;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return user.Id;
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // A concurrent request inserted the same phone first: read that row instead of failing.
+            db.Entry(user).State = EntityState.Detached;
+            var winner = await db.Users.AsNoTracking().SingleAsync(row => row.Phone == phone.Value, ct);
+            return winner.Status == UserStatus.Active ? winner.Id : ProvisioningErrors.PhoneUnavailable;
+        }
     }
 }
 
