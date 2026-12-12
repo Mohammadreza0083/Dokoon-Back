@@ -95,4 +95,12 @@ public sealed class PartnerDocument : AggregateRoot<Guid>
         RejectReason = clean;
         return Result.Success();
     }
+
+    /// <summary>Stores the expiry stage and raises the notice; the outbox delivers it after commit.</summary>
+    public void RecordExpiryNotice(Contracts.CourierDocumentExpiring notice)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        LastExpiryNotice = notice.Stage;
+        Raise(notice);
+    }
 }

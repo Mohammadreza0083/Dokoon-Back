@@ -11,7 +11,7 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Partners;
 /// Answers the partner status Identity shows right after sign-in by running the same query the
 /// registration status endpoint uses, so both can never disagree.
 /// </summary>
-public sealed class PartnerStatusQuery(ISender sender) : IPartnerStatusQuery
+public sealed class PartnerStatusQuery(ISender sender, Dokoon.Modules.Onboarding.Application.Abstractions.ICouriers couriers) : IPartnerStatusQuery
 {
     public async Task<string> RestaurantStatusAsync(Guid userId, CancellationToken ct)
         => (await sender.Send(new GetRestaurantRegistrationStatusQuery(userId), ct)) switch
@@ -20,8 +20,27 @@ public sealed class PartnerStatusQuery(ISender sender) : IPartnerStatusQuery
             _ => "new",
         };
 
-    // The courier query arrives with B-29; until then the historical answer stays.
-    public Task<string> CourierStatusAsync(Guid userId, CancellationToken ct) => Task.FromResult("pending");
+    public async Task<string> CourierStatusAsync(Guid userId, CancellationToken ct)
+    {
+        var courier = await couriers.FindAsync(userId, ct);
+        if (courier is null)
+        {
+            return "new";
+        }
+
+        if (courier.FleetId is not null)
+        {
+            return courier.IsActiveInFleet ? "approved" : "suspended";
+        }
+
+        return courier.Status switch
+        {
+            Domain.CourierStatus.Pending => "pending",
+            Domain.CourierStatus.Approved => "approved",
+            Domain.CourierStatus.Rejected => "rejected",
+            _ => "suspended",
+        };
+    }
 }
 
 /// <summary>See <see cref="IRestaurantPayoutInfo"/>: the masked account and whether a change waits for review.</summary>

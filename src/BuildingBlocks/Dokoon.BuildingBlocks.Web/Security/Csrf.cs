@@ -168,6 +168,18 @@ public static class SessionCookie
 }
 
 /// <summary>
+/// Marks an endpoint used by a native app, which has no browser origin: cookie-authorized writes are
+/// guarded by the double-submit token instead of the origin and JSON rules.
+/// The real protection is the required custom header (X-CSRF-Token) plus the CORS preflight that a
+/// custom header forces: dk_csrf is a readable cookie and is not bound to the user, so a script that
+/// can read it can replay it. SameSite=Strict keeps the session cookie off cross-site requests, and a
+/// foreign Origin is still refused whenever the client sends one. Only courier-app routes
+/// (/v1/c/*) may carry it; web clients (including the courier PWA) use the __Host- cookie + CSRF path.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
+public sealed class NativeClientCsrfAttribute : Attribute;
+
+/// <summary>
 /// CSRF protection for state-changing requests that a cookie gives authority to:
 /// <list type="bullet">
 /// <item>signed in by the session cookie: allow-listed Origin, JSON body and an antiforgery token
@@ -240,24 +252,65 @@ public sealed partial class CookieCsrfFilter(
     {
         var request = context.Request;
         var origin = request.Headers.Origin.ToString();
-        if (!CorsSetup.AllowedOrigins(configuration).Contains(origin, StringComparer.OrdinalIgnoreCase))
+        var native = context.GetEndpoint()?.Metadata.GetMetadata<NativeClientCsrfAttribute>() is not null;
+
+        // A browser always sends Origin on an unsafe cross-site request; a native app does not. Only
+        // endpoints marked as native may omit it, and even they refuse a foreign origin when one is sent.
+        var allowedOrigin = CorsSetup.AllowedOrigins(configuration).Contains(origin, StringComparer.OrdinalIgnoreCase);
+        if ((!native && !allowedOrigin) || (native && origin.Length > 0 && !allowedOrigin))
         {
             return "origin not allowed";
         }
 
         var hasBody = request.ContentLength > 0 || !string.IsNullOrEmpty(request.ContentType);
+        if (authority == Authority.Refresh)
+        {
+            if (hasBody && !request.HasJsonContentType())
+            {
+                return "content type is not JSON";
+            }
+
+            // A JSON content type is what forces the CORS preflight; without it the origin is the only guard.
+            return request.HasJsonContentType() ? null : "content type is not JSON";
+        }
+
+        if (native)
+        {
+            // The native app has no browser origin and may send multipart: the token is the guard.
+            return await IsTokenValidAsync(context) ? null : "antiforgery token missing or invalid";
+        }
+
         if (hasBody && !request.HasJsonContentType())
         {
             return "content type is not JSON";
         }
 
-        if (authority == Authority.Refresh)
+        return await antiforgery.IsRequestValidAsync(context) ? null : "antiforgery token missing or invalid";
+    }
+
+    /// <summary>
+    /// The browser path validates the signed, HttpOnly antiforgery cookie against the header. A native
+    /// client may keep only the readable dk_csrf cookie (the token the CSRF route gave it), so then the
+    /// header is compared to that cookie directly, in constant time.
+    /// </summary>
+    private async Task<bool> IsTokenValidAsync(HttpContext context)
+    {
+        if (context.Request.Cookies.ContainsKey(SessionCookie.CsrfCookie))
         {
-            // A JSON content type is what forces the CORS preflight; without it the origin is the only guard.
-            return request.HasJsonContentType() ? null : "content type is not JSON";
+            return await antiforgery.IsRequestValidAsync(context);
         }
 
-        return await antiforgery.IsRequestValidAsync(context) ? null : "antiforgery token missing or invalid";
+        var header = context.Request.Headers[SessionCookie.CsrfHeader].ToString();
+        var cookie = context.Request.Cookies[SessionCookie.ReadableCsrfCookie];
+        if (string.IsNullOrEmpty(header) || string.IsNullOrEmpty(cookie))
+        {
+            return false;
+        }
+
+        // Cookie values are percent-encoded by the cookie writer; the header carries the raw token.
+        var decoded = Uri.UnescapeDataString(cookie);
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(header), System.Text.Encoding.UTF8.GetBytes(decoded));
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "CSRF validation failed: {Reason} on {Path}")]

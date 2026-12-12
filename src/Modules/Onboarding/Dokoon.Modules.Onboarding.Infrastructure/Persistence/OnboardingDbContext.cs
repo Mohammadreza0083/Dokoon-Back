@@ -11,6 +11,7 @@ public sealed class OnboardingDbContext(DbContextOptions<OnboardingDbContext> op
 
     public DbSet<RestaurantApplication> RestaurantApplications => Set<RestaurantApplication>();
     public DbSet<PartnerDocument> PartnerDocuments => Set<PartnerDocument>();
+    public DbSet<Domain.Courier> Couriers => Set<Domain.Courier>();
 
     public static OnboardingDbContext Create(string connectionString)
         => new(new DbContextOptionsBuilder<OnboardingDbContext>()

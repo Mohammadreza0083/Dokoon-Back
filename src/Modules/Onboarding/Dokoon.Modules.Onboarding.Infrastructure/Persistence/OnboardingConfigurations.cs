@@ -38,3 +38,23 @@ internal sealed class PartnerDocumentConfiguration : IEntityTypeConfiguration<Pa
         builder.HasIndex(x => new { x.Status, x.ExpiresAt });
     }
 }
+
+internal sealed class CourierConfiguration : IEntityTypeConfiguration<Courier>
+{
+    public void Configure(EntityTypeBuilder<Courier> builder)
+    {
+        builder.ToTable("couriers");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Name).HasMaxLength(Courier.NameMaxLength).IsRequired();
+        builder.Property(x => x.NationalId).HasMaxLength(10);
+        builder.Property(x => x.Plate).HasMaxLength(Courier.PlateMaxLength);
+        builder.Property(x => x.Sheba).HasMaxLength(34);
+        builder.Property(x => x.VehicleType).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.RejectReason).HasMaxLength(Courier.RejectReasonMaxLength);
+        builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
+        builder.HasIndex(x => x.UserId).IsUnique();
+        builder.HasIndex(x => x.FleetId);
+    }
+}

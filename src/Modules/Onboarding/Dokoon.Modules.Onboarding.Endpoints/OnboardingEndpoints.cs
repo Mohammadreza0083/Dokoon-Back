@@ -2,10 +2,13 @@ using System.Security.Claims;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
+using Dokoon.Modules.Media.Contracts;
+using Dokoon.Modules.Onboarding.Application.Couriers;
 using Dokoon.Modules.Onboarding.Application.Registration;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace Dokoon.Modules.Onboarding.Endpoints;
@@ -71,6 +74,75 @@ internal static class OnboardingEndpoints
                 + "(registration or later) and whether this user already uploaded one.")
             .ExemptFromPaging("Admin-curated restaurant document checklist.")
             .Produces<IReadOnlyList<RestaurantDocTypeDto>>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        var c = v1.MapGroup("/c").RequireAuthorization(AuthorizationPolicies.Courier).WithTags("courier");
+
+        c.MapPost("/registration", async (CourierRegistrationInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new RegisterCourierCommand(AccessClaims.UserIdOf(user), body), ct))
+                    .ToHttpResult(() => TypedResults.Created((string?)null)))
+            .RequireRateLimiting(RateLimitPolicies.Registration)
+            .WithMetadata(new NativeClientCsrfAttribute())
+            .WithSummary("Register as an independent courier")
+            .WithDescription(
+                "Needs a courier session; the user comes from it. A rejected courier may send a new registration "
+                + "(the same row is reused); a pending, approved or fleet driver answers 409. vehicleType is "
+                + "optional (motorcycle by default).")
+            .Produces(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        c.MapPost("/documents/{type}", async (Guid type, IFormFile file, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+            {
+                await using var content = file.OpenReadStream();
+                return (await sender.Send(new UploadCourierDocumentCommand(AccessClaims.UserIdOf(user), type, content, file.Length), ct))
+                    .ToHttpResult(_ => TypedResults.Accepted((string?)null));
+            })
+            .DisableAntiforgery()
+            .WithMetadata(new NativeClientCsrfAttribute())
+            .WithMetadata(new RequestSizeLimitAttribute(IPrivateImageIngest.MaxBytes + (64 * 1024)))
+            .RequireRateLimiting(RateLimitPolicies.Upload)
+            .WithSummary("Upload one courier document")
+            .WithDescription(
+                "multipart/form-data with one field \"file\": a JPEG, PNG or WebP image up to 5 MB. type is a document "
+                + "type id from /c/doc-types. Independent couriers only: a fleet driver answers 403, and an unregistered "
+                + "user 409.")
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        c.MapGet("/me", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetCourierMeQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
+            .WithSummary("The courier profile")
+            .WithDescription(
+                "new before registration (docs empty), then the status and one document row per active type: ok "
+                + "(approved), wait (waiting) or bad (rejected or not sent). expiresAt is only a warning; an expired "
+                + "document is still ok. Fleet drivers have no documents.")
+            .Produces<CourierMeDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        c.MapGet("/doc-types", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetCourierDocTypesQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
+            .WithSummary("Documents a courier uploads")
+            .WithDescription(
+                "Managed from the admin panel. Active types only, in display order. A fleet driver gets an empty "
+                + "list: the fleet is responsible for its drivers' documents.")
+            .ExemptFromPaging("Admin-curated courier document checklist.")
+            .Produces<IReadOnlyList<CourierDocTypeDto>>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
