@@ -72,7 +72,9 @@ public sealed class CourierDraftContractTests(ApiStackFixture fx) : IClassFixtur
             root = root.Parent;
 
         var directory = root?.FullName ?? throw new DirectoryNotFoundException("Dokoon.slnx not found");
-        using var reader = File.OpenText(Path.Combine(directory, "docs", "contracts", "dokoon-courier-additions.draft.yaml"));
+        var path = Path.Combine(directory, "docs", "contracts", "dokoon-courier-additions.draft.yaml");
+        File.Exists(path).ShouldBeTrue("The courier contract draft is a required E7 deliverable.");
+        using var reader = File.OpenText(path);
         var yaml = new DeserializerBuilder().WithDuplicateKeyChecking().WithAttemptingUnquotedStringTypeDeserialization()
             .Build().Deserialize<object>(reader);
         var json = new SerializerBuilder().JsonCompatible().Build().Serialize(yaml);

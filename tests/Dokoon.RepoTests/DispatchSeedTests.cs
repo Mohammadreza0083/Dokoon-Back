@@ -8,7 +8,9 @@ public sealed class DispatchSeedTests
     public void Dispatch_seed_contains_online_approved_couriers_and_two_completed_deliveries()
     {
         using var onboarding = JsonDocument.Parse(RepoFiles.Read("deploy/db/seed/onboarding-dev.json"));
-        using var dispatch = JsonDocument.Parse(RepoFiles.Read("deploy/db/seed/dispatch-dev.json"));
+        var path = Path.Combine(RepoFiles.Root, "deploy", "db", "seed", "dispatch-dev.json");
+        File.Exists(path).ShouldBeTrue("The Dispatch development seed is a required E7 deliverable.");
+        using var dispatch = JsonDocument.Parse(File.ReadAllText(path));
         var approvedPhones = onboarding.RootElement.GetProperty("couriers").EnumerateArray()
             .Where(courier => courier.GetProperty("status").GetString() == "approved")
             .Select(courier => courier.GetProperty("phone").GetString()).ToHashSet(StringComparer.Ordinal);
