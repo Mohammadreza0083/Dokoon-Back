@@ -114,6 +114,7 @@
     <Project Path="tests/Modules/Media/Dokoon.Modules.Media.Tests/Dokoon.Modules.Media.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/Ordering/">
+    <Project Path="tests/Modules/Ordering/Dokoon.Modules.Ordering.IntegrationTests/Dokoon.Modules.Ordering.IntegrationTests.csproj" />
     <Project Path="tests/Modules/Ordering/Dokoon.Modules.Ordering.Tests/Dokoon.Modules.Ordering.Tests.csproj" />
   </Folder>
 </Solution>

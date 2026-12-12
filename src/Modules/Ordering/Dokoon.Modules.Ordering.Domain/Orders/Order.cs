@@ -214,6 +214,12 @@ public sealed class Order : AggregateRoot<Guid>
             return OrderingErrors.AlreadyAnswered;
         }
 
+        // The deadline owns a late answer, the same as for accept.
+        if (now >= AcceptDeadline)
+        {
+            return OrderingErrors.OrderExpired;
+        }
+
         Record(OrderStatus.Placed, OrderStatus.Rejected, ActorRestaurant, now, JsonSerializer.Serialize(new { reasonId }));
         Status = OrderStatus.Rejected;
         RejectReasonId = reasonId;

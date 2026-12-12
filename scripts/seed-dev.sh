@@ -262,6 +262,102 @@ JOIN identity.users user_row ON user_row.phone = courier->>'phone'
 WHERE courier ? 'shebaChange'
 ON CONFLICT DO NOTHING;
 
+CREATE TEMP TABLE ordering_seed (content jsonb) ON COMMIT DROP;
+COPY ordering_seed FROM STDIN;
+SQL
+    tr -d '\r\n' < deploy/db/seed/ordering-dev.json
+    printf '\n\\.\n'
+    cat <<'SQL'
+INSERT INTO identity.users (id, phone, status, created_at)
+SELECT (content->'customer'->>'id')::uuid, content->'customer'->>'phone', 'Active', CURRENT_TIMESTAMP
+FROM ordering_seed
+ON CONFLICT DO NOTHING;
+
+INSERT INTO customers.addresses (
+    id, user_id, title, full_text, lat, lng, recipient_name, recipient_phone, city_id, created_at, updated_at
+)
+SELECT (content->'address'->>'id')::uuid, (content->'customer'->>'id')::uuid,
+       content->'address'->>'title', content->'address'->>'fullText',
+       (content->'address'->>'lat')::double precision, (content->'address'->>'lng')::double precision,
+       content->'address'->>'recipientName', content->'address'->>'recipientPhone',
+       (content->'address'->>'cityId')::uuid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM ordering_seed
+ON CONFLICT DO NOTHING;
+
+-- Order statuses are stored as the domain enum's PascalCase names; the seed uses contract names.
+CREATE TEMP TABLE seed_orders ON COMMIT DROP AS
+SELECT (o.data->>'id')::uuid AS id,
+       o.data->>'number' AS number,
+       (o.data->>'restaurantId')::uuid AS restaurant_id,
+       replace(initcap(lower(replace(o.data->>'status', '_', ' '))), ' ', '') AS db_status,
+       (o.data->>'placedAtOffsetMinutes')::int AS placed_offset,
+       COALESCE((o.data->>'acceptDeadlineOffsetMinutes')::int, (o.data->>'placedAtOffsetMinutes')::int + 10) AS deadline_offset,
+       (o.data->>'itemsTotal')::bigint AS items_total,
+       (o.data->>'deliveryFee')::bigint AS delivery_fee,
+       (o.data->>'total')::bigint AS total,
+       (o.data->>'etaMin')::int AS eta_min,
+       (o.data->>'etaMax')::int AS eta_max,
+       o.data->>'rejectReasonLabel' AS reject_label,
+       o.data->'events' AS events,
+       s.content AS root
+FROM ordering_seed s CROSS JOIN LATERAL jsonb_array_elements(s.content->'orders') AS o(data);
+
+INSERT INTO ordering.orders (
+    id, number, customer_user_id, restaurant_id, restaurant_name, restaurant_lat, restaurant_lng,
+    commission_percent, status, step, pay_method, payment_status, address_id, address_title, address_full_text,
+    address_plate, address_unit, address_location, address_city_id, recipient_name, recipient_phone, recipient_mode,
+    items_total, delivery_fee, discount, total, eta_min, eta_max, prep_minutes, placed_at, accept_deadline,
+    accepted_at, ready_at, handed_over_at, delivered_at, closed_at, cancel_reason_id, cancel_text,
+    reject_reason_id, reject_reason_label, note, rated_at
+)
+SELECT o.id, o.number, (o.root->'customer'->>'id')::uuid, o.restaurant_id, r.name, r.lat, r.lng, r.commission_percent,
+       o.db_status,
+       CASE o.db_status WHEN 'Placed' THEN 0 WHEN 'Preparing' THEN 2 WHEN 'Ready' THEN 2 WHEN 'OnTheWay' THEN 3
+                        WHEN 'Delivered' THEN 4 WHEN 'Rejected' THEN 2 ELSE 0 END,
+       'cash',
+       CASE o.db_status WHEN 'Delivered' THEN 'cash_collected' ELSE 'cash_due' END,
+       (o.root->'address'->>'id')::uuid, o.root->'address'->>'title', o.root->'address'->>'fullText', NULL, NULL,
+       ST_SetSRID(ST_MakePoint((o.root->'address'->>'lng')::double precision,
+                               (o.root->'address'->>'lat')::double precision), 4326),
+       (o.root->'address'->>'cityId')::uuid, o.root->'address'->>'recipientName',
+       o.root->'address'->>'recipientPhone', 'self',
+       o.items_total, o.delivery_fee, 0, o.total, o.eta_min, o.eta_max,
+       CASE WHEN o.db_status IN ('Preparing', 'Ready', 'OnTheWay', 'Delivered') THEN 20 END,
+       CURRENT_TIMESTAMP + o.placed_offset * interval '1 minute',
+       CURRENT_TIMESTAMP + o.deadline_offset * interval '1 minute',
+       CASE WHEN o.db_status IN ('Preparing', 'Ready', 'OnTheWay', 'Delivered')
+            THEN CURRENT_TIMESTAMP + (o.placed_offset + 1) * interval '1 minute' END,
+       CASE WHEN o.db_status IN ('Ready', 'OnTheWay', 'Delivered')
+            THEN CURRENT_TIMESTAMP + (o.placed_offset + 2) * interval '1 minute' END,
+       CASE WHEN o.db_status IN ('OnTheWay', 'Delivered')
+            THEN CURRENT_TIMESTAMP + (o.placed_offset + 3) * interval '1 minute' END,
+       CASE WHEN o.db_status = 'Delivered'
+            THEN CURRENT_TIMESTAMP + (o.placed_offset + 4) * interval '1 minute' END,
+       CASE WHEN o.db_status IN ('Delivered', 'Rejected', 'Expired', 'CanceledByCustomer')
+            THEN CURRENT_TIMESTAMP + (o.placed_offset + 5) * interval '1 minute' END,
+       CASE WHEN o.db_status = 'CanceledByCustomer' THEN 'mistake' END,
+       NULL,
+       CASE WHEN o.db_status = 'Rejected' THEN 'busy' END,
+       o.reject_label, NULL, NULL
+FROM seed_orders o JOIN catalog.restaurants r ON r.id = o.restaurant_id
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO ordering.order_events (id, order_id, from, to, actor, actor_user_id, at, data)
+SELECT (event->>'id')::uuid, o.id,
+       CASE WHEN event->>'from' IS NULL THEN NULL
+            ELSE replace(initcap(lower(replace(event->>'from', '_', ' '))), ' ', '') END,
+       replace(initcap(lower(replace(event->>'to', '_', ' '))), ' ', ''),
+       event->>'actor', NULL,
+       CURRENT_TIMESTAMP + (event->>'atOffsetMinutes')::int * interval '1 minute', NULL
+FROM seed_orders o CROSS JOIN LATERAL jsonb_array_elements(o.events) AS e(event)
+ON CONFLICT (id) DO NOTHING;
+
+-- Seeded numbers must not be handed out again.
+SELECT setval('ordering.order_number_seq', GREATEST(
+    (SELECT last_value FROM ordering.order_number_seq),
+    (SELECT COALESCE(max(number::bigint), 1000) FROM ordering.orders)));
+
+DROP TABLE seed_orders;
 COMMIT;
 SQL
 } | docker exec -i "$db_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d dokoon

@@ -7,7 +7,7 @@ namespace Dokoon.Api.IntegrationTests.Ordering;
 public static class PersistedOrderTestData
 {
     public static async Task<Order> SeedAsync(ApiStackFixture fx, CheckoutFixture fixture, OrderStatus status, DateTimeOffset placedAt,
-        CancellationToken ct, DateTimeOffset? deadline = null, IReadOnlyList<OrderOption>? options = null)
+        CancellationToken ct, DateTimeOffset? deadline = null, IReadOnlyList<OrderOption>? options = null, int prepMinutes = 15)
     {
         await using var db = OrderingDbContext.Create(fx.AppConnection);
         var number = await db.Database.SqlQuery<long>($"SELECT nextval('ordering.order_number_seq') AS \"Value\"").SingleAsync(ct);
@@ -25,7 +25,7 @@ public static class PersistedOrderTestData
 
         var now = placedAt.AddSeconds(1);
         if (status is OrderStatus.Preparing or OrderStatus.Ready or OrderStatus.OnTheWay or OrderStatus.Delivered)
-            order.Accept(15, 5, now).IsSuccess.ShouldBeTrue();
+            order.Accept(prepMinutes, 5, now).IsSuccess.ShouldBeTrue();
         if (status is OrderStatus.Ready or OrderStatus.OnTheWay or OrderStatus.Delivered)
             order.MarkReady(now.AddSeconds(1)).IsSuccess.ShouldBeTrue();
         if (status is OrderStatus.OnTheWay or OrderStatus.Delivered)
