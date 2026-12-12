@@ -117,6 +117,149 @@ CROSS JOIN LATERAL jsonb_array_elements(c->'foods') AS f
 ON CONFLICT (id) DO NOTHING;
 
 DROP VIEW seed_restaurants;
+SQL
+    cat <<'SQL'
+-- E5: partners, fleets, documents and Sheba changes. Same transaction, idempotent.
+CREATE TEMP TABLE onboarding_seed (content jsonb) ON COMMIT DROP;
+COPY onboarding_seed FROM STDIN;
+SQL
+    tr -d '\r\n' < deploy/db/seed/onboarding-dev.json
+    printf '\n\\.\n'
+    cat <<'SQL'
+-- One user per partner phone. Users the catalog seed already made are kept (matched by phone).
+INSERT INTO identity.users (id, phone, status, created_at)
+SELECT md5('onboarding-user:' || phone)::uuid, phone, 'Active', CURRENT_TIMESTAMP
+FROM (
+    SELECT value->>'phone' AS phone FROM onboarding_seed, jsonb_array_elements(content->'restaurants')
+    UNION ALL
+    SELECT value->>'phone' FROM onboarding_seed, jsonb_array_elements(content->'couriers')
+    UNION ALL
+    SELECT value->>'phone' FROM onboarding_seed, jsonb_array_elements(content->'fleets')
+    UNION ALL
+    SELECT driver->>'phone' FROM onboarding_seed, jsonb_array_elements(content->'fleets') fleet,
+        jsonb_array_elements(fleet->'drivers') driver
+) phones
+ON CONFLICT DO NOTHING;
+
+-- Document types (the table is empty in dev): stable ids from the key, labels from the JSON.
+INSERT INTO content.doc_types (id, audience, label, hint, required, accept, max_mb, sort_order, is_active, key, stage)
+SELECT md5('onboarding-doc-type:' || (type->>'audience') || ':' || (type->>'key'))::uuid,
+       initcap(type->>'audience'), type->>'label', NULL, (type->>'required')::boolean,
+       type->'accept', (type->>'maxMb')::int,
+       row_number() OVER (PARTITION BY type->>'audience' ORDER BY type->>'key')::int, true,
+       type->>'key', initcap(type->>'stage')
+FROM onboarding_seed, jsonb_array_elements(content->'docTypes') type
+ON CONFLICT DO NOTHING;
+
+INSERT INTO onboarding.restaurant_applications
+    (id, manager_user_id, status, name, address_text, lat, lng, city_id, sheba, allow_cash,
+     reject_reason, submitted_at, decided_at)
+SELECT md5('onboarding-restaurant:' || (rest->>'phone'))::uuid, user_row.id,
+       CASE rest->>'status' WHEN 'active' THEN 'Active' WHEN 'rejected' THEN 'Rejected' ELSE 'Pending' END,
+       rest->>'name', 'Development seed address 12', city_row.lat, city_row.lng, city_row.id,
+       rest->>'sheba', true, rest->>'rejectReason', CURRENT_TIMESTAMP,
+       CASE WHEN rest->>'status' IN ('active', 'rejected') THEN CURRENT_TIMESTAMP ELSE NULL END
+FROM onboarding_seed, jsonb_array_elements(content->'restaurants') rest
+JOIN identity.users user_row ON user_row.phone = rest->>'phone' AND user_row.status = 'Active'
+CROSS JOIN (SELECT id, ST_Y(center::geometry) AS lat, ST_X(center::geometry) AS lng
+            FROM geo.cities ORDER BY sort_order, id LIMIT 1) city_row
+WHERE rest->>'status' <> 'new'
+ON CONFLICT DO NOTHING;
+
+-- The manager can prepare the menu right away: active seed rows already exist in catalog,
+-- the others get a Pending restaurant (the unique manager index keeps this idempotent).
+INSERT INTO catalog.restaurants (
+    id, manager_user_id, city_id, name, search_text, address_text, lat, lng, status,
+    is_open_switch, allow_cash, allow_extras, eta_min, eta_max, delivery_fee, min_order,
+    commission_percent, rating, review_count, tags, weekly_hours, created_at
+)
+SELECT md5('onboarding-catalog-restaurant:' || (rest->>'phone'))::uuid, user_row.id, city_row.id,
+       rest->>'name', lower(rest->>'name'), 'Development seed address 12', city_row.lat, city_row.lng,
+       CASE WHEN rest->>'status' = 'active' THEN 'Active' ELSE 'Pending' END,
+       true, true, true, 30, 45, 20000, 0, 12, 0, 0, ARRAY[]::text[],
+       (SELECT jsonb_agg(jsonb_build_object('Day', day, 'Open', true, 'From', '10:00:00', 'To', '23:30:00'))
+        FROM generate_series(0, 6) AS day),
+       CURRENT_TIMESTAMP
+FROM onboarding_seed, jsonb_array_elements(content->'restaurants') rest
+JOIN identity.users user_row ON user_row.phone = rest->>'phone' AND user_row.status = 'Active'
+CROSS JOIN (SELECT id, ST_Y(center::geometry) AS lat, ST_X(center::geometry) AS lng
+            FROM geo.cities ORDER BY sort_order, id LIMIT 1) city_row
+WHERE rest->>'status' <> 'new'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO onboarding.couriers
+    (id, user_id, fleet_id, name, national_id, plate, vehicle_type, sheba, status, reject_reason,
+     is_active_in_fleet, created_at)
+SELECT md5('onboarding-courier:' || (courier->>'phone'))::uuid, user_row.id, NULL, courier->>'name',
+       courier->>'nationalId', courier->>'plate',
+       CASE courier->>'vehicleType' WHEN 'car' THEN 'Car' ELSE 'Motorcycle' END,
+       courier->>'sheba', initcap(courier->>'status'), courier->>'rejectReason', false, CURRENT_TIMESTAMP
+FROM onboarding_seed, jsonb_array_elements(content->'couriers') courier
+JOIN identity.users user_row ON user_row.phone = courier->>'phone'
+WHERE courier->>'status' <> 'new'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO onboarding.fleets (id, name, type, manager_user_id, status, sheba, created_at)
+SELECT md5('onboarding-fleet:' || (fleet->>'phone'))::uuid, fleet->>'name',
+       CASE fleet->>'type' WHEN 'taxi' THEN 'Taxi' ELSE 'MotorTeam' END,
+       user_row.id, initcap(fleet->>'status'), NULL, CURRENT_TIMESTAMP
+FROM onboarding_seed, jsonb_array_elements(content->'fleets') fleet
+JOIN identity.users user_row ON user_row.phone = fleet->>'phone'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO onboarding.couriers
+    (id, user_id, fleet_id, name, vehicle_type, status, is_active_in_fleet, created_at)
+SELECT md5('onboarding-driver:' || (driver->>'phone'))::uuid, driver_user.id,
+       md5('onboarding-fleet:' || (fleet->>'phone'))::uuid, driver->>'name',
+       CASE driver->>'vehicleType' WHEN 'car' THEN 'Car' ELSE 'Motorcycle' END,
+       'Approved', (driver->>'active')::boolean, CURRENT_TIMESTAMP
+FROM onboarding_seed, jsonb_array_elements(content->'fleets') fleet,
+     jsonb_array_elements(fleet->'drivers') driver
+JOIN identity.users driver_user ON driver_user.phone = driver->>'phone'
+ON CONFLICT DO NOTHING;
+
+-- One shared placeholder object for every seeded document; put any small PNG at
+-- uploads/dev/seed-document.png in the bucket (e.g. with the AWS CLI) if signed URLs must resolve.
+INSERT INTO media.uploads (id, owner_id, format, storage_key, size_bytes, width, height, created_at, public_image_key)
+SELECT md5('onboarding-upload:' || (partner->>'phone') || ':' || (doc->>'docType'))::uuid, user_row.id,
+       'Png', 'uploads/dev/seed-document.png', 70, 1, 1, CURRENT_TIMESTAMP, NULL
+FROM (
+    SELECT value AS partner FROM onboarding_seed, jsonb_array_elements(content->'restaurants')
+    UNION ALL
+    SELECT value FROM onboarding_seed, jsonb_array_elements(content->'couriers')
+) rows
+CROSS JOIN LATERAL jsonb_array_elements(rows.partner->'documents') doc
+JOIN identity.users user_row ON user_row.phone = rows.partner->>'phone'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO onboarding.partner_documents
+    (id, owner_user_id, kind, doc_type_id, upload_id, status, reject_reason, expires_at,
+     last_expiry_notice, submitted_at)
+SELECT md5('onboarding-document:' || (partner->>'phone') || ':' || (doc->>'docType'))::uuid,
+       user_row.id, rows.kind, doc_type.id,
+       md5('onboarding-upload:' || (partner->>'phone') || ':' || (doc->>'docType'))::uuid,
+       initcap(doc->>'status'), NULL,
+       CASE WHEN doc ? 'expiresInDays' THEN CURRENT_DATE + (doc->>'expiresInDays')::int ELSE NULL END,
+       NULL, CURRENT_TIMESTAMP
+FROM (
+    SELECT value AS partner, 'Restaurant' AS kind FROM onboarding_seed, jsonb_array_elements(content->'restaurants')
+    UNION ALL
+    SELECT value, 'Courier' FROM onboarding_seed, jsonb_array_elements(content->'couriers')
+) rows
+CROSS JOIN LATERAL jsonb_array_elements(rows.partner->'documents') doc
+JOIN identity.users user_row ON user_row.phone = rows.partner->>'phone'
+JOIN content.doc_types doc_type ON doc_type.key = doc->>'docType' AND doc_type.audience = rows.kind
+ON CONFLICT DO NOTHING;
+
+INSERT INTO onboarding.sheba_change_requests (id, user_id, kind, new_sheba, status, requested_at, decided_at)
+SELECT md5('onboarding-sheba-change:' || (courier->>'phone'))::uuid, user_row.id, 'Courier',
+       courier->'shebaChange'->>'newSheba', initcap(courier->'shebaChange'->>'status'),
+       CURRENT_TIMESTAMP, NULL
+FROM onboarding_seed, jsonb_array_elements(content->'couriers') courier
+JOIN identity.users user_row ON user_row.phone = courier->>'phone'
+WHERE courier ? 'shebaChange'
+ON CONFLICT DO NOTHING;
+
 COMMIT;
 SQL
 } | docker exec -i "$db_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d dokoon
