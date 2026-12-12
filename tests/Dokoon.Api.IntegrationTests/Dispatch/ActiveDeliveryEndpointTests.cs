@@ -5,10 +5,11 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Onboarding;
 using Dokoon.Api.IntegrationTests.Ordering;
-using Dokoon.Modules.Content.Domain;
-using Dokoon.Modules.Content.Infrastructure.Persistence;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 using Dokoon.Modules.Onboarding.Domain;
 using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
@@ -124,23 +125,14 @@ public sealed class ActiveDeliveryEndpointTests(ApiStackFixture fx) : IClassFixt
     }
 
     [Fact]
-    public async Task Restaurant_cancel_of_a_preparing_order_notifies_the_courier_and_clears_active_order()
+    public async Task OrderCanceled_from_Ordering_notifies_the_courier_and_frees_their_presence()
     {
         using var assigned = await AssignAsync();
-        // Dispatch assigns after READY. Restore PREPARING in the Ordering fixture so the restaurant can cancel.
-        await using (var ordering = OrderingDbContext.Create(fx.AppConnection))
-        {
-            var updated = await ordering.Orders.Where(order => order.Id == assigned.OrderId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(order => order.Status, OrderStatus.Preparing), Ct);
-            updated.ShouldBe(1);
-        }
-
-        var reason = RejectReason.Create("Busy kitchen " + Ids.New().ToString("N")[..8], 1);
-        await using (var content = ContentDbContext.Create(fx.AppConnection))
-        {
-            content.RejectReasons.Add(reason);
-            await content.SaveChangesAsync(Ct);
-        }
+        await using var dispatch = DispatchDbContext.Create(fx.AppConnection);
+        var job = await dispatch.DeliveryJobs.AsNoTracking().SingleAsync(job => job.OrderId == assigned.OrderId, Ct);
+        var courierId = job.CourierUserId.ShouldNotBeNull();
+        var presence = await dispatch.CourierPresence.AsNoTracking().SingleAsync(row => row.Id == courierId, Ct);
+        presence.ActiveJobId.ShouldBe(job.Id);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
@@ -152,14 +144,13 @@ public sealed class ActiveDeliveryEndpointTests(ApiStackFixture fx) : IClassFixt
         using var socket = await websocket.ConnectAsync(
             new Uri("wss://localhost/v1/c/stream?ticket=" + Uri.EscapeDataString(ticket)), deadline.Token);
 
-        using var cancelled = await assigned.Checkout.Manager.PostAsJsonAsync(
-            $"/v1/r/orders/{assigned.OrderId}/cancel", new { reasonId = reason.Id }, deadline.Token);
-
-        cancelled.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await PublishOrderCanceledAsync(assigned, deadline.Token);
         var frame = await ReadCancellationAsync(socket, deadline.Token);
         frame.GetProperty("data").GetProperty("orderId").GetGuid().ShouldBe(assigned.OrderId);
         using var active = await assigned.Courier.GetAsync(ActiveDeliveryTestData.ActivePath, deadline.Token);
         active.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var released = await dispatch.CourierPresence.AsNoTracking().SingleAsync(row => row.Id == courierId, deadline.Token);
+        released.ActiveJobId.ShouldBeNull();
     }
 
     [Fact]
@@ -170,6 +161,21 @@ public sealed class ActiveDeliveryEndpointTests(ApiStackFixture fx) : IClassFixt
         using var unreachable = await assigned.Courier.PostAsync(assigned.Path("unreachable"), null, Ct);
 
         await OrderingTestData.ErrorAsync(unreachable, HttpStatusCode.Conflict, "STAGE_INVALID", Ct);
+    }
+
+    private async Task PublishOrderCanceledAsync(AssignedDelivery assigned, CancellationToken ct)
+    {
+        var canceled = new OrderCanceled(Ids.New(), TimeProvider.System.GetUtcNow(), assigned.OrderId,
+            assigned.Checkout.Restaurant.Id, assigned.Checkout.CustomerId, "admin", "test-cancel");
+        await using var ordering = OrderingDbContext.Create(fx.AppConnection);
+        ordering.Set<OutboxMessage>().Add(new OutboxMessage
+        {
+            Id = canceled.EventId,
+            OccurredAt = canceled.OccurredAt,
+            Type = OutboxMessage.TypeNameOf(typeof(OrderCanceled)),
+            Payload = JsonSerializer.Serialize(canceled),
+        });
+        await ordering.SaveChangesAsync(ct);
     }
 
     private Task<AssignedDelivery> AssignAsync() => _data.AssignAsync(Ct);
