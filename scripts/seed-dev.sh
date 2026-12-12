@@ -123,7 +123,9 @@ SQL
 CREATE TEMP TABLE onboarding_seed (content jsonb) ON COMMIT DROP;
 COPY onboarding_seed FROM STDIN;
 SQL
-    tr -d '\r\n' < deploy/db/seed/onboarding-dev.json
+    # COPY text format unescapes backslashes ("\u062c" arrives as "u062c"), so each JSON backslash is
+    # doubled first and COPY turns every pair back into the single one jsonb expects.
+    tr -d '\r\n' < deploy/db/seed/onboarding-dev.json | sed 's/\\/\\\\/g'
     printf '\n\\.\n'
     cat <<'SQL'
 -- One user per partner phone. Users the catalog seed already made are kept (matched by phone).
