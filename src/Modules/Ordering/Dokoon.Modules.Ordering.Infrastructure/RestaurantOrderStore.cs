@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Application.Paging;
+using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Ordering.Application.RestaurantOrders;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Ordering.Infrastructure;
 
-public sealed class RestaurantOrderStore(OrderingDbContext db) : IRestaurantOrderStore
+public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalog catalog) : IRestaurantOrderStore
 {
     private static readonly OrderStatus[] ReadyOrWay = [OrderStatus.Ready, OrderStatus.OnTheWay];
     private static readonly OrderStatus[] History =
@@ -15,6 +16,11 @@ public sealed class RestaurantOrderStore(OrderingDbContext db) : IRestaurantOrde
 
     public async Task<RestaurantOrderForAcceptance?> GetOwnedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
     {
+        if (!await VisibleAsync(restaurantId, ct))
+        {
+            return null;
+        }
+
         var row = await db.Orders.AsNoTracking()
             .Where(order => order.Id == orderId && order.RestaurantId == restaurantId)
             .Select(order => new
@@ -36,71 +42,71 @@ public sealed class RestaurantOrderStore(OrderingDbContext db) : IRestaurantOrde
     public async Task<Result> AcceptAsync(Guid orderId, Guid restaurantId, int prepMinutes, int routeMinutes,
         DateTimeOffset at, CancellationToken ct)
     {
-        var order = await OwnedTrackedAsync(orderId, restaurantId, ct);
-        return order is null ? CommonErrors.NotFound : order.Accept(prepMinutes, routeMinutes, at);
+        var owned = await OwnedTrackedAsync(orderId, restaurantId, ct);
+        return owned.IsFailure ? owned.Error : owned.Value.Accept(prepMinutes, routeMinutes, at);
     }
 
     public async Task<Result<Order>> ExtendAsync(Guid orderId, Guid restaurantId, int addMinutes, DateTimeOffset at,
         CancellationToken ct)
     {
-        var order = await OwnedTrackedAsync(orderId, restaurantId, ct);
-        if (order is null)
+        var owned = await OwnedTrackedAsync(orderId, restaurantId, ct);
+        if (owned.IsFailure)
         {
-            return CommonErrors.NotFound;
+            return owned.Error;
         }
 
-        var extended = order.Extend(addMinutes, at);
-        return extended.IsFailure ? extended.Error : order;
+        var extended = owned.Value.Extend(addMinutes, at);
+        return extended.IsFailure ? extended.Error : owned.Value;
     }
 
     public async Task<Result<Order>> RejectAsync(Guid orderId, Guid restaurantId, string reasonId, string label,
         DateTimeOffset at, CancellationToken ct)
     {
-        var order = await OwnedTrackedAsync(orderId, restaurantId, ct);
-        if (order is null)
+        var owned = await OwnedTrackedAsync(orderId, restaurantId, ct);
+        if (owned.IsFailure)
         {
-            return CommonErrors.NotFound;
+            return owned.Error;
         }
 
-        var rejected = order.Reject(reasonId, label, at);
-        return rejected.IsFailure ? rejected.Error : order;
+        var rejected = owned.Value.Reject(reasonId, label, at);
+        return rejected.IsFailure ? rejected.Error : owned.Value;
     }
 
     public async Task<Result<Order>> CancelPreparingAsync(Guid orderId, Guid restaurantId, string reasonId, string label,
         DateTimeOffset at, CancellationToken ct)
     {
-        var order = await OwnedTrackedAsync(orderId, restaurantId, ct);
-        if (order is null)
+        var owned = await OwnedTrackedAsync(orderId, restaurantId, ct);
+        if (owned.IsFailure)
         {
-            return CommonErrors.NotFound;
+            return owned.Error;
         }
 
-        var canceled = order.CancelByRestaurant(reasonId, label, at);
-        return canceled.IsFailure ? canceled.Error : order;
+        var canceled = owned.Value.CancelByRestaurant(reasonId, label, at);
+        return canceled.IsFailure ? canceled.Error : owned.Value;
     }
 
     public async Task<Result<Order>> MarkReadyAsync(Guid orderId, Guid restaurantId, DateTimeOffset at, CancellationToken ct)
     {
-        var order = await OwnedTrackedAsync(orderId, restaurantId, ct);
-        if (order is null)
+        var owned = await OwnedTrackedAsync(orderId, restaurantId, ct);
+        if (owned.IsFailure)
         {
-            return CommonErrors.NotFound;
+            return owned.Error;
         }
 
-        var ready = order.MarkReady(at);
-        return ready.IsFailure ? ready.Error : order;
+        var ready = owned.Value.MarkReady(at);
+        return ready.IsFailure ? ready.Error : owned.Value;
     }
 
     public async Task<Result<Order>> HandOverAsync(Guid orderId, Guid restaurantId, DateTimeOffset at, CancellationToken ct)
     {
-        var order = await OwnedTrackedAsync(orderId, restaurantId, ct);
-        if (order is null)
+        var owned = await OwnedTrackedAsync(orderId, restaurantId, ct);
+        if (owned.IsFailure)
         {
-            return CommonErrors.NotFound;
+            return owned.Error;
         }
 
-        var handedOver = order.HandOver(at);
-        return handedOver.IsFailure ? handedOver.Error : order;
+        var handedOver = owned.Value.HandOver(at);
+        return handedOver.IsFailure ? handedOver.Error : owned.Value;
     }
 
     public async Task<IReadOnlyList<Order>> ListAsync(Guid restaurantId, string tab, CursorPosition? after,
@@ -143,6 +149,18 @@ public sealed class RestaurantOrderStore(OrderingDbContext db) : IRestaurantOrde
     public Task<Order?> FindOwnedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
         => db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orderId && o.RestaurantId == restaurantId, ct);
 
-    private Task<Order?> OwnedTrackedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
-        => db.Orders.SingleOrDefaultAsync(order => order.Id == orderId && order.RestaurantId == restaurantId, ct);
+    private async Task<Result<Order>> OwnedTrackedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
+    {
+        if (!await VisibleAsync(restaurantId, ct))
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        var order = await db.Orders.SingleOrDefaultAsync(value => value.Id == orderId && value.RestaurantId == restaurantId, ct);
+        return order is null ? CommonErrors.NotFound : order;
+    }
+
+    /// <summary>A suspended or deleted restaurant can no longer act, whatever the orders say.</summary>
+    private async Task<bool> VisibleAsync(Guid restaurantId, CancellationToken ct)
+        => await catalog.IsVisibleAsync(restaurantId, ct);
 }
