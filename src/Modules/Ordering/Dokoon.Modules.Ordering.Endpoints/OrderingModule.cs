@@ -9,6 +9,7 @@ using Dokoon.Modules.Ordering.Application.RestaurantOrders;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Infrastructure;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
+using Dokoon.Modules.Ordering.Infrastructure.Realtime;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -47,6 +48,7 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
         services.AddHostedService<AcceptDeadlineExpirer>();
         services.AddOutboxDispatcher<OrderingDbContext>();
+        services.AddOrderingRealtime();
     }
 
     /// <inheritdoc />
@@ -56,5 +58,6 @@ public sealed class OrderingModule : IModule
         OrderEndpoints.Map(v1);
         CustomerOrderEndpoints.Map(v1);
         RestaurantOrderEndpoints.Map(v1);
+        OrderStreamEndpoints.Map(v1);
     }
 }

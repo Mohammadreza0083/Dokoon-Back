@@ -37,7 +37,11 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, IHostEnviron
         headers["Referrer-Policy"] = "no-referrer";
         headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
         headers["Cross-Origin-Opener-Policy"] = "same-origin";
-        headers.CacheControl = "no-store";
+        // An endpoint may need a different policy (the SSE stream must not be buffered); no-store is the default.
+        if (string.IsNullOrEmpty(headers.CacheControl))
+        {
+            headers.CacheControl = "no-store";
+        }
 
         // Written here rather than with UseHsts, which silently skips some hosts.
         if (context.Request.IsHttps && !environment.IsDevelopment())
