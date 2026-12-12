@@ -32,7 +32,9 @@ public sealed class OnboardingModule : IModule
         services.AddScoped<IRestaurantApplications, RestaurantApplications>();
         services.AddScoped<IPartnerDocuments, PartnerDocuments>();
         services.AddScoped<ICouriers, Couriers>();
+        services.AddScoped<IFleets, Fleets>();
         services.AddScoped<IPartnerStatusQuery, PartnerStatusQuery>();
+        services.AddScoped<IFleetManagerQuery, FleetManagerQuery>();
         services.AddScoped<IRestaurantPayoutInfo, RestaurantPayoutInfo>();
         services.AddScoped<ICourierDirectory, CourierDirectory>();
         services.AddScoped<ICourierDocumentExpiryStore, CourierDocumentExpiryStore>();

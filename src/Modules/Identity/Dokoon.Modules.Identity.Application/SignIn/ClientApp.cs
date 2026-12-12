@@ -6,7 +6,7 @@ namespace Dokoon.Modules.Identity.Application.SignIn;
 /// The app a person signs in to. The endpoints know this, not the domain's <see cref="Audience"/>:
 /// fleet managers and admins sign in through their own flows (B-14, B-30).
 /// </summary>
-public enum ClientApp { Customer, Restaurant, Courier }
+public enum ClientApp { Customer, Restaurant, Courier, FleetManager }
 
 public static class ClientAppAudience
 {
@@ -15,6 +15,7 @@ public static class ClientAppAudience
         ClientApp.Customer => Audience.Customer,
         ClientApp.Restaurant => Audience.Restaurant,
         ClientApp.Courier => Audience.Courier,
+        ClientApp.FleetManager => Audience.FleetManager,
         _ => throw new ArgumentOutOfRangeException(nameof(app), app, "Unknown app."),
     };
 }

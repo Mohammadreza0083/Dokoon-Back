@@ -58,3 +58,19 @@ internal sealed class CourierConfiguration : IEntityTypeConfiguration<Courier>
         builder.HasIndex(x => x.FleetId);
     }
 }
+
+internal sealed class FleetConfiguration : IEntityTypeConfiguration<Fleet>
+{
+    public void Configure(EntityTypeBuilder<Fleet> builder)
+    {
+        builder.ToTable("fleets");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Name).HasMaxLength(Fleet.NameMaxLength).IsRequired();
+        builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.Sheba).HasMaxLength(34);
+        builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
+        builder.HasIndex(x => x.ManagerUserId).IsUnique();
+    }
+}

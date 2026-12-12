@@ -44,5 +44,44 @@ public sealed class Couriers(OnboardingDbContext db) : ICouriers
     public Task<Courier?> FindAsync(Guid userId, CancellationToken ct)
         => db.Couriers.SingleOrDefaultAsync(row => row.UserId == userId, ct);
 
+    public Task<Courier?> FindByIdAsync(Guid id, CancellationToken ct)
+        => db.Couriers.SingleOrDefaultAsync(row => row.Id == id, ct);
+
+    public Task<int> CountForFleetAsync(Guid fleetId, CancellationToken ct)
+        => db.Couriers.CountAsync(row => row.FleetId == fleetId, ct);
+
+    public Task<int> CountActiveForFleetAsync(Guid fleetId, CancellationToken ct)
+        => db.Couriers.CountAsync(row => row.FleetId == fleetId && row.IsActiveInFleet, ct);
+
+    public async Task<IReadOnlyList<Courier>> ListForFleetAsync(
+        Guid fleetId, Dokoon.BuildingBlocks.Application.Paging.CursorPosition? after, bool? active, int limit, CancellationToken ct)
+    {
+        var query = db.Couriers.AsNoTracking().Where(row => row.FleetId == fleetId);
+        if (active is not null)
+        {
+            query = query.Where(row => row.IsActiveInFleet == active.Value);
+        }
+
+        if (after is { } position)
+        {
+            query = query.Where(row =>
+                row.CreatedAt < position.SortKey || (row.CreatedAt == position.SortKey && row.Id.CompareTo(position.Id) < 0));
+        }
+
+        return await query.OrderByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id).Take(limit + 1).ToListAsync(ct);
+    }
+
     public void Add(Courier courier) => db.Couriers.Add(courier);
+}
+
+/// <summary>See <see cref="IFleets"/>: one row per manager.</summary>
+public sealed class Fleets(OnboardingDbContext db) : IFleets
+{
+    public Task<Fleet?> FindAsync(Guid fleetId, CancellationToken ct)
+        => db.Fleets.SingleOrDefaultAsync(row => row.Id == fleetId, ct);
+
+    public Task<Fleet?> FindByManagerAsync(Guid managerUserId, CancellationToken ct)
+        => db.Fleets.SingleOrDefaultAsync(row => row.ManagerUserId == managerUserId, ct);
+
+    public void Add(Fleet fleet) => db.Fleets.Add(fleet);
 }

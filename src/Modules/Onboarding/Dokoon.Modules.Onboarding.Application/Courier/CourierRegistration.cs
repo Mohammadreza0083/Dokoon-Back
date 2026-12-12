@@ -81,6 +81,7 @@ public sealed class CourierHandler(
     IPartnerDocTypes docTypes,
     IPrivateImageIngest ingest,
     IUserDirectory users,
+    IFleets fleets,
     TimeProvider clock)
     : ICommandHandler<RegisterCourierCommand, Result>,
       ICommandHandler<UploadCourierDocumentCommand, Result<Guid>>,
@@ -190,8 +191,10 @@ public sealed class CourierHandler(
             return new CourierMeDto(null, phone, "new", []);
         }
 
-        var status = courier.FleetId is not null
-            ? courier.IsActiveInFleet ? "approved" : "suspended"
+        var status = courier.FleetId is { } fleetId
+            ? (courier.IsActiveInFleet && await fleets.FindAsync(fleetId, cancellationToken) is { Status: FleetStatus.Active }
+                ? "approved"
+                : "suspended")
             : courier.Status switch
             {
                 CourierStatus.Pending => "pending",

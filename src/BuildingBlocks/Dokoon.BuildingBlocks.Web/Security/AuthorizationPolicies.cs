@@ -15,6 +15,9 @@ public static class AuthorizationPolicies
     /// <summary>Signed in to the courier app.</summary>
     public const string Courier = "courier";
 
+    /// <summary>Signed in to the fleet panel (/f).</summary>
+    public const string FleetManager = "fleet-manager";
+
     /// <summary>The claim the Identity module (E1) will issue for a session's audience.</summary>
     public const string AudienceClaim = "audience";
 
@@ -23,7 +26,7 @@ public static class AuthorizationPolicies
     {
         ArgumentNullException.ThrowIfNull(options);
         options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
-        foreach (var audience in new[] { Admin, Customer, Restaurant, Courier })
+        foreach (var audience in new[] { Admin, Customer, Restaurant, Courier, FleetManager })
         {
             options.AddPolicy(audience, p => p.RequireAuthenticatedUser().RequireClaim(AudienceClaim, audience));
         }

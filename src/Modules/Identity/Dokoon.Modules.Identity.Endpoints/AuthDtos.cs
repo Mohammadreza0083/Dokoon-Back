@@ -119,3 +119,27 @@ public sealed record CourierMeResponse(string Phone, string Status, IReadOnlyLis
         return new(signedIn.Phone, signedIn.PartnerStatus ?? string.Empty, []);
     }
 }
+
+/// <summary>Fleet draft contract: the fleet the manager belongs to.</summary>
+/// <param name="Id">Fleet id.</param>
+/// <param name="Name">Display name.</param>
+/// <param name="Type">taxi or motor_team.</param>
+/// <param name="Status">active or suspended.</param>
+public sealed record FleetSummaryResponse(Guid Id, string Name, string Type, string Status)
+{
+    /// <summary>Maps the contract view.</summary>
+    public static FleetSummaryResponse From(Dokoon.Modules.Onboarding.Contracts.FleetSummary fleet)
+    {
+        ArgumentNullException.ThrowIfNull(fleet);
+        return new(fleet.Id, fleet.Name, fleet.Type, fleet.Status);
+    }
+}
+
+/// <summary>Fleet sign-in over the web cookie: the session never appears in the body.</summary>
+public sealed record FleetSignInResponse(FleetSummaryResponse Fleet);
+
+/// <summary>Fleet sign-in for the app: bearer tokens plus the fleet.</summary>
+public sealed record FleetBearerSignInResponse(string AccessToken, string RefreshToken, FleetSummaryResponse Fleet);
+
+/// <summary>Fleet refresh for bearer clients.</summary>
+public sealed record FleetRefreshResponse(string AccessToken, string RefreshToken);

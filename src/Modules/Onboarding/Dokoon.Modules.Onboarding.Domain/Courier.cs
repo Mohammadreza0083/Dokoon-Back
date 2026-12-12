@@ -188,6 +188,16 @@ public sealed class Courier : AggregateRoot<Guid>
 
     public void ReactivateInFleet() => IsActiveInFleet = true;
 
+    public void Rename(string name)
+    {
+        if (name?.Trim() is not { Length: >= NameMinLength and <= NameMaxLength } clean)
+        {
+            throw new ArgumentException($"The name is {NameMinLength}..{NameMaxLength} characters.", nameof(name));
+        }
+
+        Name = clean;
+    }
+
     public void Suspend() => Status = CourierStatus.Suspended;
 
     public void Reinstate() => Status = Status == CourierStatus.Suspended ? CourierStatus.Approved : Status;

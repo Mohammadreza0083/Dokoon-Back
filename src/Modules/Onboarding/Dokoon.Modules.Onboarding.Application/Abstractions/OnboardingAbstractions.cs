@@ -26,5 +26,18 @@ public interface IPartnerDocuments
 public interface ICouriers
 {
     Task<Courier?> FindAsync(Guid userId, CancellationToken ct);
+    Task<Courier?> FindByIdAsync(Guid id, CancellationToken ct);
+    Task<int> CountForFleetAsync(Guid fleetId, CancellationToken ct);
+    Task<int> CountActiveForFleetAsync(Guid fleetId, CancellationToken ct);
+    Task<IReadOnlyList<Courier>> ListForFleetAsync(
+        Guid fleetId, Dokoon.BuildingBlocks.Application.Paging.CursorPosition? after, bool? active, int limit, CancellationToken ct);
     void Add(Courier courier);
+}
+
+/// <summary>Fleets, one per manager.</summary>
+public interface IFleets
+{
+    Task<Fleet?> FindAsync(Guid fleetId, CancellationToken ct);
+    Task<Fleet?> FindByManagerAsync(Guid managerUserId, CancellationToken ct);
+    void Add(Fleet fleet);
 }

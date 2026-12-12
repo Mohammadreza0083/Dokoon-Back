@@ -46,6 +46,7 @@ internal static class AuthEndpoints
         MapCustomer(v1.MapGroup("/auth").WithTags(Tag));
         MapRestaurant(v1.MapGroup("/r/auth").WithTags(Tag));
         MapCourier(v1.MapGroup("/c/auth").WithTags(Tag));
+        MapFleet(v1.MapGroup("/f/auth").WithTags(Tag));
     }
 
     private static void MapCustomer(RouteGroupBuilder g)
@@ -135,8 +136,36 @@ internal static class AuthEndpoints
                 + "of every state-changing request that relies on the cookie.");
     }
 
-    private static RequestOtpCommand RequestCode(OtpRequestBody body, HttpContext http)
-        // The address is the TCP peer after the trusted-proxy handling, used for throttling only.
+    private static void MapFleet(RouteGroupBuilder g)
+    {
+        g.MapPost("/otp/request", async (OtpRequestBody body, HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(RequestCode(body, http), ct)).ToHttpResult(_ => TypedResults.NoContent()))
+            .AsOtpRequest("Send a sign-in code to a fleet manager", StatusCodes.Status204NoContent, null);
+
+        g.MapPost("/otp/verify", async (OtpVerifyBody body, [FromHeader(Name = SessionCookie.ClientHeader)] string? client,
+                HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(new FleetSignInCommand(body.Phone ?? string.Empty, body.Code ?? string.Empty, body.DeviceId), ct))
+                    .ToHttpResult(r => SessionCookie.IsSiteClient(http.Request, client)
+                        ? BrowserSession(r.Tokens, TypedResults.Ok(new FleetSignInResponse(FleetSummaryResponse.From(r.Fleet))))
+                        : TypedResults.Ok(new FleetBearerSignInResponse(r.Tokens.AccessToken, r.Tokens.RefreshToken, FleetSummaryResponse.From(r.Fleet))),
+                        BadRequestOtp))
+            .AsOtpVerify("Sign a fleet manager in with the code", typeof(FleetBearerSignInResponse), StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        g.MapPost("/refresh", (RefreshBody? body, [FromHeader(Name = SessionCookie.ClientHeader)] string? client,
+                HttpContext http, ISender sender, CancellationToken ct)
+                => Refresh(body, client, http, ClientApp.FleetManager, sender,
+                    r => TypedResults.Ok(new FleetRefreshResponse(r.AccessToken, r.RefreshToken)), ct))
+            .AsRefresh("Swap a fleet refresh token for a new pair", typeof(FleetRefreshResponse));
+
+        g.MapPost("/logout", Logout).AsLogout("Sign the fleet manager out of this session")
+            .RequireAuthorization(AuthorizationPolicies.FleetManager);
+
+        g.MapCsrfToken("/csrf", AuthorizationPolicies.FleetManager)
+            .WithSummary("Antiforgery token for the signed-in fleet manager");
+    }
+
+    private static RequestOtpCommand RequestCode(OtpRequestBody body, HttpContext http)        // The address is the TCP peer after the trusted-proxy handling, used for throttling only.
         => new(body.Phone ?? string.Empty, http.Connection.RemoteIpAddress?.ToString(), null);
 
     private static SignInWithOtpCommand SignIn(OtpVerifyBody body, ClientApp app)
