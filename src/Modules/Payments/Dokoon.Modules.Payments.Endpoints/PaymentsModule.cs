@@ -1,10 +1,13 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Payments.Application.Abstractions;
 using Dokoon.Modules.Payments.Application.Gateways;
 using Dokoon.Modules.Payments.Application.Payments;
+using Dokoon.Modules.Payments.Application.Refunds;
 using Dokoon.Modules.Payments.Contracts;
 using Dokoon.Modules.Payments.Infrastructure;
 using Dokoon.Modules.Payments.Infrastructure.Gateways;
@@ -63,7 +66,16 @@ public sealed class PaymentsModule : IModule
             client.Timeout = GatewayTimeout;
             client.MaxResponseContentBufferSize = 64 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(CreateGatewayHandler).RemoveAllLoggers();
+        services.AddScoped<RefundStore>();
+        services.AddScoped<IAdminRefundStore>(sp => sp.GetRequiredService<RefundStore>());
+        services.AddScoped<IReconciliationStore, ReconciliationStore>();
+        services.AddScoped<IIntegrationEventConsumer<OrderCanceled>, RefundTriggers>();
+        services.AddScoped<IIntegrationEventConsumer<OrderExpired>, RefundTriggers>();
+        services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>, RefundTriggers>();
+        services.AddScoped<IIntegrationEventConsumer<OrderPaymentOrphaned>, RefundTriggers>();
         services.AddHostedService<PaymentAttemptExpirer>();
+        services.AddHostedService<RefundProcessor>();
+        services.AddPaymentReconciliation();
     }
 
     /// <inheritdoc />

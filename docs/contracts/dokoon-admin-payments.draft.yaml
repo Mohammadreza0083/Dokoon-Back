@@ -88,14 +88,15 @@ paths:
   /admin/payments/refunds:
     get:
       operationId: listRefunds
-      summary: List refunds
+      summary: List refunds newest first, up to 20 per page
       parameters:
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/RefundStatus' }
         - name: cursor
           in: query
-          schema: { type: string, maxLength: 512 }
+          description: Opaque nextCursor returned by the previous page.
+          schema: { type: string, maxLength: 128 }
       responses:
         '200':
           description: Refund page
@@ -118,7 +119,7 @@ paths:
       - $ref: '#/components/parameters/Id'
     post:
       operationId: completeRefund
-      summary: Record completion of a refund
+      summary: Record and audit completion of a pending or manual refund
       requestBody:
         required: true
         content:
@@ -131,7 +132,7 @@ paths:
                 bankReference: { type: string, minLength: 4, maxLength: 64 }
       responses:
         '200':
-          description: Completed
+          description: Completed refund summary
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Refund' }

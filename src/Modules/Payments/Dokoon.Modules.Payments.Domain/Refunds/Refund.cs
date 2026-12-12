@@ -1,4 +1,4 @@
-// TDD skeleton (E8)
+using Dokoon.Modules.Payments.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Payments.Domain.Refunds;
@@ -7,6 +7,10 @@ public enum RefundStatus { Pending, ManualRequired, Succeeded, Failed }
 
 public sealed class Refund : AggregateRoot<Guid>
 {
+    private Refund()
+    {
+    }
+
     public Guid PaymentId { get; private set; }
     public Guid OrderId { get; private set; }
     public long AmountToman { get; private set; }
@@ -19,11 +23,58 @@ public sealed class Refund : AggregateRoot<Guid>
     public string? FailureReason { get; private set; }
 
     public static Refund Request(Guid paymentId, Guid orderId, long amountToman, string reason, DateTimeOffset now)
-        => throw new NotImplementedException();
+        => new()
+        {
+            Id = Ids.New(),
+            PaymentId = paymentId,
+            OrderId = orderId,
+            AmountToman = amountToman,
+            Reason = reason,
+            Status = RefundStatus.Pending,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
 
-    public void RequireManual(DateTimeOffset now) => throw new NotImplementedException();
+    public void RequireManual(DateTimeOffset now)
+    {
+        if (Status == RefundStatus.Pending)
+        {
+            Status = RefundStatus.ManualRequired;
+            UpdatedAt = now;
+        }
+    }
 
-    public Result Complete(string bankReference, Guid? adminUserId, DateTimeOffset now) => throw new NotImplementedException();
+    public static bool IsValidBankReference(string? reference)
+        => reference is { Length: >= 4 and <= 64 } && !string.IsNullOrWhiteSpace(reference)
+            && !reference.Any(char.IsControl);
 
-    public void MarkFailed(string reason, DateTimeOffset now) => throw new NotImplementedException();
+    public Result Complete(string bankReference, Guid? adminUserId, DateTimeOffset now)
+    {
+        if (Status is not (RefundStatus.Pending or RefundStatus.ManualRequired))
+        {
+            return PaymentErrors.RefundStateConflict;
+        }
+
+        if (!IsValidBankReference(bankReference))
+        {
+            return CommonErrors.Validation(new Dictionary<string, string[]> { ["bankReference"] = ["The bank reference must contain 4 to 64 valid characters."] });
+        }
+
+        Status = RefundStatus.Succeeded;
+        BankReference = bankReference;
+        CompletedByAdminUserId = adminUserId;
+        UpdatedAt = now;
+        Raise(new PaymentRefunded(Ids.New(), now, PaymentId, OrderId, AmountToman));
+        return Result.Success();
+    }
+
+    public void MarkFailed(string reason, DateTimeOffset now)
+    {
+        if (Status is RefundStatus.Pending or RefundStatus.ManualRequired)
+        {
+            Status = RefundStatus.Failed;
+            FailureReason = reason;
+            UpdatedAt = now;
+        }
+    }
 }

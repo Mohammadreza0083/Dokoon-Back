@@ -108,6 +108,32 @@
           "legendFormat": "{{SourceContext}}"
         }
       ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Payment alerts by code",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (alert_code) (count_over_time({app=\"dokoon-api\"} | json alert_event=\"EventId.Id\", alert_code=\"AlertCode\" | alert_event = 9100 [5m]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "legendFormat": "{{alert_code}}"
+        }
+      ]
     }
   ]
 }

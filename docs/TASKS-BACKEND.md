@@ -99,7 +99,7 @@
 
 ## E8 — پرداخت (Payments)
 | B-41 | `PaymentProvider` + پیاده‌سازی زیبال و زرین‌پال (پشت کلید تنظیمات)، PENDING_PAYMENT، redirect، `GET /payments/callback/{provider}` با verify، قفل و تطبیق مبلغ، job انقضا، `/orders/{id}/payment/retry` | B-33 |
-| B-42 | بازپرداخت (رد/لغو) + مصالحه‌ی روزانه + هشدار خطای پرداخت | B-41 |
+| B-42 | بازپرداخت کامل و دستی (رد/لغو/انقضا/پرداخت یتیم)، ثبت تکمیل با مجوز `payments.manage` و حسابرسی، مصالحهٔ روزانه ساعت ۰۳:۳۰ تهران و هشدار اختلاف درگاه | B-41 |
 
 ## E9 — تخفیف، نظر، اعلان (Promotions, Reviews, Notifications)
 | B-43 | کد تخفیف (تاریخ، سقف، هر کاربر، سفارش اول، رستوران خاص) در quote؛ `/promos`، `/campaigns`، `/campaigns/{id}` | B-32 |
