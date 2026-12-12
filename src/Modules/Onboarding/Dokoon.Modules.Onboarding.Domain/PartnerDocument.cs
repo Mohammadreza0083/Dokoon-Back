@@ -83,14 +83,16 @@ public sealed class PartnerDocument : AggregateRoot<Guid>
         LastExpiryNotice = null;
     }
 
-    public void Reject(string reason)
+    public Result Reject(string reason)
     {
         if (reason?.Trim() is not { Length: > 0 and <= RejectReasonMaxLength } clean)
         {
-            throw new ArgumentException($"The reason is 1..{RejectReasonMaxLength} characters.", nameof(reason));
+            return CommonErrors.Validation(
+                new Dictionary<string, string[]> { ["reason"] = [$"The reason is 1..{RejectReasonMaxLength} characters."] });
         }
 
         Status = PartnerDocumentStatus.Rejected;
         RejectReason = clean;
+        return Result.Success();
     }
 }

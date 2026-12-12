@@ -45,6 +45,9 @@ public sealed class RestaurantApplicationSubmittedConsumer(CatalogDbContext db, 
         else
         {
             existing.UpdateProfile(integrationEvent.Name, integrationEvent.AddressText, location.Value, integrationEvent.CityId);
+
+            // A resubmission carries a fresh registration: its settings apply to the existing row too.
+            existing.UpdateSettings(integrationEvent.AllowCash, allowExtras: true, etaMin: 30, etaMax: 45);
         }
 
         await db.SaveChangesAsync(ct);

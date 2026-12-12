@@ -1,4 +1,3 @@
-// TDD skeleton (E5)
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Onboarding.Contracts;

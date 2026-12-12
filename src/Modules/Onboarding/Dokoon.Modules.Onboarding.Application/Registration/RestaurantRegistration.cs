@@ -45,6 +45,9 @@ public sealed class SubmitRestaurantRegistrationValidator : AbstractValidator<Su
         RuleFor(x => x.Input.Lng).Must(lng => lng is >= -180 and <= 180);
         RuleFor(x => x.Input.Sheba).NotEmpty();
         RuleFor(x => x.Input.Docs).Must(docs => docs is null or { Count: <= 10 });
+        RuleFor(x => x.Input.Docs).Must(docs => docs is null
+                || docs.Select(doc => doc.DocTypeId).Distinct().Count() == docs.Count)
+            .WithMessage("Each document type may appear once.");
     }
 }
 
