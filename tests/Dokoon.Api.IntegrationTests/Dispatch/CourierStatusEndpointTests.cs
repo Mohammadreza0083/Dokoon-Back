@@ -256,8 +256,9 @@ public sealed class CourierStatusEndpointTests(ApiStackFixture fx) : IClassFixtu
         await using var transaction = await db.Database.BeginTransactionAsync(Ct);
         (await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO dispatch.delivery_jobs
-                (id, order_id, status, stage, courier_user_id, wave, order_status, cash_order, due_toman, earn_toman, created_at)
-            VALUES ({jobId}, {orderId}, 'Assigned', 'ToRest', {userId}, 1, 'READY', false, 0, 0, {now})
+                (id, order_id, status, stage, courier_user_id, wave, order_status, cash_order, due_toman, earn_toman,
+                 cash_mismatch, opened_at, assigned_at)
+            VALUES ({jobId}, {orderId}, 'assigned', 'to_rest', {userId}, 1, 'READY', false, 0, 0, false, {now}, {now})
             """, Ct)).ShouldBe(1);
         (await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE dispatch.courier_presence SET active_job_id = {jobId} WHERE user_id = {userId}
