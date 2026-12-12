@@ -46,6 +46,7 @@ public sealed class CatalogModule : IModule
         services.AddScoped<ICatalogExplore, CatalogExploreStore>();
         services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, DeleteCatalogSearchHistory>();
         services.AddScoped<IIntegrationEventConsumer<OrderRated>, ApplyOrderRating>();
+        services.AddScoped<Dokoon.BuildingBlocks.Infrastructure.Inbox.InboxGuard<CatalogDbContext>>();
         services.AddSingleton<IHomeBanners, EmptyHomeBanners>();
         services.AddOptions<HomeOptions>().BindConfiguration("Catalog:Home");
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<HomeOptions>>().Value);

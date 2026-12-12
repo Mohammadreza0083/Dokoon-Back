@@ -78,7 +78,10 @@ public sealed class ReportOrderCommandValidator : AbstractValidator<ReportOrderC
         RuleFor(command => command.UserId).NotEmpty();
         RuleFor(command => command.TypeId).Must(type => CustomerOrderReasons.Report.Contains(type));
         RuleFor(command => command.Text).Length(3, 500);
-        RuleFor(command => command.PhotoUploadIds).Must(ids => ids is { Count: <= 3 });
+        RuleFor(command => command.PhotoUploadIds).Must(ids => ids is { Count: <= 3 })
+            .WithMessage("At most three photos are allowed.");
+        RuleFor(command => command.PhotoUploadIds).Must(ids => ids is null || ids.Distinct().Count() == ids.Count)
+            .WithMessage("A photo is attached twice.");
     }
 }
 
