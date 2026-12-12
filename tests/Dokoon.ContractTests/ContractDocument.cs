@@ -98,10 +98,16 @@ public sealed class ContractDocument
             ["$defs"] = JsonNode.Parse(definitions),
         };
 
-        var schema = JsonSchema.FromText(wrapper.ToJsonString());
+        var schema = JsonSchema.FromText(wrapper.ToJsonString(), IsolatedBuild());
         using var element = JsonDocument.Parse(instance.ToJsonString());
         return schema.Evaluate(element.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
     }
+
+    /// <summary>
+    /// Each build gets its own schema registry. The shared global registry is not safe when contract
+    /// tests build schemas in parallel, and a lost registration fails "$ref" resolution at random.
+    /// </summary>
+    private static BuildOptions IsolatedBuild() => new() { SchemaRegistry = new SchemaRegistry() };
 
     public EvaluationResults ValidateResponse(string path, string verb, string status, JsonNode instance)
     {
@@ -113,7 +119,7 @@ public sealed class ContractDocument
         schema["$defs"] = _schemas.DeepClone();
         var json = schema.ToJsonString().Replace(OpenApiRef, "#/$defs/", StringComparison.Ordinal);
         using var element = JsonDocument.Parse(instance.ToJsonString());
-        return JsonSchema.FromText(json).Evaluate(element.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        return JsonSchema.FromText(json, IsolatedBuild()).Evaluate(element.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
     }
 
     private static JsonNode? ToJson(YamlNode node) => node switch
