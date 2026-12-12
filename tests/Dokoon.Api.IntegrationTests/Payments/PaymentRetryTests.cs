@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Ordering;
 using Dokoon.Modules.Ordering.Infrastructure;
 using Dokoon.SharedKernel;
@@ -107,7 +110,14 @@ public sealed class PaymentRetryTests(ApiStackFixture fx) : IClassFixture<ApiSta
             BaseAddress = new Uri("https://localhost"),
             AllowAutoRedirect = false,
         });
-        customer.DefaultRequestHeaders.Authorization = order.Checkout.Customer.DefaultRequestHeaders.Authorization;
+        // The original access token (15 minutes) has expired by the payment deadline, so sign in again
+        // on the host whose clock is past the deadline; the order still belongs to the same customer.
+        var phone = order.Checkout.Phone;
+        (await customer.PostAsJsonAsync("/v1/auth/otp/request", new { phone }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var verify = await customer.PostAsJsonAsync("/v1/auth/otp/verify", new { phone, code = ApiStackFixture.Code }, Ct);
+        verify.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var token = (await verify.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("accessToken").GetString();
+        customer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var calls = fx.GatewayHandler.Calls.Count;
 
         using var retry = await RetryAsync(customer, order.Id);
