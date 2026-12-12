@@ -174,7 +174,12 @@ public sealed class Courier : AggregateRoot<Guid>
         IsActiveInFleet = true;
     }
 
-    /// <summary>Deactivating a fleet driver revokes only his courier sessions (Identity consumes the event).</summary>
+    /// <summary>
+    /// Deactivating a fleet driver revokes only his courier sessions: Identity consumes the event and
+    /// ends the courier-audience ones (the customer session of the same person stays). The revocation
+    /// is asynchronous through the outbox; CanWorkAsync is the real gate and stops new work at once,
+    /// while the session itself ends when the event is delivered.
+    /// </summary>
     public void DeactivateInFleet(DateTimeOffset now)
     {
         if (FleetId is null)
@@ -187,6 +192,19 @@ public sealed class Courier : AggregateRoot<Guid>
     }
 
     public void ReactivateInFleet() => IsActiveInFleet = true;
+
+    /// <summary>Validates the name and returns its error (oracle) instead of throwing.</summary>
+    public Result Rename(string name)
+    {
+        if (name?.Trim() is not { Length: >= NameMinLength and <= NameMaxLength } clean)
+        {
+            return CommonErrors.Validation(
+                new Dictionary<string, string[]> { ["name"] = [$"The name is {NameMinLength}..{NameMaxLength} characters."] });
+        }
+
+        Name = clean;
+        return Result.Success();
+    }
 
     public void Suspend() => Status = CourierStatus.Suspended;
 

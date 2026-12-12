@@ -51,6 +51,12 @@ public interface ISessionRevoker
 
     /// <summary>As <see cref="RevokeAllForUserAsync"/>, but keeps <paramref name="exceptSessionId"/> (admin password change, E3 T4).</summary>
     Task<int> RevokeAllForUserExceptAsync(Guid userId, Guid exceptSessionId, string reason, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>
+    /// Revokes every live session of one audience only: deactivating a fleet driver ends his courier
+    /// sessions while the customer session of the same person stays.
+    /// </summary>
+    Task<int> RevokeAllForUserAudienceAsync(Guid userId, Dokoon.Modules.Identity.Domain.Sessions.Audience audience, string reason, DateTimeOffset now, CancellationToken ct);
 }
 
 /// <summary>

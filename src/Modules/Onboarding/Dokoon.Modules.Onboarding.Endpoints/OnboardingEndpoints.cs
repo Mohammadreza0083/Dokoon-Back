@@ -4,6 +4,7 @@ using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Media.Contracts;
 using Dokoon.Modules.Onboarding.Application.Couriers;
+using Dokoon.Modules.Onboarding.Application.Fleets;
 using Dokoon.Modules.Onboarding.Application.Registration;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
@@ -145,6 +146,62 @@ internal static class OnboardingEndpoints
             .Produces<IReadOnlyList<CourierDocTypeDto>>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        var f = v1.MapGroup("/f").RequireAuthorization(AuthorizationPolicies.FleetManager).WithTags("fleet");
+
+        f.MapGet("/me", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetFleetQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
+            .WithSummary("The manager's fleet profile")
+            .WithDescription("Fleet details and how many drivers it has in total and active. Reads work while the fleet is suspended.")
+            .Produces<FleetDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        f.MapGet("/drivers", async (string? cursor, int? limit, bool? active, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new ListFleetDriversQuery(AccessClaims.UserIdOf(user), cursor, limit ?? 20, active), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .WithSummary("List the fleet's drivers")
+            .WithDescription("Newest first, cursor-paged; active filters by the driver's active flag.")
+            .Produces<Dokoon.BuildingBlocks.Application.Paging.CursorPage<FleetDriverDto>>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        f.MapPost("/drivers", async (AddFleetDriverInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new AddFleetDriverCommand(AccessClaims.UserIdOf(user), body), ct))
+                    .ToHttpResult(driver => TypedResults.Created((string?)null, driver)))
+            .RequireRateLimiting(RateLimitPolicies.FleetWrite)
+            .WithSummary("Add a driver to the fleet")
+            .WithDescription(
+                "The phone is normalized (Persian digits too) and a missing user is created. A number that is an "
+                + "independent courier, already in this fleet or in another fleet answers 409. A suspended fleet "
+                + "cannot add drivers.")
+            .Produces<FleetDriverDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        f.MapPatch("/drivers/{id:guid}", async (Guid id, UpdateFleetDriverInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new UpdateFleetDriverCommand(AccessClaims.UserIdOf(user), id, body), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .RequireRateLimiting(RateLimitPolicies.FleetWrite)
+            .WithSummary("Activate, deactivate or rename a driver")
+            .WithDescription(
+                "Only a driver of this fleet (another fleet's driver is 404). Deactivation revokes the driver's courier "
+                + "sessions; the customer session of the same person stays. An empty body is 422.")
+            .Produces<FleetDriverDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 }

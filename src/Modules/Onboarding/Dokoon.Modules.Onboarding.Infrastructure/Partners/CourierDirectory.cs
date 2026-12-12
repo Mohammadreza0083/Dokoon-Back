@@ -20,8 +20,14 @@ public sealed class CourierDirectory(OnboardingDbContext db) : ICourierDirectory
             return false;
         }
 
-        // Expired documents do not block (owner decision): approval alone decides.
-        return courier.FleetId is null && courier.Status == CourierStatus.Approved;
+        // Expired documents do not block (owner decision).
+        if (courier.FleetId is not { } fleetId)
+        {
+            return courier.Status == CourierStatus.Approved;
+        }
+
+        var fleet = await db.Fleets.AsNoTracking().SingleOrDefaultAsync(row => row.Id == fleetId, ct);
+        return courier.IsActiveInFleet && fleet is { Status: FleetStatus.Active };
     }
 
     public async Task<CourierCard?> CardAsync(Guid userId, CancellationToken ct)

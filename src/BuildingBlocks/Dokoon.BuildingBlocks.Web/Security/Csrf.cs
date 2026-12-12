@@ -22,6 +22,8 @@ public static class SessionCookie
     public const string CustomerName = "__Host-dokoon_customer_session";
     public const string RestaurantName = "__Host-dokoon_restaurant_session";
     public const string CustomerRefreshName = "__Host-dokoon_customer_refresh";
+    public const string FleetName = "__Host-dokoon_fleet_session";
+    public const string FleetRefreshName = "__Host-dokoon_fleet_refresh";
 
     /// <summary>Holds the refresh token of a browser client. Never readable by script.</summary>
     public const string RefreshName = "__Host-dokoon_refresh";
@@ -94,6 +96,7 @@ public static class SessionCookie
 
     private static (string Session, string Refresh) Names(PathString path)
         => path.StartsWithSegments("/v1/r") ? (RestaurantName, RestaurantRefreshName)
+            : path.StartsWithSegments("/v1/f") ? (FleetName, FleetRefreshName)
             : path.StartsWithSegments("/v1") && !path.StartsWithSegments("/v1/c") ? (CustomerName, CustomerRefreshName)
             : (Name, RefreshName);
 
@@ -101,14 +104,17 @@ public static class SessionCookie
     public static bool IsSiteClient(HttpRequest request, string? client)
         => request.Path.StartsWithSegments("/v1/r/auth")
             ? string.Equals(client, "restaurant-web", StringComparison.Ordinal)
-            : request.Path.StartsWithSegments("/v1/auth") && string.Equals(client, "customer-web", StringComparison.Ordinal);
+            : request.Path.StartsWithSegments("/v1/f/auth")
+                ? string.Equals(client, "fleet-web", StringComparison.Ordinal)
+                : request.Path.StartsWithSegments("/v1/auth") && string.Equals(client, "customer-web", StringComparison.Ordinal);
 
     internal static bool IsCookieRefresh(HttpRequest request)
     {
         var path = request.Path.Value?.TrimEnd('/');
         return string.Equals(path, "/v1/c/auth/refresh", StringComparison.OrdinalIgnoreCase)
             || ((string.Equals(path, "/v1/auth/refresh", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(path, "/v1/r/auth/refresh", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(path, "/v1/r/auth/refresh", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(path, "/v1/f/auth/refresh", StringComparison.OrdinalIgnoreCase))
                 && IsSiteClient(request, request.Headers[ClientHeader].ToString()));
     }
 

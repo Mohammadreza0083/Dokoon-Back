@@ -134,6 +134,7 @@ public static class DependencyInjection
         services.AddSingleton<ISessionCache, RedisSessionCache>();
 
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<Dokoon.Modules.Identity.Contracts.IUserProvisioning, UserProvisioning>();
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<ISessionLookup, SessionLookup>();
         services.AddScoped<ISessionRevoker, SessionRevoker>();
@@ -142,6 +143,7 @@ public static class DependencyInjection
         services.AddScoped<IMessageInbox, IdentityMessageInbox>();
         services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, SubjectSuspendedConsumer>();
         services.AddScoped<IIntegrationEventConsumer<SubjectReinstated>, SubjectReinstatedConsumer>();
+        services.AddScoped<IIntegrationEventConsumer<Dokoon.Modules.Onboarding.Contracts.CourierAccessRevoked>, CourierAccessRevokedConsumer>();
         // E3 T1: the SubjectSuspended/SubjectReinstated consumers are registered by the implementation.
         services.AddScoped<SessionIssuer>();
         // The real status comes from Onboarding through its Contracts; a host without that module

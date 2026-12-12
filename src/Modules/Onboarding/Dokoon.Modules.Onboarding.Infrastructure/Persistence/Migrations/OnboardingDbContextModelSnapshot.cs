@@ -168,6 +168,59 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                     b.ToTable("couriers", "onboarding");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Onboarding.Domain.Fleet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ManagerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manager_user_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Sheba")
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)")
+                        .HasColumnName("sheba");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fleets");
+
+                    b.HasIndex("ManagerUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_fleets_manager_user_id");
+
+                    b.ToTable("fleets", "onboarding");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Onboarding.Domain.PartnerDocument", b =>
                 {
                     b.Property<Guid>("Id")

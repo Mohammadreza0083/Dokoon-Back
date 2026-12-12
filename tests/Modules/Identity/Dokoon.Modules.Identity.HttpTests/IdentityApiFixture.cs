@@ -29,6 +29,7 @@ public sealed class IdentityApiFixture : IAsyncLifetime
     private readonly List<IdentityApiFactory> _factories = [];
 
     public IdentityApiFactory Api { get; private set; } = null!;
+    public string AppConnection => _db.App;
 
     public async ValueTask InitializeAsync()
     {
