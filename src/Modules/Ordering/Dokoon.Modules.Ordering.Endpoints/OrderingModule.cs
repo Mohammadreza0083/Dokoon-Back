@@ -1,0 +1,36 @@
+using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Infrastructure;
+using Dokoon.Modules.Ordering.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Dokoon.Modules.Ordering.Endpoints;
+
+/// <summary>Composition entry point of the Ordering module.</summary>
+public sealed class OrderingModule : IModule
+{
+    /// <inheritdoc />
+    public string Name => "Ordering";
+
+    /// <inheritdoc />
+    public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    {
+        services.AddDbContext<OrderingDbContext>((_, builder) => builder.UseDokoonPostgres(
+            configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
+            OrderingDbContext.SchemaName,
+            typeof(OrderingDbContext).Assembly));
+        services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OrderingDbContext>(sp.GetRequiredService<OrderingDbContext>()));
+        services.AddSingleton<IRouteEstimator, RouteEstimator>();
+    }
+
+    /// <inheritdoc />
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+    }
+}

@@ -5,6 +5,12 @@ namespace Dokoon.Modules.Catalog.Contracts;
 /// <summary>Catalog visibility and checkout snapshots for other modules.</summary>
 public interface IRestaurantCatalog
 {
+    Task<bool> DeliversToAsync(Guid restaurantId, GeoPoint point, CancellationToken ct);
+
+    Task<Guid?> RestaurantOfManagerAsync(Guid managerUserId, CancellationToken ct);
+
+    Task<RestaurantOrderInfo?> OrderInfoAsync(Guid restaurantId, CancellationToken ct);
+
     /// <summary>Active and not deleted: what customers may see.</summary>
     Task<bool> IsVisibleAsync(Guid restaurantId, CancellationToken ct);
 
@@ -12,6 +18,8 @@ public interface IRestaurantCatalog
 
     Task<IReadOnlyList<FoodCheckoutSnapshot>> FoodsForCheckoutAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 }
+
+public sealed record RestaurantOrderInfo(string Name, string Phone, GeoPoint Location, string Address);
 
 public sealed record RestaurantCheckoutSnapshot(Guid Id, Guid CityId, GeoPoint Location, bool Open, bool AllowCash,
     bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent);

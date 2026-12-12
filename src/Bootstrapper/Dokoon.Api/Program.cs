@@ -1,6 +1,8 @@
 using Dokoon.Api.Health;
 using Dokoon.Api.Options;
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Idempotency;
+using Dokoon.BuildingBlocks.Infrastructure.Idempotency;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Observability;
@@ -22,10 +24,12 @@ using Dokoon.Modules.Media.Endpoints;
 using Dokoon.Modules.Media.Infrastructure;
 using Dokoon.Modules.Onboarding.Application.Registration;
 using Dokoon.Modules.Onboarding.Endpoints;
+using Dokoon.Modules.Ordering.Endpoints;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.Extensions.Options;
 
 if (args is [HealthProbe.Argument])
 {
@@ -54,7 +58,7 @@ if (builder.Configuration["DataProtection:KeyRingPath"] is { Length: > 0 } keyRi
 }
 
 // Real modules are listed here, one line each.
-IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule(), new CatalogModule(), new OnboardingModule()];
+IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule(), new CatalogModule(), new OnboardingModule(), new OrderingModule()];
 
 builder.Services.AddProblemDetails(DokoonProblemDetails.Configure);
 // Binding failures answer 400 through the status-code pages instead of throwing.
@@ -72,6 +76,8 @@ builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly, typeof(GetCitiesQuery).Assembly, typeof(GetAppConfigQuery).Assembly,
     typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly, typeof(ListRestaurantsQuery).Assembly, typeof(SubmitRestaurantRegistrationCommand).Assembly);
 builder.Services.AddDokoonSettings();
+builder.Services.AddScoped(sp => PlatformDbContext.Create(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString!));
+builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 builder.Services.AddDokoonSerilog();
 builder.Services.AddDokoonHealthChecks();
 

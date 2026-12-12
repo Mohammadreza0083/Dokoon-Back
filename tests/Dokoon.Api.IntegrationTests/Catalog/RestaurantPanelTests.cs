@@ -272,7 +272,7 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
 
         (s.GetProperty("allowCash").GetBoolean(), s.GetProperty("allowExtras").GetBoolean()).ShouldBe((true, true));
         (s.GetProperty("etaMin").GetInt32(), s.GetProperty("etaMax").GetInt32()).ShouldBe((30, 45));
-        s.GetProperty("acceptTimeoutSec").GetInt32().ShouldBe(180);
+        s.GetProperty("acceptTimeoutSec").GetInt32().ShouldBe(600);
     }
 
     [Fact]
@@ -287,7 +287,7 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
         var s = await Ok(client.GetAsync("/v1/r/settings", Ct));
         (s.GetProperty("allowCash").GetBoolean(), s.GetProperty("allowExtras").GetBoolean(), s.GetProperty("etaMin").GetInt32(), s.GetProperty("etaMax").GetInt32())
             .ShouldBe((false, false, 15, 25));
-        s.GetProperty("acceptTimeoutSec").GetInt32().ShouldBe(180);
+        s.GetProperty("acceptTimeoutSec").GetInt32().ShouldBe(600);
 
         var card = (await Ok(fx.Api.Client().GetAsync(string.Create(CultureInfo.InvariantCulture, $"/v1/restaurants?lat={city.Center.Lat}&lng={city.Center.Lng}"), Ct))).GetProperty("items")[0];
         (card.GetProperty("etaMin").GetInt32(), card.GetProperty("etaMax").GetInt32()).ShouldBe((15, 25));

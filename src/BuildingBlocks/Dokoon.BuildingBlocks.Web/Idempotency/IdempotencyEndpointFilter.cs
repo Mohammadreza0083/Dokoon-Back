@@ -1,0 +1,186 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Dokoon.BuildingBlocks.Application.Idempotency;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Dokoon.BuildingBlocks.Web.Idempotency;
+
+/// <summary>
+/// Claims the <c>Idempotency-Key</c> header for the caller, replays a stored response, and completes or
+/// releases the claim around the endpoint. The scope includes the user so one caller's key can never
+/// return another caller's response.
+/// </summary>
+public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, bool required) : IEndpointFilter
+{
+    public const string HeaderName = "Idempotency-Key";
+    public const string ReplayedHeaderName = "Idempotent-Replayed";
+    public const int MaxKeyLength = 128;
+
+    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(next);
+        var http = context.HttpContext;
+        var key = http.Request.Headers[HeaderName].ToString();
+        if (key.Length == 0)
+        {
+            return required
+                ? BadRequest("IDEMPOTENCY_KEY_REQUIRED", "The Idempotency-Key header is required.")
+                : await next(context);
+        }
+
+        if (key.Length > MaxKeyLength || !KeyPattern().IsMatch(key))
+        {
+            return BadRequest("IDEMPOTENCY_KEY_INVALID", "The Idempotency-Key header is invalid.");
+        }
+
+        var scope = $"{http.User.FindFirstValue(ClaimTypes.NameIdentifier)}:{RouteTemplate(http)}";
+        var requestHash = await RequestHashAsync(http);
+        var begin = await store.BeginAsync(scope, key, requestHash, http.RequestAborted);
+        switch (begin)
+        {
+            case IdempotencyBegin.Replay replay:
+                http.Response.Headers[ReplayedHeaderName] = "true";
+                if (replay.Location is { Length: > 0 } location)
+                {
+                    http.Response.Headers.Location = location;
+                }
+
+                // Stored 4xx bodies are ProblemDetails, so they replay with the problem content type.
+                var contentType = replay.StatusCode >= StatusCodes.Status400BadRequest
+                    ? "application/problem+json"
+                    : "application/json";
+                return Results.Content(replay.Body, contentType, statusCode: replay.StatusCode);
+            case IdempotencyBegin.InProgress:
+                return Problem(StatusCodes.Status409Conflict, "IDEMPOTENCY_IN_PROGRESS",
+                    "A request with this Idempotency-Key is still running.");
+            case IdempotencyBegin.Mismatch:
+                return Problem(StatusCodes.Status422UnprocessableEntity, "IDEMPOTENCY_KEY_REUSED",
+                    "This Idempotency-Key was already used for a different request.");
+            case IdempotencyBegin.Started:
+                break;
+            default:
+                throw new InvalidOperationException($"Unhandled idempotency claim {begin.GetType().Name}.");
+        }
+
+        object? result;
+        try
+        {
+            result = await next(context);
+        }
+        catch
+        {
+            // The client may already be gone; the claim must be freed anyway.
+            await store.ReleaseAsync(scope, key, CancellationToken.None);
+            throw;
+        }
+
+        var status = StatusOf(result);
+        if (IsStorable(status))
+        {
+            var body = result is IValueHttpResult { Value: { } value }
+                ? JsonSerializer.Serialize(value, value.GetType(), SerializerOptions(http))
+                : string.Empty;
+            // Not RequestAborted: a client that drops after the handler committed must not strand the
+            // claim as "in progress" (a retry would answer 409 for the whole lease).
+            await store.CompleteAsync(scope, key, status, body, CancellationToken.None, LocationOf(result));
+        }
+        else
+        {
+            await store.ReleaseAsync(scope, key, CancellationToken.None);
+        }
+
+        return result;
+    }
+
+    /// <summary>Created results carry their resource URL; the replay must answer it too.</summary>
+    private static string? LocationOf(object? result)
+        => result?.GetType().GetProperty("Location")?.GetValue(result) as string;
+
+    private static string RouteTemplate(HttpContext http)
+        => (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? http.Request.Path.Value ?? string.Empty;
+
+    private static int StatusOf(object? result) => result switch
+    {
+        IStatusCodeHttpResult { StatusCode: { } status } => status,
+        _ => StatusCodes.Status200OK,
+    };
+
+    private static bool IsStorable(int status)
+        => status is >= 200 and < 300 || status is StatusCodes.Status409Conflict or StatusCodes.Status422UnprocessableEntity;
+
+    private static async Task<string> RequestHashAsync(HttpContext http)
+    {
+        var request = http.Request;
+        request.EnableBuffering();
+        // The binder may already have read the body; the buffer keeps the bytes so rewind first.
+        request.Body.Position = 0;
+        string body;
+        using (var reader = new StreamReader(request.Body, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true))
+        {
+            body = await reader.ReadToEndAsync(http.RequestAborted);
+        }
+
+        request.Body.Position = 0;
+        var raw = $"{request.Method}\n{request.Path.Value}\n{body}";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+    }
+
+    private static JsonSerializerOptions SerializerOptions(HttpContext http)
+        => http.RequestServices.GetService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>()?.Value.SerializerOptions
+           ?? JsonSerializerOptions.Web;
+
+    private static IResult BadRequest(string code, string message) => Problem(StatusCodes.Status400BadRequest, code, message);
+
+    private static IResult Problem(int status, string code, string message)
+        => Results.Problem(statusCode: status,
+            extensions: new Dictionary<string, object?> { ["code"] = code, ["message"] = message });
+
+    [GeneratedRegex("^[A-Za-z0-9_-]+$")]
+    private static partial Regex KeyPattern();
+}
+
+public static class IdempotencyEndpointExtensions
+{
+    public static RouteHandlerBuilder RequireIdempotencyKey(this RouteHandlerBuilder endpoint)
+        => AddFilter(endpoint, required: true);
+
+    public static RouteHandlerBuilder AcceptIdempotencyKey(this RouteHandlerBuilder endpoint)
+        => AddFilter(endpoint, required: false);
+
+    /// <summary>
+    /// Keeps the request body readable for the idempotency filter. The filter runs after model binding,
+    /// so the endpoint's own request delegate is wrapped to buffer the body before it is bound.
+    /// </summary>
+    private static void BufferBody(RouteHandlerBuilder endpoint)
+        => endpoint.Add(builder =>
+        {
+            if (builder.RequestDelegate is not { } requestDelegate)
+            {
+                return;
+            }
+
+            builder.RequestDelegate = context =>
+            {
+                context.Request.EnableBuffering();
+                return requestDelegate(context);
+            };
+        });
+
+    private static RouteHandlerBuilder AddFilter(RouteHandlerBuilder endpoint, bool required)
+    {
+        BufferBody(endpoint);
+        return endpoint.AddEndpointFilterFactory((_, next) => invocation =>
+        {
+            var store = invocation.HttpContext.RequestServices.GetRequiredService<IIdempotencyStore>();
+            return new IdempotencyEndpointFilter(store, required).InvokeAsync(invocation, next);
+        });
+    }
+}

@@ -60,6 +60,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
 
     private static async Task MigrateAsync(string owner)
     {
+        await using (var platform = Dokoon.BuildingBlocks.Infrastructure.Idempotency.PlatformDbContext.Create(owner)) await platform.Database.MigrateAsync();
         await using (var identity = IdentityDbContext.Create(owner)) await identity.Database.MigrateAsync();
         await Dokoon.Modules.Identity.Infrastructure.Otp.OtpSmsJobStorage.InstallAsync(owner);
         await using (var geo = GeoDbContext.Create(owner)) await geo.Database.MigrateAsync();
@@ -68,6 +69,8 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var customers = Dokoon.Modules.Customers.Infrastructure.Persistence.CustomersDbContext.Create(owner)) await customers.Database.MigrateAsync();
         await using (var catalog = Dokoon.Modules.Catalog.Infrastructure.Persistence.CatalogDbContext.Create(owner)) await catalog.Database.MigrateAsync();
         await using (var onboarding = Dokoon.Modules.Onboarding.Infrastructure.Persistence.OnboardingDbContext.Create(owner)) await onboarding.Database.MigrateAsync();
+        await using var ordering = Dokoon.Modules.Ordering.Infrastructure.Persistence.OrderingDbContext.Create(owner);
+        if (ordering.Database.GetMigrations().Any()) await ordering.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()
