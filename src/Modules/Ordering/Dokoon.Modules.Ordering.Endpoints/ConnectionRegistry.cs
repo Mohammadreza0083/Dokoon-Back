@@ -1,8 +1,8 @@
-namespace Dokoon.Modules.Ordering.Infrastructure.Realtime;
+namespace Dokoon.Modules.Ordering.Endpoints;
 
 /// <summary>
-/// Per-instance connection caps (D-96). The registration's token is canceled when the cap is passed,
-/// so the oldest connection closes itself; nothing here is shared across instances.
+/// Per-instance connection caps. The registration's token is canceled when the cap is passed, so the
+/// oldest connection closes itself; nothing here is shared across instances.
 /// </summary>
 internal sealed class ConnectionRegistry
 {

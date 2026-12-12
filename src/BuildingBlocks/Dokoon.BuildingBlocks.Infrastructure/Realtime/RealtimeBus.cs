@@ -10,12 +10,19 @@ namespace Dokoon.BuildingBlocks.Infrastructure.Realtime;
 
 public sealed record RealtimeEvent(string Event, JsonElement Data);
 
+/// <summary>An open subscription, already attached to the channel when created.</summary>
+public interface IRealtimeSubscription : IAsyncDisposable
+{
+    IAsyncEnumerable<RealtimeEvent> Events { get; }
+}
+
 /// <summary>Cross-instance fan-out of realtime frames: one Redis pub/sub channel per audience.</summary>
 public interface IRealtimeBus
 {
     ValueTask PublishAsync(string channel, RealtimeEvent message, CancellationToken ct);
 
-    IAsyncEnumerable<RealtimeEvent> Subscribe(string channel, CancellationToken ct);
+    /// <summary>Subscribes before returning, so no frame published after the call can be missed.</summary>
+    Task<IRealtimeSubscription> SubscribeAsync(string channel, CancellationToken ct);
 }
 
 public static class RealtimeChannels
@@ -33,6 +40,9 @@ public static class RealtimeChannels
 /// </summary>
 public sealed class RedisRealtimeBus(IConnectionMultiplexer redis) : IRealtimeBus
 {
+    /// <summary>A slow subscriber loses its oldest frames instead of growing without bound.</summary>
+    public const int SubscriberBuffer = 256;
+
     public async ValueTask PublishAsync(string channel, RealtimeEvent message, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(channel);
@@ -46,10 +56,15 @@ public sealed class RedisRealtimeBus(IConnectionMultiplexer redis) : IRealtimeBu
         await redis.GetSubscriber().PublishAsync(RedisChannel.Literal(channel), payload);
     }
 
-    public async IAsyncEnumerable<RealtimeEvent> Subscribe(string channel, [EnumeratorCancellation] CancellationToken ct)
+    public async Task<IRealtimeSubscription> SubscribeAsync(string channel, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(channel);
-        var queue = Channel.CreateUnbounded<RealtimeEvent>(new UnboundedChannelOptions { SingleReader = true });
+        ct.ThrowIfCancellationRequested();
+        var queue = Channel.CreateBounded<RealtimeEvent>(new BoundedChannelOptions(SubscriberBuffer)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+        });
         var subscriber = redis.GetSubscriber();
         var redisChannel = RedisChannel.Literal(channel);
         Action<RedisChannel, RedisValue> handler = (_, value) =>
@@ -67,18 +82,19 @@ public sealed class RedisRealtimeBus(IConnectionMultiplexer redis) : IRealtimeBu
             }
         };
         await subscriber.SubscribeAsync(redisChannel, handler);
-        try
-        {
-            await foreach (var message in queue.Reader.ReadAllAsync(ct))
-            {
-                yield return message;
-            }
-        }
-        finally
+        return new Subscription(queue.Reader.ReadAllAsync(ct), async () =>
         {
             await subscriber.UnsubscribeAsync(redisChannel, handler);
             queue.Writer.TryComplete();
-        }
+        });
+    }
+
+    private sealed class Subscription(IAsyncEnumerable<RealtimeEvent> events, Func<ValueTask> unsubscribe)
+        : IRealtimeSubscription
+    {
+        public IAsyncEnumerable<RealtimeEvent> Events => events;
+
+        public ValueTask DisposeAsync() => unsubscribe();
     }
 }
 

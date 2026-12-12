@@ -5,6 +5,7 @@ using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Application.CustomerOrders;
+using Dokoon.Modules.Ordering.Application.Realtime;
 using Dokoon.Modules.Ordering.Application.RestaurantOrders;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Infrastructure;
@@ -49,6 +50,12 @@ public sealed class OrderingModule : IModule
         services.AddHostedService<AcceptDeadlineExpirer>();
         services.AddOutboxDispatcher<OrderingDbContext>();
         services.AddOrderingRealtime();
+        services.AddOptions<OrderStreamOptions>().BindConfiguration("Ordering")
+            .Validate(options => options.StreamTicketTtlSeconds is
+                    >= OrderStreamOptions.MinTicketTtlSeconds and <= OrderStreamOptions.MaxTicketTtlSeconds,
+                "Ordering:StreamTicketTtlSeconds must be between 1 and 120.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderStreamOptions>>().Value);
     }
 
     /// <inheritdoc />
