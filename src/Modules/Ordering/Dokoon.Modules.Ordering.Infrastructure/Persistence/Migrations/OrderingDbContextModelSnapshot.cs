@@ -123,6 +123,11 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("commission_percent");
 
+                    b.Property<string>("CourierMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("courier_mode");
+
                     b.Property<string>("CourierName")
                         .HasColumnType("text")
                         .HasColumnName("courier_name");
@@ -162,6 +167,14 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                     b.Property<int>("EtaMin")
                         .HasColumnType("integer")
                         .HasColumnName("eta_min");
+
+                    b.Property<string>("Fulfillment")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("delivery")
+                        .HasColumnName("fulfillment");
 
                     b.Property<DateTimeOffset?>("HandedOverAt")
                         .HasColumnType("timestamp with time zone")

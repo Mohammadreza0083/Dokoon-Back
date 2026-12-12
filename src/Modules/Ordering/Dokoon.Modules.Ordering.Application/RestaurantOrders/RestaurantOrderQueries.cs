@@ -27,6 +27,8 @@ public sealed record RestaurantOrderDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PrepMinutes { get; init; }
     public DateTimeOffset AcceptDeadline { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? RejectReason { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CourierMode { get; init; }
     public RestaurantOrderCourierDto? Courier { get; init; }
 }
 
@@ -43,6 +45,9 @@ public sealed record RestaurantOrderActionDto
     public int EtaMax { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PrepMinutes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? RejectReason { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CourierMode { get; init; }
 
     public static RestaurantOrderActionDto From(AcceptedOrder order)
     {
@@ -207,4 +212,4 @@ public sealed class GetRestaurantOrderHandler(IRestaurantCatalog catalog, IResta
     }
 }
 
-public sealed record RestaurantOrderCourierDto(string Name, string StatusText, bool CanCall);
+public sealed record RestaurantOrderCourierDto(string? Name, string StatusText, bool CanCall);

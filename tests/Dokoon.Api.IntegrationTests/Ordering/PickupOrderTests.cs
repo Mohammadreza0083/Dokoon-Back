@@ -62,7 +62,7 @@ public sealed class PickupOrderTests(ApiStackFixture fx) : IClassFixture<ApiStac
         await ReadEventForStatusAsync(reader, "PREPARING", deadline.Token);
 
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "ready", null, Ct);
-        (await ReadEventForStatusAsync(reader, "READY", deadline.Token)).ShouldBe("order.updated");
+        (await ReadEventForStatusAsync(reader, "READY", deadline.Token)).ShouldBe("status");
 
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "handover", new { }, Ct);
         var delivered = await FulfillmentOrderTestData.CustomerDetailAsync(data.Customer, id, Ct);

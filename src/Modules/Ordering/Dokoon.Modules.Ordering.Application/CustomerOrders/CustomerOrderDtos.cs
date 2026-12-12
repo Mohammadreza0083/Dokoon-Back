@@ -12,9 +12,11 @@ public sealed record CustomerOrderDto
     public string Status { get; init; } = string.Empty;
     public int Step { get; init; }
     public RestaurantCardDto Restaurant { get; init; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CourierMode { get; init; }
     public CustomerOrderCourierDto? Courier { get; init; }
     public IReadOnlyList<CustomerOrderLineDto> Lines { get; init; } = [];
-    public CustomerOrderAddressDto Address { get; init; } = new();
+    public CustomerOrderAddressDto? Address { get; init; } = new();
     public CustomerOrderRecipientDto Recipient { get; init; } = new();
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Note { get; init; }
     public string PayMethod { get; init; } = Order.Cash;

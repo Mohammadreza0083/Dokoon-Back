@@ -27,7 +27,7 @@ public interface IRestaurantOrderStore
 
     Task<Result<Order>> CancelPreparingAsync(Guid orderId, Guid restaurantId, string reasonId, string label, DateTimeOffset at, CancellationToken ct);
 
-    Task<Result<Order>> MarkReadyAsync(Guid orderId, Guid restaurantId, DateTimeOffset at, CancellationToken ct);
+    Task<Result<Order>> MarkReadyAsync(Guid orderId, Guid restaurantId, string? courier, DateTimeOffset at, CancellationToken ct);
 
     Task<Result<Order>> HandOverAsync(Guid orderId, Guid restaurantId, DateTimeOffset at, CancellationToken ct);
 

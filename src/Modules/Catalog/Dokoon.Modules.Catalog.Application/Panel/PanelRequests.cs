@@ -19,7 +19,7 @@ public interface IManagedRestaurants
 public sealed record RestaurantProfileInput(string? Name, string? Address, double? Lat, double? Lng);
 public sealed record RestaurantOpenInput(bool? Open);
 public sealed record RestaurantHourInput(int? Day, bool? Open, string? From, string? To);
-public sealed record RestaurantSettingsInput(bool? AllowCash, bool? AllowExtras, int? EtaMin, int? EtaMax);
+public sealed record RestaurantSettingsInput(bool? AllowCash, bool? AllowExtras, int? EtaMin, int? EtaMax, string? DefaultCourier = null);
 
 public sealed record RestaurantProfileDto(Guid Id, string Name, string PhoneMasked, string Address, double Lat, double Lng,
     double Rating, int ReviewCount, bool Open, decimal CommissionPercent,
@@ -27,7 +27,9 @@ public sealed record RestaurantProfileDto(Guid Id, string Name, string PhoneMask
     bool PendingShebaChange);
 public sealed record RestaurantOpenDto(bool Open);
 public sealed record RestaurantHourDto(int Day, bool Open, string? From, string? To);
-public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int EtaMin, int EtaMax, int AcceptTimeoutSec);
+public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int EtaMin, int EtaMax, int AcceptTimeoutSec,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DefaultCourier = null);
 
 public sealed record GetPanelProfileQuery(Guid ManagerId) : IQuery<Result<RestaurantProfileDto>>;
 public sealed record UpdatePanelProfileCommand(Guid ManagerId, RestaurantProfileInput Input) : ICommand<Result<RestaurantProfileDto>>;

@@ -36,6 +36,9 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.RecipientPhone).HasMaxLength(16).IsRequired();
         builder.Property(x => x.RecipientMode).HasMaxLength(16).IsRequired();
         builder.Property(x => x.PayMethod).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.Fulfillment).HasMaxLength(16).HasDefaultValue(Order.Delivery);
+        builder.Property(x => x.CourierMode).HasMaxLength(16);
+        builder.Ignore(x => x.DeliveryFeeTo);
         builder.Property(x => x.PaymentStatus).HasMaxLength(16).IsRequired();
         builder.Property(x => x.Note).HasMaxLength(300);
         builder.Property(x => x.CancelReasonId).HasMaxLength(64);

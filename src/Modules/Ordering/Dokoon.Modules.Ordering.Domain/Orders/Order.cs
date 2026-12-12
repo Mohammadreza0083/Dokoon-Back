@@ -45,7 +45,7 @@ public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid Res
     GeoPoint RestaurantLocation, decimal CommissionPercent, OrderAddress Address, string RecipientName, string RecipientPhone,
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
     int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline,
-    string PayMethod = Order.Cash);
+    string PayMethod = Order.Cash, string Fulfillment = Order.Delivery);
 
 /// <summary>
 /// B-33. The state machine lives here: only these methods change a status, and each legal transition
@@ -57,6 +57,18 @@ public sealed class Order : AggregateRoot<Guid>
     public const string ActorRestaurant = "restaurant";
     public const string ActorSystem = "system";
     public const string ActorCourier = "courier";
+
+    // TDD skeleton (E7)
+    public const string Delivery = "delivery";
+    public const string Pickup = "pickup";
+    public const string CourierDokoon = "dokoon";
+    public const string CourierOwn = "own";
+
+    public string Fulfillment { get; private set; } = Delivery;
+    public string? CourierMode { get; private set; }
+    public string? DeliveryFeeTo => throw new NotImplementedException();
+
+    public Result DeliverByRestaurant(bool cashCollected, DateTimeOffset now) => throw new NotImplementedException();
     public const string Cash = "cash";
     public const string CashDue = "cash_due";
     public const string CashCollected = "cash_collected";
@@ -143,6 +155,7 @@ public sealed class Order : AggregateRoot<Guid>
             Status = OrderStatus.Placed,
             Step = 0,
             PayMethod = placement.PayMethod,
+            Fulfillment = placement.Fulfillment,
             PaymentStatus = CashDue,
         };
         order._lines.AddRange(placement.Lines);
@@ -245,8 +258,15 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
 
-    public Result MarkReady(DateTimeOffset now)
+    public Result MarkReady(DateTimeOffset now) => MarkReady(null, now);
+
+    public Result MarkReady(string? courierMode, DateTimeOffset now)
     {
+        if (courierMode is not null || Fulfillment == Pickup)
+        {
+            throw new NotImplementedException();
+        }
+
         if (Status != OrderStatus.Preparing)
         {
             return OrderingErrors.OrderStateConflict;

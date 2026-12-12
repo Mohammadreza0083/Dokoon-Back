@@ -57,6 +57,9 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
     public bool AllowCash { get; private set; }
     public bool AllowExtras { get; private set; }
+
+    // TDD skeleton (E7)
+    public string DefaultCourier { get; private set; } = "dokoon";
     public int EtaMin { get; private set; }
     public int EtaMax { get; private set; }
 

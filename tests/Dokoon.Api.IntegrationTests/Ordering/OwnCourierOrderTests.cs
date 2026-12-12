@@ -71,7 +71,8 @@ public sealed class OwnCourierOrderTests(ApiStackFixture fx) : IClassFixture<Api
     public async Task Ready_without_a_body_uses_the_restaurants_own_courier_default()
     {
         var data = await _data.CheckoutAsync(Ct);
-        using var settings = await data.Manager.PatchAsJsonAsync("/v1/r/settings", new { defaultCourier = "own" }, Ct);
+        using var settings = await data.Manager.PutAsJsonAsync("/v1/r/settings",
+            new { allowCash = true, allowExtras = true, etaMin = 30, etaMax = 45, defaultCourier = "own" }, Ct);
         settings.StatusCode.ShouldBe(HttpStatusCode.OK);
         var id = await PlaceAndAcceptAsync(data);
 

@@ -12,7 +12,8 @@ namespace Dokoon.Modules.Ordering.Application.Checkout;
 public sealed record CheckoutLine(Guid FoodId, int Qty, IReadOnlyList<Guid> OptionIds, long? ClientUnitPrice = null);
 public sealed record RecipientDraft(string Mode, string? Name = null, string? Phone = null);
 public sealed record CheckoutDraft(Guid RestaurantId, Guid AddressId, IReadOnlyList<CheckoutLine> Lines,
-    string PayMethod, RecipientDraft? Recipient = null, string? Note = null, string? PromoCode = null);
+    string PayMethod, RecipientDraft? Recipient = null, string? Note = null, string? PromoCode = null,
+    string Fulfillment = Domain.Orders.Order.Delivery);
 public sealed record CheckoutQuote(PricedCart Cart, PromotionQuote Promo, int EtaMin, int EtaMax,
     IReadOnlyList<string> PayMethods, long MinOrder, long BelowMinBy);
 

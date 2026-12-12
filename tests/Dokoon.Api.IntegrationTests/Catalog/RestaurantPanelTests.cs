@@ -287,12 +287,13 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
     }
 
     [Fact]
-    public async Task Patching_settings_saves_own_as_the_default_courier()
+    public async Task Updating_settings_saves_own_as_the_default_courier()
     {
         var city = await _data.CityAsync(Ct);
         var (client, _) = await _data.ManagerAsync(city, Ct);
 
-        await Ok(client.PatchAsJsonAsync("/v1/r/settings", new { defaultCourier = "own" }, Ct));
+        await Ok(client.PutAsJsonAsync("/v1/r/settings",
+            new { allowCash = true, allowExtras = true, etaMin = 30, etaMax = 45, defaultCourier = "own" }, Ct));
 
         var saved = await Ok(client.GetAsync("/v1/r/settings", Ct));
         saved.GetProperty("defaultCourier").GetString().ShouldBe("own");
@@ -301,12 +302,13 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
     }
 
     [Fact]
-    public async Task Patching_settings_with_an_unknown_default_courier_returns_validation_failed()
+    public async Task Updating_settings_with_an_unknown_default_courier_returns_validation_failed()
     {
         var city = await _data.CityAsync(Ct);
         var (client, _) = await _data.ManagerAsync(city, Ct);
 
-        using var response = await client.PatchAsJsonAsync("/v1/r/settings", new { defaultCourier = "x" }, Ct);
+        using var response = await client.PutAsJsonAsync("/v1/r/settings",
+            new { allowCash = true, allowExtras = true, etaMin = 30, etaMax = 45, defaultCourier = "x" }, Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await Code(response)).ShouldBe("VALIDATION_FAILED");

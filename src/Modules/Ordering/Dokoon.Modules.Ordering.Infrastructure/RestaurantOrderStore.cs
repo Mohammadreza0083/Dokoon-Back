@@ -85,7 +85,7 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
         return canceled.IsFailure ? canceled.Error : owned.Value;
     }
 
-    public async Task<Result<Order>> MarkReadyAsync(Guid orderId, Guid restaurantId, DateTimeOffset at, CancellationToken ct)
+    public async Task<Result<Order>> MarkReadyAsync(Guid orderId, Guid restaurantId, string? courier, DateTimeOffset at, CancellationToken ct)
     {
         var owned = await OwnedTrackedAsync(orderId, restaurantId, ct);
         if (owned.IsFailure)
@@ -93,7 +93,7 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
-        var ready = owned.Value.MarkReady(at);
+        var ready = owned.Value.MarkReady(courier, at);
         return ready.IsFailure ? ready.Error : owned.Value;
     }
 
