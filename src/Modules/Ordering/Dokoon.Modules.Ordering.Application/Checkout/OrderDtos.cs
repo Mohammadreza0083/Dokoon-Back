@@ -19,6 +19,6 @@ public static class OrderDtoMapping
         return new PlacedOrderDto(order.Id, order.Number, order.Status, order.Step, order.PayMethod, order.PaymentStatus,
             new OrderTotalsDto(order.ItemsTotal, order.DeliveryFee, order.Discount, order.Total),
             order.EtaMin, order.EtaMax, order.PlacedAt,
-            CanCancel: order.Status == "PLACED", CanRate: false);
+            CanCancel: order.Status == "PLACED", CanRate: false, order.Fulfillment, order.CourierMode);
     }
 }

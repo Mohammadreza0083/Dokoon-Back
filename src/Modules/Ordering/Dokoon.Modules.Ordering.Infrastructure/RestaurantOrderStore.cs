@@ -27,6 +27,7 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             {
                 order.Id,
                 order.Status,
+                order.Fulfillment,
                 order.RestaurantLat,
                 order.RestaurantLng,
                 order.Address.Location,
@@ -36,7 +37,8 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
         return row is null
             ? null
             : new RestaurantOrderForAcceptance(row.Id, row.Status,
-                GeoPoint.Create(row.RestaurantLat, row.RestaurantLng).Value, row.Location, row.AcceptDeadline);
+                GeoPoint.Create(row.RestaurantLat, row.RestaurantLng).Value, row.Location, row.AcceptDeadline,
+                row.Fulfillment);
     }
 
     public async Task<Result> AcceptAsync(Guid orderId, Guid restaurantId, int prepMinutes, int routeMinutes,
@@ -93,6 +95,14 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
+        // The body wins; otherwise the restaurant's panel setting decides who carries a delivery.
+        // Pickup has no courier at all, so no default is resolved for it.
+        if (courier is null && owned.Value.Fulfillment != Order.Pickup
+            && await catalog.GetForCheckoutAsync(restaurantId, ct) is { } restaurant)
+        {
+            courier = restaurant.DefaultCourier;
+        }
+
         var ready = owned.Value.MarkReady(courier, at);
         return ready.IsFailure ? ready.Error : owned.Value;
     }
@@ -107,6 +117,19 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
 
         var handedOver = owned.Value.HandOver(at);
         return handedOver.IsFailure ? handedOver.Error : owned.Value;
+    }
+
+    public async Task<Result<Order>> DeliverByRestaurantAsync(Guid orderId, Guid restaurantId, long? cashCollected,
+        DateTimeOffset at, CancellationToken ct)
+    {
+        var owned = await OwnedTrackedAsync(orderId, restaurantId, ct);
+        if (owned.IsFailure)
+        {
+            return owned.Error;
+        }
+
+        var delivered = owned.Value.DeliverByRestaurant(cashCollected is not null, at);
+        return delivered.IsFailure ? delivered.Error : owned.Value;
     }
 
     public async Task<IReadOnlyList<Order>> ListAsync(Guid restaurantId, string tab, CursorPosition? after,

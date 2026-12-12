@@ -166,15 +166,25 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
     public void SetSchedule(WeeklySchedule schedule) => Schedule = schedule ?? throw new ArgumentNullException(nameof(schedule));
 
-    /// <returns><c>ETA_INVALID</c> unless 5 &lt;= etaMin &lt;= etaMax &lt;= 120.</returns>
-    public Result UpdateSettings(bool allowCash, bool allowExtras, int etaMin, int etaMax)
+    /// <returns><c>ETA_INVALID</c> unless 5 &lt;= etaMin &lt;= etaMax &lt;= 120; a bad courier is a bad request.</returns>
+    public Result UpdateSettings(bool allowCash, bool allowExtras, int etaMin, int etaMax, string? defaultCourier = null)
     {
         if (etaMin < EtaLowerBound || etaMax > EtaUpperBound || etaMin > etaMax)
         {
             return CatalogErrors.EtaInvalid;
         }
 
+        if (defaultCourier is not null && defaultCourier is not ("dokoon" or "own"))
+        {
+            return CommonErrors.BadRequest;
+        }
+
         (AllowCash, AllowExtras, EtaMin, EtaMax) = (allowCash, allowExtras, etaMin, etaMax);
+        if (defaultCourier is not null)
+        {
+            DefaultCourier = defaultCourier;
+        }
+
         return Result.Success();
     }
 

@@ -9,7 +9,7 @@ using Dokoon.SharedKernel;
 namespace Dokoon.Modules.Ordering.Application.Checkout;
 
 /// <summary>The shared result of pricing a draft: what the quote shows and what placement needs.</summary>
-public sealed record EvaluatedCart(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant, CustomerAddressSnapshot Address);
+public sealed record EvaluatedCart(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant, CustomerAddressSnapshot? Address);
 
 /// <summary>
 /// One implementation of the checkout rules for both handlers: restaurant, address, service area,
@@ -42,16 +42,30 @@ public static class CheckoutEvaluation
             return OrderingErrors.RestaurantClosed;
         }
 
-        var address = await addresses.GetOwnedAsync(draft.AddressId, userId, ct);
-        if (address is null)
+        var pickup = draft.Fulfillment == Domain.Orders.Order.Pickup;
+        CustomerAddressSnapshot? address = null;
+        if (pickup)
         {
-            return OrderingErrors.AddressInvalid;
+            // Pickup needs no address. One may still be sent, but it decides nothing: no ownership
+            // error, no zone check and no delivery fee. It is kept only as recipient context.
+            if (draft.AddressId != Guid.Empty)
+            {
+                address = await addresses.GetOwnedAsync(draft.AddressId, userId, ct);
+            }
         }
-
-        var city = await areas.CityAtAsync(address.Location, ct);
-        if (city != restaurant.CityId || !await catalog.DeliversToAsync(draft.RestaurantId, address.Location, ct))
+        else
         {
-            return OrderingErrors.OutOfZone;
+            address = await addresses.GetOwnedAsync(draft.AddressId, userId, ct);
+            if (address is null)
+            {
+                return OrderingErrors.AddressInvalid;
+            }
+
+            var city = await areas.CityAtAsync(address.Location, ct);
+            if (city != restaurant.CityId || !await catalog.DeliversToAsync(draft.RestaurantId, address.Location, ct))
+            {
+                return OrderingErrors.OutOfZone;
+            }
         }
 
         var foods = await catalog.FoodsForCheckoutAsync(
@@ -62,21 +76,26 @@ public static class CheckoutEvaluation
                 .ToArray())).ToArray();
         var draftLines = draft.Lines ?? [];
         var lines = draftLines.Select(line => new DraftLine(line.FoodId, line.Qty, line.OptionIds ?? [])).ToArray();
-        var cart = new CartRestaurant(restaurant.Id, restaurant.AllowExtras, restaurant.DeliveryFee);
+        // Pickup carries no delivery fee: the customer takes the order from the restaurant.
+        var cart = new CartRestaurant(restaurant.Id, restaurant.AllowExtras, pickup ? 0 : restaurant.DeliveryFee);
         var priced = OrderPricer.Price(cart, menu, lines, discount: 0);
         if (priced.IsFailure)
         {
             return priced.Error;
         }
 
-        var recipient = Recipient(draft.Recipient, address);
-        if (recipient.IsFailure)
+        if (!pickup)
         {
-            return recipient.Error;
+            var recipient = Recipient(draft.Recipient, address!);
+            if (recipient.IsFailure)
+            {
+                return recipient.Error;
+            }
         }
 
         var payMethods = new List<string>(2);
-        if (restaurant.AllowCash)
+        // Paying at the counter is always possible for pickup, even when the restaurant disallows cash delivery.
+        if (pickup || restaurant.AllowCash)
         {
             payMethods.Add("cash");
         }

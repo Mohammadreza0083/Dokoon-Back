@@ -23,7 +23,7 @@ internal static class CheckoutEndpoints
             .RequireRateLimiting(RateLimitPolicies.General)
             .WithTags(Tag)
             .WithSummary("Price a cart against the live menu")
-            .WithDescription("Server prices always win; clientUnitPrice is ignored here. minOrder is always 0.")
+            .WithDescription("Server prices always win; clientUnitPrice is ignored here. minOrder is always 0. fulfillment defaults to delivery; pickup skips the address and zone check, charges no delivery fee and always allows cash.")
             .Produces<QuoteDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

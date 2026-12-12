@@ -32,7 +32,11 @@ public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckou
         When(query => query.Draft is not null, () =>
         {
             RuleFor(query => query.Draft.RestaurantId).NotEmpty();
-            RuleFor(query => query.Draft.AddressId).NotEmpty();
+            RuleFor(query => query.Draft.Fulfillment).Must(fulfillment => fulfillment is Domain.Orders.Order.Delivery or Domain.Orders.Order.Pickup)
+                .WithMessage("fulfillment must be delivery or pickup.");
+            RuleFor(query => query.Draft.AddressId).NotEmpty()
+                .When(query => query.Draft.Fulfillment != Domain.Orders.Order.Pickup)
+                .WithMessage("addressId is required for delivery.");
             RuleFor(query => query.Draft.Lines).Must(lines => lines is { Count: >= 1 and <= MaxLines });
             RuleForEach(query => query.Draft.Lines).ChildRules(line =>
             {

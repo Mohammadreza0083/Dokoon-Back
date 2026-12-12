@@ -9,11 +9,11 @@ using Mediator;
 namespace Dokoon.Modules.Ordering.Application.RestaurantOrders;
 
 public sealed record RestaurantOrderForAcceptance(Guid Id, OrderStatus Status, GeoPoint RestaurantLocation,
-    GeoPoint DeliveryLocation, DateTimeOffset AcceptDeadline);
+    GeoPoint DeliveryLocation, DateTimeOffset AcceptDeadline, string Fulfillment = Order.Delivery);
 
 /// <summary>What every restaurant action answers: enough for the contract's Order fields the panel uses.</summary>
 public sealed record AcceptedOrder(Guid Id, OrderStatus Status, int EtaMin, int EtaMax,
-    int? PrepMinutes = null, string? RejectReason = null);
+    int? PrepMinutes = null, string? RejectReason = null, string? Fulfillment = null, string? CourierMode = null);
 
 public interface IRestaurantOrderStore
 {
@@ -30,6 +30,9 @@ public interface IRestaurantOrderStore
     Task<Result<Order>> MarkReadyAsync(Guid orderId, Guid restaurantId, string? courier, DateTimeOffset at, CancellationToken ct);
 
     Task<Result<Order>> HandOverAsync(Guid orderId, Guid restaurantId, DateTimeOffset at, CancellationToken ct);
+
+    Task<Result<Order>> DeliverByRestaurantAsync(Guid orderId, Guid restaurantId, long? cashCollected, DateTimeOffset at,
+        CancellationToken ct);
 
     /// <summary>One page (take rows) of a tab, plus one extra row to know whether more exist.</summary>
     Task<IReadOnlyList<Order>> ListAsync(Guid restaurantId, string tab, BuildingBlocks.Application.Paging.CursorPosition? after,
@@ -74,7 +77,9 @@ public sealed class AcceptOrderHandler(IRestaurantCatalog catalog, IRestaurantOr
             return OrderingErrors.OrderExpired;
         }
 
-        var routeMinutes = routes.EstimateMinutes(order.RestaurantLocation, order.DeliveryLocation);
+        var routeMinutes = order.Fulfillment == Order.Pickup
+            ? 0
+            : routes.EstimateMinutes(order.RestaurantLocation, order.DeliveryLocation);
         var accepted = await orders.AcceptAsync(command.OrderId, restaurantId.Value, command.PrepMinutes, routeMinutes, now,
             cancellationToken);
         return accepted.IsFailure

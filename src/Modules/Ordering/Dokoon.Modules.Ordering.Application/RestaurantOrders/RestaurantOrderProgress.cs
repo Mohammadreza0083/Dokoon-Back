@@ -41,6 +41,8 @@ public sealed class MarkReadyOrderCommandValidator : AbstractValidator<MarkReady
     {
         RuleFor(command => command.OrderId).NotEmpty();
         RuleFor(command => command.ManagerId).NotEmpty();
+        RuleFor(command => command.Courier).Must(courier => courier is null or "dokoon" or "own")
+            .WithMessage("courier must be dokoon or own.");
     }
 }
 
@@ -80,8 +82,19 @@ public sealed class RestaurantProgressHandler(IRestaurantCatalog catalog, IResta
             return CommonErrors.Forbidden;
         }
 
+        // The store resolves the restaurant default for deliveries; pickup never has a courier.
         var ready = await orders.MarkReadyAsync(command.OrderId, restaurantId, command.Courier, clock.GetUtcNow(), cancellationToken);
-        return ready.IsFailure ? ready.Error : RestaurantRejectionHandler.Progress(ready.Value);
+        if (ready.IsFailure)
+        {
+            return ready.Error;
+        }
+
+        // Only ready answers the new fields; the other actions keep their legacy JSON.
+        return RestaurantRejectionHandler.Progress(ready.Value) with
+        {
+            Fulfillment = ready.Value.Fulfillment,
+            CourierMode = ready.Value.CourierMode,
+        };
     }
 
     public async ValueTask<Result<AcceptedOrder>> Handle(HandOverOrderCommand command, CancellationToken cancellationToken)
@@ -96,8 +109,18 @@ public sealed class RestaurantProgressHandler(IRestaurantCatalog catalog, IResta
         return handedOver.IsFailure ? handedOver.Error : RestaurantRejectionHandler.Progress(handedOver.Value);
     }
 
-    public ValueTask<Result<RestaurantOrderDto>> Handle(DeliverRestaurantOrderCommand command, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async ValueTask<Result<RestaurantOrderDto>> Handle(DeliverRestaurantOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (await RestaurantIdAsync(command.ManagerId, cancellationToken) is not { } restaurantId)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        var delivered = await orders.DeliverByRestaurantAsync(command.OrderId, restaurantId, command.CashCollected,
+            clock.GetUtcNow(), cancellationToken);
+        return delivered.IsFailure ? delivered.Error : delivered.Value.ToDto();
+    }
 
     private async Task<Guid?> RestaurantIdAsync(Guid managerId, CancellationToken ct)
         => await catalog.RestaurantOfManagerAsync(managerId, ct);

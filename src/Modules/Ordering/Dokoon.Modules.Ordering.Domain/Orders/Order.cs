@@ -66,9 +66,38 @@ public sealed class Order : AggregateRoot<Guid>
 
     public string Fulfillment { get; private set; } = Delivery;
     public string? CourierMode { get; private set; }
-    public string? DeliveryFeeTo => throw new NotImplementedException();
 
-    public Result DeliverByRestaurant(bool cashCollected, DateTimeOffset now) => throw new NotImplementedException();
+    /// <summary>Who keeps the delivery fee (E10): the restaurant for its own courier, Dokoon for its courier, nobody for pickup.</summary>
+    public string? DeliveryFeeTo => Fulfillment == Pickup
+        ? null
+        : CourierMode switch
+        {
+            CourierOwn => "restaurant",
+            CourierDokoon => "dokoon",
+            _ => null,
+        };
+
+    /// <summary>The restaurant closes a delivery it carried itself: only its own courier, already on the way.</summary>
+    public Result DeliverByRestaurant(bool cashCollected, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.OnTheWay || CourierMode != CourierOwn)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        Record(OrderStatus.OnTheWay, OrderStatus.Delivered, ActorRestaurant, now);
+        Status = OrderStatus.Delivered;
+        DeliveredAt = now;
+        ClosedAt = now;
+        Step = 4;
+        if (cashCollected && PayMethod == Cash)
+        {
+            PaymentStatus = CashCollected;
+        }
+
+        RaiseStatus(now);
+        return Result.Success();
+    }
     public const string Cash = "cash";
     public const string CashDue = "cash_due";
     public const string CashCollected = "cash_collected";
@@ -260,16 +289,34 @@ public sealed class Order : AggregateRoot<Guid>
 
     public Result MarkReady(DateTimeOffset now) => MarkReady(null, now);
 
+    /// <summary>
+    /// Pickup never has a courier; delivery records who carries it (Dokoon's courier or the restaurant's).
+    /// The caller resolves the restaurant default, so a null mode means Dokoon here.
+    /// </summary>
     public Result MarkReady(string? courierMode, DateTimeOffset now)
     {
-        if (courierMode is not null || Fulfillment == Pickup)
-        {
-            throw new NotImplementedException();
-        }
-
         if (Status != OrderStatus.Preparing)
         {
             return OrderingErrors.OrderStateConflict;
+        }
+
+        if (Fulfillment == Pickup)
+        {
+            if (courierMode is not null)
+            {
+                return CommonErrors.BadRequest;
+            }
+
+            CourierMode = null;
+        }
+        else
+        {
+            if (courierMode is not null && courierMode is not (CourierDokoon or CourierOwn))
+            {
+                return CommonErrors.BadRequest;
+            }
+
+            CourierMode = courierMode ?? CourierDokoon;
         }
 
         Record(OrderStatus.Preparing, OrderStatus.Ready, ActorRestaurant, now);
@@ -295,7 +342,7 @@ public sealed class Order : AggregateRoot<Guid>
     /// <summary>Dispatch assigned a courier: only while the order is being prepared or waiting at the restaurant.</summary>
     public Result AssignCourier(Guid courierUserId, string name, string phone, DateTimeOffset now)
     {
-        if (Status is not (OrderStatus.Preparing or OrderStatus.Ready))
+        if (Status is not (OrderStatus.Preparing or OrderStatus.Ready) || courierUserId == Guid.Empty)
         {
             return OrderingErrors.OrderStateConflict;
         }
@@ -371,6 +418,10 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    /// <summary>
+    /// Pickup: the customer took the order, so it is delivered at once. Own courier: the restaurant
+    /// sends it without a Dokoon courier. Dokoon courier: only after one is assigned.
+    /// </summary>
     public Result HandOver(DateTimeOffset now)
     {
         if (Status != OrderStatus.Ready)
@@ -378,7 +429,24 @@ public sealed class Order : AggregateRoot<Guid>
             return OrderingErrors.OrderStateConflict;
         }
 
-        if (CourierUserId is null)
+        if (Fulfillment == Pickup)
+        {
+            Record(OrderStatus.Ready, OrderStatus.Delivered, ActorRestaurant, now);
+            Status = OrderStatus.Delivered;
+            HandedOverAt = now;
+            DeliveredAt = now;
+            ClosedAt = now;
+            Step = 4;
+            if (PayMethod == Cash)
+            {
+                PaymentStatus = CashCollected;
+            }
+
+            RaiseStatus(now);
+            return Result.Success();
+        }
+
+        if (CourierMode != CourierOwn && CourierUserId is null)
         {
             return OrderingErrors.CourierNotAssigned;
         }
