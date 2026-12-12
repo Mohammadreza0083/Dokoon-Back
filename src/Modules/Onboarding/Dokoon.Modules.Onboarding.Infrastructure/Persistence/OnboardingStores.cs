@@ -85,3 +85,13 @@ public sealed class Fleets(OnboardingDbContext db) : IFleets
 
     public void Add(Fleet fleet) => db.Fleets.Add(fleet);
 }
+
+/// <summary>See <see cref="IShebaChangeRequests"/>.</summary>
+public sealed class ShebaChangeRequests(OnboardingDbContext db) : IShebaChangeRequests
+{
+    public Task<bool> HasPendingAsync(Guid userId, DocumentOwner kind, CancellationToken ct)
+        => db.ShebaChangeRequests.AnyAsync(row =>
+            row.UserId == userId && row.Kind == kind && row.Status == ShebaChangeStatus.Pending, ct);
+
+    public void Add(ShebaChangeRequest request) => db.ShebaChangeRequests.Add(request);
+}

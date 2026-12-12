@@ -33,6 +33,7 @@ public sealed class OnboardingModule : IModule
         services.AddScoped<IPartnerDocuments, PartnerDocuments>();
         services.AddScoped<ICouriers, Couriers>();
         services.AddScoped<IFleets, Fleets>();
+        services.AddScoped<IShebaChangeRequests, ShebaChangeRequests>();
         services.AddScoped<IPartnerStatusQuery, PartnerStatusQuery>();
         services.AddScoped<IFleetManagerQuery, FleetManagerQuery>();
         services.AddScoped<IRestaurantPayoutInfo, RestaurantPayoutInfo>();

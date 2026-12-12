@@ -41,3 +41,10 @@ public interface IFleets
     Task<Fleet?> FindByManagerAsync(Guid managerUserId, CancellationToken ct);
     void Add(Fleet fleet);
 }
+
+/// <summary>Sheba change requests; at most one Pending per user and kind.</summary>
+public interface IShebaChangeRequests
+{
+    Task<bool> HasPendingAsync(Guid userId, DocumentOwner kind, CancellationToken ct);
+    void Add(ShebaChangeRequest request);
+}

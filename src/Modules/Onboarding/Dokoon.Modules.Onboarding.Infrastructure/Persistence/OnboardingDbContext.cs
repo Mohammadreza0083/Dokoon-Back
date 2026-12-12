@@ -13,6 +13,7 @@ public sealed class OnboardingDbContext(DbContextOptions<OnboardingDbContext> op
     public DbSet<PartnerDocument> PartnerDocuments => Set<PartnerDocument>();
     public DbSet<Domain.Courier> Couriers => Set<Domain.Courier>();
     public DbSet<Fleet> Fleets => Set<Fleet>();
+    public DbSet<ShebaChangeRequest> ShebaChangeRequests => Set<ShebaChangeRequest>();
 
     public static OnboardingDbContext Create(string connectionString)
         => new(new DbContextOptionsBuilder<OnboardingDbContext>()

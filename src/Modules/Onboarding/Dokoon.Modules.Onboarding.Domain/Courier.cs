@@ -206,6 +206,19 @@ public sealed class Courier : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    /// <summary>An approved Sheba change (independent couriers only).</summary>
+    public Result ChangeSheba(string sheba)
+    {
+        var parsed = Dokoon.SharedKernel.Sheba.Create(sheba);
+        if (parsed.IsFailure)
+        {
+            return parsed.Error;
+        }
+
+        Sheba = parsed.Value.Value;
+        return Result.Success();
+    }
+
     public void Suspend() => Status = CourierStatus.Suspended;
 
     public void Reinstate() => Status = Status == CourierStatus.Suspended ? CourierStatus.Approved : Status;

@@ -74,3 +74,18 @@ internal sealed class FleetConfiguration : IEntityTypeConfiguration<Fleet>
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
     }
 }
+
+internal sealed class ShebaChangeRequestConfiguration : IEntityTypeConfiguration<ShebaChangeRequest>
+{
+    public void Configure(EntityTypeBuilder<ShebaChangeRequest> builder)
+    {
+        builder.ToTable("sheba_change_requests");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.NewSheba).HasMaxLength(34).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+        // One open request per partner: a second pending insert loses in the database too.
+        builder.HasIndex(x => new { x.UserId, x.Kind }).IsUnique().HasFilter("status = 'Pending'");
+    }
+}

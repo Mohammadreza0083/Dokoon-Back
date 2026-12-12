@@ -6,6 +6,7 @@ using Dokoon.Modules.Media.Contracts;
 using Dokoon.Modules.Onboarding.Application.Couriers;
 using Dokoon.Modules.Onboarding.Application.Fleets;
 using Dokoon.Modules.Onboarding.Application.Registration;
+using Dokoon.Modules.Onboarding.Application.ShebaChange;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -79,6 +80,39 @@ internal static class OnboardingEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
+        r.MapPost("/me/sheba-change/otp", async (ClaimsPrincipal user, HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(new RequestShebaChangeOtpCommand(
+                        AccessClaims.UserIdOf(user), PartnerSurface.Restaurant, http.Connection.RemoteIpAddress?.ToString(), null), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .RequireRateLimiting(RateLimitPolicies.Otp)
+            .WithSummary("Send a Sheba-change code to the manager's own phone")
+            .WithDescription(
+                "No body: the code goes to the phone of the signed-in manager, never to a number from the client. "
+                + "Only an active registration may ask (409 NOT_REGISTERED). The code is valid 2 minutes and is "
+                + "separate from the sign-in code.")
+            .Produces<StepUpChallengeDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        r.MapPost("/me/sheba-change", async (ShebaChangeInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new RequestShebaChangeCommand(AccessClaims.UserIdOf(user), PartnerSurface.Restaurant, body), ct))
+                    .ToHttpResult(() => TypedResults.Accepted((string?)null)))
+            .RequireRateLimiting(RateLimitPolicies.Otp)
+            .WithSummary("Request a Sheba change")
+            .WithDescription(
+                "Validates the Sheba first, refuses a second pending request (409) or the current account (422), then "
+                + "confirms the step-up code and stores the request for admin review. A wrong or expired code is 422, "
+                + "a locked one 429.")
+            .Produces(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         var c = v1.MapGroup("/c").RequireAuthorization(AuthorizationPolicies.Courier).WithTags("courier");
 
         c.MapPost("/registration", async (CourierRegistrationInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
@@ -146,6 +180,40 @@ internal static class OnboardingEndpoints
             .Produces<IReadOnlyList<CourierDocTypeDto>>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        c.MapPost("/sheba-change/otp", async (ClaimsPrincipal user, HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(new RequestShebaChangeOtpCommand(
+                        AccessClaims.UserIdOf(user), PartnerSurface.Courier, http.Connection.RemoteIpAddress?.ToString(), null), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .WithMetadata(new NativeClientCsrfAttribute())
+            .RequireRateLimiting(RateLimitPolicies.Otp)
+            .WithSummary("Send a Sheba-change code to the courier's own phone")
+            .WithDescription(
+                "No body: the code goes to the phone of the signed-in courier. Only an approved independent courier "
+                + "may ask; a fleet driver has no account of his own (403 FLEET_DRIVER_NO_SHEBA), others get 409 "
+                + "NOT_REGISTERED.")
+            .Produces<StepUpChallengeDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        c.MapPost("/sheba-change", async (ShebaChangeInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new RequestShebaChangeCommand(AccessClaims.UserIdOf(user), PartnerSurface.Courier, body), ct))
+                    .ToHttpResult(() => TypedResults.Accepted((string?)null)))
+            .WithMetadata(new NativeClientCsrfAttribute())
+            .RequireRateLimiting(RateLimitPolicies.Otp)
+            .WithSummary("Request a Sheba change")
+            .WithDescription(
+                "Body {sheba, otpCode}. Validates the Sheba first, refuses a second pending request (409) or the "
+                + "current account (422), then confirms the step-up code and stores the request for admin review.")
+            .Produces(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         var f = v1.MapGroup("/f").RequireAuthorization(AuthorizationPolicies.FleetManager).WithTags("fleet");
