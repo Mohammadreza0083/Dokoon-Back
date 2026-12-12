@@ -99,6 +99,7 @@ internal static class OnboardingEndpoints
         r.MapPost("/me/sheba-change", async (ShebaChangeInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new RequestShebaChangeCommand(AccessClaims.UserIdOf(user), PartnerSurface.Restaurant, body), ct))
                     .ToHttpResult(() => TypedResults.Accepted((string?)null)))
+            .RequireRateLimiting(RateLimitPolicies.Otp)
             .WithSummary("Request a Sheba change")
             .WithDescription(
                 "Validates the Sheba first, refuses a second pending request (409) or the current account (422), then "
@@ -202,6 +203,7 @@ internal static class OnboardingEndpoints
                 => (await sender.Send(new RequestShebaChangeCommand(AccessClaims.UserIdOf(user), PartnerSurface.Courier, body), ct))
                     .ToHttpResult(() => TypedResults.Accepted((string?)null)))
             .WithMetadata(new NativeClientCsrfAttribute())
+            .RequireRateLimiting(RateLimitPolicies.Otp)
             .WithSummary("Request a Sheba change")
             .WithDescription(
                 "Body {sheba, otpCode}. Validates the Sheba first, refuses a second pending request (409) or the "
