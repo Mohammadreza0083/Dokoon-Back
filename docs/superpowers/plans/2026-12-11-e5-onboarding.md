@@ -1,7 +1,7 @@
 # E5 ثبت‌نام همکاران و ناوگان (Onboarding) — Implementation Plan
 
 > **برای اجراکننده:** قبل از هر چیز `CLAUDE.md` ریشه، اسکیل `dotnet-security` و همین سند را کامل بخوان. این سند را یک ارشد برای یک تازه‌کار نوشته است: هر جا «چرا» آمده، دلیلش را بفهم و بعد کد بزن. اگر جایی با کد واقعی نمی‌خواند، **حدس نزن**: در بخش «Rulings» (بخش ۱۴) بنویس و از مالک بپرس.
-> **وضعیت:** فقط طرح (۲۰۲۶-۱۲-۱۱). هنوز هیچ تست یا کدی نوشته نشده است.
+> **Status** Red-test stack prepared on 2026-12-11. Feature implementation is pending.
 
 **Goal:** Epic E5 (KAN-9: B-28..B-31). رستوران و پیک مستقل بتوانند ثبت‌نام کنند و مدرک بفرستند، ناوگان‌ها (تاکسی/تیم موتوری) راننده‌هایشان را خودشان اضافه کنند، و رستوران و پیک بتوانند درخواست تغییر شبا بدهند. تأیید و رد هنوز کار ادمین (E11) است؛ در این فاز ما فقط «بیننده‌ایم» و داده‌ی تأییدشده و تأییدنشده از seed توسعه می‌آید.
 
@@ -182,6 +182,8 @@
 4. کد ۱۲۳۴ در dev/staging همان قاعده‌ی فعلی را دارد.
 5. تست‌ها: `Identity.Tests` برای purpose و `Identity.IntegrationTests/StepUpOtpTests.cs` (کد درست، کد غلط ۵ بار ← قفل، کد منقضی، مصرف دوباره، purpose دیگر).
 
+The 60-second resend cooldown is scoped to phone and purpose. The hourly phone, IP and device budgets count sign-in and Sheba-change challenges together.
+
 ### ۵.۶ Identity: وضعیت همکار از Onboarding
 1. در `Onboarding.Contracts`:
    ```csharp
@@ -293,6 +295,8 @@
   ```
   E7 (`PUT /c/status`) از همین استفاده می‌کند.
 
+A document remains valid through ExpiresAt. Emit the expired notice on the first following day. When a scan jumps across thresholds, emit only the current notice. The scanner leaves courier and document statuses unchanged.
+
 ### ۷.۴ تست‌ها
 - `Onboarding.Tests/Domain/CourierTests.cs`: ثبت مستقل، ثبت دوباره، مقادیر نامعتبر.
 - `Onboarding.Tests/Application/CourierExpiryScannerTests.cs` با `FakeTimeProvider`: هر آستانه یک رویداد، تکرار نشدن، و ثابت ماندن `status` پس از انقضا.
@@ -343,7 +347,7 @@ public interface IUserProvisioning
 | `GET /v1/f/me` | `GetFleetQuery` | `{id, name, type: taxi\|motor_team, status: active\|suspended, drivers: {total, active}}` |
 | `GET /v1/f/drivers?cursor=&limit=&active=` | `ListFleetDriversQuery` | `CursorPage<FleetDriver>`، جدیدترین اول؛ `FleetDriver = {id, name, phoneMasked, vehicleType, active, addedAt}`. `phoneMasked` به شکل `0912***4567`. |
 | `POST /v1/f/drivers` | `AddFleetDriverCommand` | `{name, phone, vehicleType?}` ← ۲۰۱ `FleetDriver`. شماره با `PhoneNumber` نرمال شود (ارقام فارسی هم). خطاها: بخش ۸.۱ و ۸.۳. rate-limit سیاست تازه‌ی `fleet-write` (۶۰ در ساعت). |
-| `PATCH /v1/f/drivers/{id}` | `UpdateFleetDriverCommand` | `{active?, name?}`؛ بدنه‌ی خالی ۴۲۲. فقط راننده‌ی **همین** ناوگان (وگرنه ۴۰۴، نه ۴۰۳، تا وجود راننده‌ی ناوگان دیگر لو نرود). |
+| `PATCH /v1/f/drivers/{id}` | `UpdateFleetDriverCommand` | `{active?, name?}`؛ بدنه‌ی خالی ۴۲۲. فقط راننده‌ی **همین** ناوگان (وگرنه ۴۰۴، نه ۴۰۳، تا وجود راننده‌ی ناوگان دیگر لو نرود). Returns HTTP 200 with the updated FleetDriver. Deactivation returns active: false. |
 
 - هیچ endpoint تحویل یا مالی در `/f` نیست؛ آن‌ها مال E7 و E10‌اند.
 - شناسه‌ی ناوگان **هرگز** از کلاینت نمی‌آید؛ همیشه از `ManagerUserId` نشست.
@@ -376,13 +380,15 @@ public interface IUserProvisioning
 | مسیر | پیام | رفتار |
 |---|---|---|
 | `POST /v1/r/me/sheba-change/otp` | `RequestShebaChangeOtpCommand(Restaurant)` | بدون بدنه. `IStepUpOtp.RequestAsync(userId, ShebaChange, ...)` ← ۲۰۰ `{resendAfterSec, codeLength}`. rate-limit `otp`. فقط اگر درخواست ثبت‌نام `Active` است (`NOT_REGISTERED` ۴۰۹). |
-| `POST /v1/r/me/sheba-change` | `RequestShebaChangeCommand(Restaurant)` | `{sheba, otpCode}`. اول `Sheba.Create`، بعد `IStepUpOtp.ConfirmAsync` (کد غلط ← `OTP_INVALID` ۴۰۱ یا ۴۲۲، **همان** کدی که ورود برمی‌گرداند)، بعد درخواست. ۲۰۲. |
+| `POST /v1/r/me/sheba-change` | `RequestShebaChangeCommand(Restaurant)` | `{sheba, otpCode}`. اول `Sheba.Create`، بعد `IStepUpOtp.ConfirmAsync` (کد غلط ← `OTP_INVALID` ۴۲۲، **همان** کدی که ورود برمی‌گرداند)، بعد درخواست. ۲۰۲. |
 | `POST /v1/c/sheba-change/otp` | همان با `Courier` | فقط پیک مستقل `Approved`. |
 | `POST /v1/c/sheba-change` | همان با `Courier` | قرارداد فعلی بدنه ندارد؛ ما `{sheba, otpCode}` می‌خواهیم (یادداشت ۳۵). |
 
 - **ترتیب در handler مهم است:** اگر اول کد را مصرف کنی و بعد شبا غلط باشد، کاربر کدش را از دست داده است. پس: اعتبارسنجی شبا ← چک «درخواست باز نداشتن» ← تأیید کد ← ذخیره، همه در یک تراکنش.
 - لاگ حسابرسی (Audit در BuildingBlocks): «درخواست تغییر شبا ثبت شد» با `userId` و نوع، **بدون** شبا.
 - `/r/me` ← `pendingShebaChange: true` (از `IRestaurantPayoutInfo`).
+
+For both Sheba step-up surfaces, OTP_INVALID and OTP_EXPIRED map to HTTP 422. OTP_TOO_MANY_ATTEMPTS maps to HTTP 429. HTTP 401 remains the session-authentication signal.
 
 ### ۹.۳ تست‌ها
 - `Onboarding.Tests/Domain/ShebaChangeRequestTests.cs`.
@@ -425,7 +431,7 @@ public interface IUserProvisioning
 ## ۱۱. قواعد سراسری E5 (برای همه‌ی تسک‌ها)
 
 1. **کدهای خطا** (پایدار، در `OnboardingErrors`، پیام انگلیسی):
-   `ALREADY_REGISTERED` (۴۰۹)، `NOT_REGISTERED` (۴۰۹)، `OUT_OF_ZONE` (۴۲۲، همان کد Geo)، `SHEBA_INVALID` (۴۲۲)، `SHEBA_UNCHANGED` (۴۲۲)، `SHEBA_CHANGE_PENDING` (۴۰۹)، `NATIONAL_ID_INVALID` (۴۲۲)، `DOC_TYPE_UNKNOWN` (۴۲۲)، `UPLOAD_NOT_FOUND` (۴۲۲)، `FLEET_DRIVER_NO_DOCUMENTS` (۴۰۳)، `FLEET_DRIVER_NO_SHEBA` (۴۰۳)، `NOT_FLEET_MANAGER` (۴۰۳)، `FLEET_SUSPENDED` (۴۰۹)، `DRIVER_EXISTS` (۴۰۹)، `DRIVER_IN_OTHER_FLEET` (۴۰۹)، `PHONE_IS_INDEPENDENT_COURIER` (۴۰۹)، `PHONE_UNAVAILABLE` (۴۰۹).
+   `ALREADY_REGISTERED` (۴۰۹)، `NOT_REGISTERED` (۴۰۹)، `OUT_OF_ZONE` (۴۲۲، همان کد Geo)، `SHEBA_INVALID` (۴۲۲)، `SHEBA_UNCHANGED` (۴۲۲)، `SHEBA_CHANGE_PENDING` (۴۰۹)، `NATIONAL_ID_INVALID` (۴۲۲)، `DOC_TYPE_UNKNOWN` (۴۲۲)، `UPLOAD_NOT_FOUND` (۴۲۲)، `FLEET_DRIVER_NO_DOCUMENTS` (۴۰۳)، `FLEET_DRIVER_NO_SHEBA` (۴۰۳)، `NOT_FLEET_MANAGER` (۴۰۳)، `FLEET_SUSPENDED` (۴۰۹)، `FLEET_DRIVER_LIMIT` (۴۰۹)، `DRIVER_EXISTS` (۴۰۹)، `DRIVER_IN_OTHER_FLEET` (۴۰۹)، `PHONE_IS_INDEPENDENT_COURIER` (۴۰۹)، `PHONE_UNAVAILABLE` (۴۰۹).
 2. **داده‌ی حساس:** شبا، کد ملی، شماره‌ی موبایل و پلاک **هرگز** در لاگ نیستند. `SensitivePropertyMasker` را چک کن که نام پراپرتی‌های `Sheba`، `NationalId`، `Plate` را بشناسد؛ اگر نمی‌شناسد اضافه کن و تستش را بنویس. در پاسخ‌ها شبا و کد ملی همیشه ماسک‌شده‌اند، جز `phone` خود پیک در `/c/me`.
 3. **ذخیره‌ی شبا:** متن کامل در ستون معمولی ذخیره می‌شود چون مالی (E10) برای واریز به آن نیاز دارد. رمزنگاری ستونی در بخش ۱۵ (تصمیم باز) آمده است.
 4. **مجوز:** هر endpoint policy صریح دارد (`Restaurant`، `Courier`، `FleetManager`). هیچ شناسه‌ی مالک (رستوران، ناوگان، پیک) از کلاینت گرفته نمی‌شود؛ همیشه از نشست.
@@ -459,11 +465,40 @@ public interface IUserProvisioning
 7. راننده‌ی ناوگان در `/c/doc-types` فهرست خالی می‌گیرد و هیچ مدرکی نمی‌فرستد.
 8. پیش‌نویس `/f` در `docs/contracts/dokoon-fleet-openapi.draft.yaml` بک‌اند است؛ پنل ناوگان هنوز فرانت ندارد.
 
+Frontend handling for Sheba step-up. HTTP 422 with OTP_INVALID or OTP_EXPIRED leaves the session active. HTTP 429 with OTP_TOO_MANY_ATTEMPTS means the challenge is locked. HTTP 401 signals an authentication failure.
+
 ---
 
-## ۱۴. Rulings (هنگام اجرا پر می‌شود)
+## ۱۴. Rulings
 
-هر جا تست یا قرارداد با این طرح نخواند، این‌جا بنویس: شماره، تاریخ، مسئله، تصمیم، و اینکه از مالک پرسیده شد یا نه.
+1. 2026-12-11. The test worktree was created at `92afe5a`. The stack uses `ed2adb2` from `docs/KAN-9-KAN-10-plans` so the committed plan is its base.
+2. 2026-12-11. The pinned restaurant contract marks registration anonymous and omits `new`. The tests require a verified restaurant session and assert `new` before validating the response against the pinned schema with a substituted allowed enum value. The courier contract also omits `new` and `rejected`. When can the frontend contracts add the planned enums and session requirements?
+3. 2026-12-11. The existing Identity stand-in returns `pending`; the Red stack keeps it until the executor implements the status query. T2 and T3 change fresh-account expectations alongside their respective endpoint tests. Should the actual adapter cut over in T1 before either status query has a persisted model?
+4. 2026-12-11. The Catalog `/r/me` DTO has no registration status field. The pending-profile test verifies pending status in Catalog storage, the masked payout in `/r/me`, and the discovery response for a customer. Is a separate profile status field intended?
+5. 2026-12-12. Bearer and courier login retain their existing responses. Sheba step-up returns HTTP 422 for OTP_INVALID and OTP_EXPIRED, and HTTP 429 for OTP_TOO_MANY_ATTEMPTS. This keeps OTP errors from being treated as session expiry. The 60-second resend cooldown is per phone and purpose. The hourly phone, IP and device budgets are shared across purposes.
+6. 2026-12-12. The keyed Content creation API accepts images up to 5 MB. The executor must retire the old PDF and 20 MB DocType.Create overload once callers move to the keyed API.
+7. 2026-12-12. Fleet capacity returns FLEET_DRIVER_LIMIT with HTTP 409. PATCH returns HTTP 200 with the updated FleetDriver body. A deactivated driver has active set to false.
+8. 2026-12-11. Development seed expiry uses day offsets so the 20-day and expired scenarios stay reproducible when the loader is written. Test fixtures seed their own data. The JSON uses escapes for localized labels. Should the executor keep the relative offset shape in the loader?
+9. 2026-12-11. Docker-dependent cases were compiled when the build completed and reviewed against the repository fixtures. The Docker-dependent count is unrun and needs CI verification. Which CI run should serve as the first integration baseline?
+
+10. 2026-12-12. Documents are valid through ExpiresAt. Send the expired notice on the following day. When scanning skips earlier thresholds, emit the current notice and preserve approval statuses.
+
+### Red-test counts
+
+The totals count new cases on each branch, including theory rows and passing guard cases. Docker-dependent cases were reviewed against their fixtures and are listed separately. Changed assertions in the existing Identity suites are listed below and excluded from the new-case totals.
+
+| Branch | Verified red locally / total | Not run (needs Docker, verify in CI) |
+|---|---:|---:|
+| T1 `feature/KAN-9-e5-groundwork` | 28 / 45 | 13 |
+| T2 `feature/KAN-44-restaurant-registration` | 11 / 26 | 15 |
+| T3 `feature/KAN-45-courier-registration` | 12 / 20 | 8 |
+| T4 `feature/KAN-46-fleets` | 8 / 18 | 10 |
+| T5 `feature/KAN-47-sheba-change` | 6 / 20 | 14 |
+| T6 `feature/KAN-9-e5-seed` | 1 / 4 | 0 |
+
+T1 extends the migration bundle and sensitive-property theories. The Sheba and national ID masking cases pass with the existing masker. The plate case requires E5 behavior. T2 changes fresh restaurant status in the bearer test, site cookie test and auth contract test. T3 changes fresh courier status in the cookie test and auth contract test. Those five changed Identity cases also need CI verification.
+
+The production files marked `TDD skeleton (E5)` define the signatures used by the tests. The initial Onboarding migration contains the module's outbox and inbox. The feature routes, persistence model changes and seed loader are for the executor.
 
 ---
 
