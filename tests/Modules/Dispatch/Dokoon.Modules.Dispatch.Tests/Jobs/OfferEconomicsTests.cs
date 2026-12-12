@@ -1,5 +1,5 @@
+using Dokoon.Modules.Dispatch.Domain;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
-using Dokoon.Modules.Dispatch.Infrastructure;
 
 namespace Dokoon.Modules.Dispatch.Tests.Jobs;
 
