@@ -1,7 +1,12 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Application.Checkout;
+using Dokoon.Modules.Ordering.Application.CustomerOrders;
+using Dokoon.Modules.Ordering.Application.RestaurantOrders;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Infrastructure;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -9,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Ordering.Endpoints;
 
@@ -29,11 +35,26 @@ public sealed class OrderingModule : IModule
         services.AddSingleton<IRouteEstimator, RouteEstimator>();
         services.AddScoped<IPaymentAvailability, PaymentAvailability>();
         services.AddScoped<IPromotionPricing, PromotionPricing>();
+        services.AddOptions<AcceptDeadlineOptions>().BindConfiguration("Ordering").ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AcceptDeadlineOptions>, AcceptDeadlineOptionsValidator>();
+        services.AddSingleton<AcceptDeadlinePolicy>();
+        services.AddSingleton<IAcceptDeadlinePolicy>(sp => sp.GetRequiredService<AcceptDeadlinePolicy>());
+        services.AddSingleton<IOrderPolicyInfo>(sp => sp.GetRequiredService<AcceptDeadlinePolicy>());
+        services.AddScoped<IOrderCheckoutEvaluator, OrderCheckoutEvaluator>();
+        services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
+        services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
+        services.AddScoped<IActiveOrders, ActiveOrders>();
+        services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
+        services.AddHostedService<AcceptDeadlineExpirer>();
+        services.AddOutboxDispatcher<OrderingDbContext>();
     }
 
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         CheckoutEndpoints.Map(v1);
+        OrderEndpoints.Map(v1);
+        CustomerOrderEndpoints.Map(v1);
+        RestaurantOrderEndpoints.Map(v1);
     }
 }

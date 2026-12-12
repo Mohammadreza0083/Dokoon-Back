@@ -1,5 +1,6 @@
 // TDD skeleton (E6)
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.Modules.Ordering.Domain.Orders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -8,6 +9,10 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence;
 public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : ModuleDbContext(options, SchemaName)
 {
     public const string SchemaName = "ordering";
+
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderRatingEntry> OrderRatings => Set<OrderRatingEntry>();
+    public DbSet<OrderReportEntry> OrderReports => Set<OrderReportEntry>();
 
     public static OrderingDbContext Create(string connectionString)
         => new(new DbContextOptionsBuilder<OrderingDbContext>()

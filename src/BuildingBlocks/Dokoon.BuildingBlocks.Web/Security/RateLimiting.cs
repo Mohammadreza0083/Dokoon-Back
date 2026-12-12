@@ -28,6 +28,7 @@ public static class RateLimitPolicies
 
     /// <summary>Sixty fleet writes per manager per hour.</summary>
     public const string FleetWrite = "fleet-write";
+    public const string Checkout = "checkout";
 }
 
 /// <summary>Requests per minute and client address, from "RateLimiting:Budgets".</summary>
@@ -44,8 +45,9 @@ public sealed class RateLimitBudgets
     public int RegisterDevice { get; set; } = 10;
     public int Registration { get; set; } = 5;
     public int FleetWrite { get; set; } = 60;
+    public int Checkout { get; set; } = 10;
 
-    internal bool AllPositive => new[] { General, Public, Otp, Auth, Promo, Review, PartnerRequest, Upload, RegisterDevice, Registration, FleetWrite }.All(b => b > 0);
+    internal bool AllPositive => new[] { General, Public, Otp, Auth, Promo, Review, PartnerRequest, Upload, RegisterDevice, Registration, FleetWrite, Checkout }.All(b => b > 0);
 }
 
 /// <summary>
@@ -66,6 +68,7 @@ public static partial class RateLimitingSetup
         (RateLimitPolicies.PartnerRequest, b => b.PartnerRequest),
         (RateLimitPolicies.Upload, b => b.Upload),
         (RateLimitPolicies.RegisterDevice, b => b.RegisterDevice),
+        (RateLimitPolicies.Checkout, b => b.Checkout),
     ];
 
     public static IServiceCollection AddDokoonRateLimiting(this IServiceCollection services)

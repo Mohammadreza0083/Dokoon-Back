@@ -1,0 +1,119 @@
+using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Customers.Contracts;
+using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Domain;
+using Dokoon.Modules.Ordering.Domain.Orders;
+using Dokoon.SharedKernel;
+using FluentValidation;
+using Mediator;
+
+namespace Dokoon.Modules.Ordering.Application.Checkout;
+
+public sealed record PlacedOrder(Guid Id, string Number, string Status, int Step, long Discount, long Total,
+    DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline, long ItemsTotal = 0, long DeliveryFee = 0,
+    string PayMethod = Order.Cash, string PaymentStatus = Order.CashDue, int EtaMin = 0, int EtaMax = 0);
+
+public sealed record EvaluatedCheckout(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant,
+    RestaurantOrderInfo RestaurantDetails, CustomerAddressSnapshot Address);
+
+public interface IOrderCheckoutEvaluator
+{
+    Task<Result<EvaluatedCheckout>> EvaluateAsync(Guid userId, CheckoutDraft draft, CancellationToken ct);
+}
+
+public interface IOrderPlacementWriter
+{
+    Task<string> NextNumberAsync(CancellationToken ct);
+
+    Task<Guid> AddAsync(OrderPlacement placement, CancellationToken ct);
+}
+
+public sealed record PlaceOrderCommand(Guid UserId, CheckoutDraft Draft) : ICommand<Result<PlacedOrder>>;
+
+public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCommand>
+{
+    public PlaceOrderCommandValidator()
+    {
+        RuleFor(command => command.UserId).NotEmpty();
+        RuleFor(command => command.Draft).NotNull();
+        When(command => command.Draft is not null, () =>
+        {
+            RuleFor(command => command.Draft.RestaurantId).NotEmpty();
+            RuleFor(command => command.Draft.AddressId).NotEmpty();
+            RuleFor(command => command.Draft.Lines)
+                .Must(lines => lines is { Count: >= 1 and <= QuoteCheckoutQueryValidator.MaxLines });
+            RuleForEach(command => command.Draft.Lines).ChildRules(line =>
+            {
+                line.RuleFor(l => l.FoodId).NotEmpty();
+                line.RuleFor(l => l.Qty).InclusiveBetween(1, QuoteCheckoutQueryValidator.MaxQuantity);
+            });
+            RuleFor(command => command.Draft.PayMethod).Must(method => method is "cash" or "online");
+            RuleFor(command => command.Draft.Note).MaximumLength(QuoteCheckoutQueryValidator.MaxNoteLength);
+            RuleFor(command => command.Draft.Recipient).Must(recipient =>
+                    recipient is null || recipient.Mode is not "other" || recipient.Name is { Length: <= 60 })
+                .WithMessage("The recipient name is too long.");
+        });
+    }
+}
+
+public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPlacementWriter orders,
+    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock) : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
+{
+    public async ValueTask<Result<PlacedOrder>> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var evaluated = await checkout.EvaluateAsync(command.UserId, command.Draft, cancellationToken);
+        if (evaluated.IsFailure)
+        {
+            return evaluated.Error;
+        }
+
+        var value = evaluated.Value;
+        var quote = value.Quote;
+
+        // Stricter than the quote: the customer must have seen these numbers before placing.
+        var unavailable = quote.Cart.Lines.Where(line => !line.Available).Select(line => line.FoodId).ToArray();
+        if (unavailable.Length > 0)
+        {
+            return OrderingErrors.ItemUnavailableFor(unavailable);
+        }
+
+        var changed = (command.Draft.Lines ?? [])
+            .Select((line, index) => (line, index))
+            .Where(pair => pair.line.ClientUnitPrice is { } price && price != quote.Cart.Lines[pair.index].UnitPrice)
+            .Select(pair => (pair.line.FoodId, quote.Cart.Lines[pair.index].UnitPrice))
+            .ToArray();
+        if (changed.Length > 0)
+        {
+            return OrderingErrors.PriceChanged(changed);
+        }
+
+        if (!quote.PayMethods.Contains(command.Draft.PayMethod))
+        {
+            return OrderingErrors.PayMethodUnavailable;
+        }
+
+        var recipient = CheckoutEvaluation.Recipient(command.Draft.Recipient, value.Address);
+        if (recipient.IsFailure)
+        {
+            return recipient.Error;
+        }
+
+        var now = clock.GetUtcNow();
+        var deadline = now.AddSeconds(deadlinePolicy.AcceptTimeoutSec);
+        var number = await orders.NextNumberAsync(cancellationToken);
+        var address = value.Address;
+        var placement = new OrderPlacement(number, command.UserId, value.Restaurant.Id, value.RestaurantDetails.Name,
+            value.Restaurant.Location, value.Restaurant.CommissionPercent,
+            new OrderAddress(address.Id, address.Title, address.FullText, address.Plaque, address.Unit, address.Location, address.CityId),
+            recipient.Value.Name, recipient.Value.Phone, recipient.Value.Mode,
+            quote.Cart.Lines.Select(line => new OrderLine(line.FoodId, line.Title, line.Qty, line.UnitPrice, line.Total,
+                (line.Options ?? []).Select(option => new OrderOption(option.Id, option.Title, option.PriceDelta)).ToArray())).ToArray(),
+            quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, quote.Cart.Discount, quote.Cart.Total,
+            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline, command.Draft.PayMethod);
+        var id = await orders.AddAsync(placement, cancellationToken);
+        return new PlacedOrder(id, number, OrderStatus.Placed.ToContract(), 0, quote.Cart.Discount, quote.Cart.Total,
+            now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Cash, Order.CashDue,
+            value.Restaurant.EtaMin, value.Restaurant.EtaMax);
+    }
+}
