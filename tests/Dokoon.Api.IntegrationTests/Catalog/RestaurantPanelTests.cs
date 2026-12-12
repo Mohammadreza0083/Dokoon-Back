@@ -276,6 +276,45 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
     }
 
     [Fact]
+    public async Task Settings_default_to_Dokoon_courier()
+    {
+        var city = await _data.CityAsync(Ct);
+        var (client, _) = await _data.ManagerAsync(city, Ct);
+
+        var settings = await Ok(client.GetAsync("/v1/r/settings", Ct));
+
+        settings.GetProperty("defaultCourier").GetString().ShouldBe("dokoon");
+    }
+
+    [Fact]
+    public async Task Patching_settings_saves_own_as_the_default_courier()
+    {
+        var city = await _data.CityAsync(Ct);
+        var (client, _) = await _data.ManagerAsync(city, Ct);
+
+        await Ok(client.PatchAsJsonAsync("/v1/r/settings", new { defaultCourier = "own" }, Ct));
+
+        var saved = await Ok(client.GetAsync("/v1/r/settings", Ct));
+        saved.GetProperty("defaultCourier").GetString().ShouldBe("own");
+        saved.GetProperty("allowCash").GetBoolean().ShouldBeTrue();
+        saved.GetProperty("etaMin").GetInt32().ShouldBe(30);
+    }
+
+    [Fact]
+    public async Task Patching_settings_with_an_unknown_default_courier_returns_validation_failed()
+    {
+        var city = await _data.CityAsync(Ct);
+        var (client, _) = await _data.ManagerAsync(city, Ct);
+
+        using var response = await client.PatchAsJsonAsync("/v1/r/settings", new { defaultCourier = "x" }, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await Code(response)).ShouldBe("VALIDATION_FAILED");
+        var saved = await Ok(client.GetAsync("/v1/r/settings", Ct));
+        saved.GetProperty("defaultCourier").GetString().ShouldBe("dokoon");
+    }
+
+    [Fact]
     public async Task Settings_are_saved_and_the_accept_timeout_is_ignored()
     {
         var city = await _data.CityAsync(Ct);
