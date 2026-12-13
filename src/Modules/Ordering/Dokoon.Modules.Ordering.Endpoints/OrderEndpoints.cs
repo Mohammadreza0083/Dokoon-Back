@@ -27,6 +27,7 @@ internal static class OrderEndpoints
             .WithTags(Tag)
             .WithSummary("Place an order")
             .WithDescription("Server prices win. An invalid promo code places the order without a discount. " +
+                             "Fulfillment defaults to delivery. Pickup needs no address and carries no delivery fee. " +
                              "An online order answers 201 with payment null when no gateway could start; the client then retries the payment.")
             .Produces<CreateOrderResultDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
