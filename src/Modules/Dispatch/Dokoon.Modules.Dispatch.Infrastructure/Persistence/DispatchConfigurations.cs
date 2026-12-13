@@ -1,4 +1,3 @@
-// TDD skeleton (E7)
 using System.Text.Json;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Dokoon.Modules.Dispatch.Domain.Presence;
@@ -39,7 +38,7 @@ internal sealed class DeliveryOfferConfiguration : IEntityTypeConfiguration<Deli
         builder.HasKey(offer => offer.Id);
         builder.Property(offer => offer.Id).ValueGeneratedNever();
         builder.Property(offer => offer.Status).HasConversion<DispatchEnumConverter<OfferStatus>>().HasMaxLength(32);
-        builder.HasOne<DeliveryJob>().WithMany().HasForeignKey(offer => offer.JobId);
+        builder.HasOne(offer => offer.Job).WithMany(job => job.Offers).HasForeignKey(offer => offer.JobId);
         builder.HasIndex(offer => new { offer.JobId, offer.CourierUserId }).IsUnique();
         builder.HasIndex(offer => new { offer.CourierUserId, offer.Status, offer.ExpiresAt });
     }

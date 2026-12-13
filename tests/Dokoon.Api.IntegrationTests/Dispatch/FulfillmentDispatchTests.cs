@@ -38,6 +38,18 @@ public sealed class FulfillmentDispatchTests(ApiStackFixture fx) : IClassFixture
             """).SingleAsync(Ct)).ShouldBe(0L);
     }
 
+    [Fact]
+    public async Task Ready_with_Dokoon_courier_creates_one_dispatch_job()
+    {
+        var data = await _data.CheckoutAsync(Ct);
+        var orderId = await PlaceAndAcceptAsync(data, "delivery");
+
+        await FulfillmentOrderTestData.ActionAsync(data.Manager, orderId, "ready", new { courier = "dokoon" }, Ct);
+        await WaitForReadyEventAsync(orderId);
+
+        (await JobCountAsync(orderId)).ShouldBe(1L);
+    }
+
     private static Task<Guid> PlaceAndAcceptAsync(CheckoutFixture data, string fulfillment)
     {
         Guid? address = fulfillment == "pickup" ? null : data.AddressId;
