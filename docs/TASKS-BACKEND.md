@@ -93,7 +93,9 @@
 | B-37 | `PUT /c/status` (آنلاین/آفلاین، ۴۰۹ با سفارش فعال)، `POST /c/location` فقط آنلاین/سفارش فعال | B-29 |
 | B-38 | پیشنهادها: تولید برای پیک‌های نزدیک (PostGIS)، `GET /c/offers`، WebSocket، پذیرش اتمیک (۴۰۹)، رد، انقضا | B-37, B-35, B-36 |
 | B-39 | سفارش فعال: `/c/orders/active`، `stage`، `withdraw`، `issue`، `unreachable`، `deliver` با cashCollected و mismatch؛ نمایش تماس مشتری فقط در بازه‌ی مجاز | B-38 |
-| B-40 | `GET /c/orders/history`؛ **تکمیل schema قرارداد پیک** برای تاریخچه/درآمد/تسویه (PR فرانت) | B-39 |
+| B-40 | ✅ `GET /c/orders/history`؛ **تکمیل schema قرارداد پیک** برای تاریخچه/درآمد/تسویه (PR فرانت) | B-39 |
+
+**جمع‌بندی E7 (پیک و تحویل):** ماژول `Dispatch` با schema مستقل و outbox/inbox؛ وضعیت و موقعیت پیک؛ پیشنهاد موجی (PostGIS) با پذیرش اتمیک و WebSocket پیک؛ سفارش فعال، مراحل تحویل، انصراف، گزارش مشکل و `deliver` با نقد؛ تاریخچه‌ی صفحه‌بندی‌شده‌ی پیک. پیش‌نویس تکمیل قرارداد پیک برای تاریخچه/درآمد/تسویه: `docs/contracts/dokoon-courier-additions.draft.yaml`.
 
 ## E8 — پرداخت (Payments)
 | B-41 | `PaymentProvider` + پیاده‌سازی زیبال و زرین‌پال (پشت کلید تنظیمات)، PENDING_PAYMENT، redirect، `GET /payments/callback/{provider}` با verify، قفل و تطبیق مبلغ، job انقضا، `/orders/{id}/payment/retry` | B-33 |

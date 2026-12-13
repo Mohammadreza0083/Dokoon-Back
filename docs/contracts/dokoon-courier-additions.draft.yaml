@@ -1,0 +1,196 @@
+# Draft courier-contract additions for E7/E10.
+#
+# The courier contract in the frontend repository stays the source of truth. These are the
+# additions the backend needs but the pinned contract does not have yet: the delivery-history
+# page (E7/B-40), the earnings and settlement pages (E10/B-48) and the courier realtime ticket.
+# Nothing here is served; this file exists so the frontend can adopt the shapes deliberately.
+openapi: 3.1.0
+info:
+  title: Dokoon courier additions (draft)
+  version: 0.1.0
+  description: |
+    Draft-only additions. Field names are the JSON the backend emits or expects
+    (camelCase), matching the rest of the courier contract.
+
+paths:
+  /c/stream/ticket:
+    post:
+      tags: [courier-stream]
+      summary: Issue a short-lived ticket for the courier WebSocket
+      security:
+        - courierSession: []
+      responses:
+        '200':
+          description: The ticket and its expiry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StreamTicket'
+        '401':
+          description: No courier session.
+        '429':
+          description: Too many requests.
+  /c/stream:
+    get:
+      tags: [courier-stream]
+      summary: Upgrade to the courier WebSocket with a ticket
+      parameters:
+        - name: ticket
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '101':
+          description: |
+            Switching protocols. Frames are {"event": string, "data": object}:
+            offer.created (Offer), offer.revoked ({offerId, reason: taken|expired|cancelled}),
+            order.updated (ActiveOrder), order.cancelled ({orderId}).
+        '401':
+          description: The ticket is missing, expired or belongs to another audience.
+
+components:
+  schemas:
+    CourierHistoryPage:
+      type: object
+      description: One page of the courier's finished deliveries, newest first.
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CourierHistoryItem'
+        nextCursor:
+          type: string
+          nullable: true
+          description: Opaque keyset cursor for the next page; null on the last page.
+    CourierHistoryItem:
+      type: object
+      description: |
+        A finished delivery. Never carries the customer's name, phone or full address:
+        only the destination area.
+      additionalProperties: false
+      required: [id, no, rest, toArea, earn, cash, cashCollected, status, at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        no:
+          type: integer
+          description: The order number as an integer.
+        rest:
+          type: string
+          description: Restaurant name.
+        toArea:
+          type: string
+          description: First part of the delivery address, up to the first comma.
+        earn:
+          type: integer
+          format: int64
+          description: Courier earnings in Toman; 0 when the delivery was not completed.
+        cash:
+          type: boolean
+          description: True for a cash-on-delivery order.
+        cashCollected:
+          type: integer
+          format: int64
+          nullable: true
+        status:
+          type: string
+          enum: [done, withdrawn, cancelled]
+        at:
+          type: string
+          format: date-time
+    StreamTicket:
+      type: object
+      additionalProperties: false
+      required: [ticket, expiresAt]
+      properties:
+        ticket:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    Earnings:
+      type: object
+      description: E10/B-48 earnings summary; amounts are Toman.
+      additionalProperties: false
+      required: [total, trips, hours, avg, balance, cashHeld, chart]
+      properties:
+        total:
+          type: integer
+          format: int64
+        trips:
+          type: integer
+        hours:
+          type: integer
+        avg:
+          type: integer
+          format: int64
+          description: Average earnings per trip.
+        balance:
+          type: integer
+          format: int64
+        cashHeld:
+          type: integer
+          format: int64
+          description: Cash the courier still holds from cash orders.
+        chart:
+          type: array
+          items:
+            $ref: '#/components/schemas/EarningsChartPoint'
+    EarningsChartPoint:
+      type: object
+      additionalProperties: false
+      required: [day, amount]
+      properties:
+        day:
+          type: string
+          format: date
+        amount:
+          type: integer
+          format: int64
+    Settlement:
+      type: object
+      description: E10/B-48 payout to the courier.
+      additionalProperties: false
+      required: [id, period, amount, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        period:
+          type: string
+          description: The settlement window, e.g. 2026-12-06..2026-12-12.
+        amount:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [pending, paid]
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+
+  # Error codes on /c/* (E7 plan section 1). The courier contract has no error-code schema yet.
+  x-error-codes:
+    COURIER_NOT_ALLOWED: { status: 403, when: 'Courier not approved, suspended, or driver inactive in the fleet.' }
+    ACTIVE_ORDER: { status: 409, when: 'Going offline with an active order.' }
+    NOT_ONLINE: { status: 409, when: 'Reporting a location while offline without an order.' }
+    OFFER_UNAVAILABLE: { status: 409, when: 'Offer taken, expired, revoked or owned by another courier.' }
+    ALREADY_BUSY: { status: 409, when: 'Accepting while another order is active.' }
+    STAGE_INVALID: { status: 409, when: 'Illegal delivery-stage transition.' }
+    ORDER_NOT_READY: { status: 409, when: 'Leaving for the customer while the order is still PREPARING.' }
+    CHECKLIST_INCOMPLETE: { status: 422, when: 'checkedItems does not cover exactly the order lines.' }
+    WITHDRAW_NOT_ALLOWED: { status: 409, when: 'Withdrawing after pickup.' }
+    CASH_REQUIRED: { status: 422, when: 'Delivering a cash order without cashCollected.' }
+    COURIER_NOT_ASSIGNED: { status: 409, when: 'Restaurant handover without an assigned courier (Ordering side).' }
+
+  securitySchemes:
+    courierSession:
+      type: apiKey
+      in: cookie
+      name: __Host-dokoon_session

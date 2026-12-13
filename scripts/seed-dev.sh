@@ -358,6 +358,40 @@ SELECT setval('ordering.order_number_seq', GREATEST(
     (SELECT COALESCE(max(number::bigint), 1000) FROM ordering.orders)));
 
 DROP TABLE seed_orders;
+SQL
+    cat <<'SQL'
+-- E7: courier presence and two finished deliveries for the courier history page.
+CREATE TEMP TABLE dispatch_seed (content jsonb) ON COMMIT DROP;
+COPY dispatch_seed FROM STDIN;
+SQL
+    tr -d '\r\n' < deploy/db/seed/dispatch-dev.json
+    printf '\n\\.\n'
+    cat <<'SQL'
+INSERT INTO dispatch.courier_presence (user_id, online, location, located_at, fleet_id, active_job_id)
+SELECT user_row.id, (c.data->>'online')::boolean,
+       ST_SetSRID(ST_MakePoint((c.data->>'lng')::double precision, (c.data->>'lat')::double precision), 4326)::geography,
+       CURRENT_TIMESTAMP, NULL, NULL
+FROM dispatch_seed s
+CROSS JOIN LATERAL jsonb_array_elements(s.content->'couriers') AS c(data)
+JOIN identity.users user_row ON user_row.phone = c.data->>'phone'
+ON CONFLICT (user_id) DO UPDATE
+SET online = EXCLUDED.online, location = EXCLUDED.location, located_at = EXCLUDED.located_at;
+
+INSERT INTO dispatch.delivery_jobs (
+    id, order_id, status, stage, courier_user_id, fleet_id, wave, order_status, cash_order,
+    due_toman, earn_toman, cash_collected_toman, cash_mismatch, opened_at, assigned_at, delivered_at,
+    canceled_at, stuck_reported_at)
+SELECT (d.data->>'id')::uuid, (d.data->>'orderId')::uuid, 'delivered', NULL, user_row.id, NULL, 1, 'DELIVERED', true,
+       (d.data->>'cashCollected')::bigint, (d.data->>'earn')::bigint, (d.data->>'cashCollected')::bigint, false,
+       CURRENT_TIMESTAMP + ((d.data->>'atOffsetMinutes')::int - 20) * interval '1 minute',
+       CURRENT_TIMESTAMP + ((d.data->>'atOffsetMinutes')::int - 10) * interval '1 minute',
+       CURRENT_TIMESTAMP + (d.data->>'atOffsetMinutes')::int * interval '1 minute',
+       NULL, NULL
+FROM dispatch_seed s
+CROSS JOIN LATERAL jsonb_array_elements(s.content->'deliveries') AS d(data)
+JOIN identity.users user_row ON user_row.phone = d.data->>'courierPhone'
+WHERE d.data->>'status' = 'delivered'
+ON CONFLICT (id) DO NOTHING;
 COMMIT;
 SQL
 } | docker exec -i "$db_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d dokoon
