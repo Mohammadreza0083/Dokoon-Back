@@ -29,7 +29,7 @@ public sealed class OrderingTestData(ApiStackFixture fx)
         var customer = await fx.SignedInAsync(phone: phone);
         var userId = await Catalog.UserIdOfAsync(phone, ct);
         var address = await AddressAsync(customer, city.Center, ct);
-        return new CheckoutFixture(customer, manager, city, restaurant, food.Id, address, userId);
+        return new CheckoutFixture(customer, manager, city, restaurant, food.Id, address, userId, phone);
     }
 
     public static object AddressBody((double Lat, double Lng) point, string fullText = AddressText)
@@ -61,7 +61,8 @@ public sealed class OrderingTestData(ApiStackFixture fx)
     }
 }
 
-public sealed record CheckoutFixture(HttpClient Customer, HttpClient Manager, SeededCity City, Restaurant Restaurant, Guid FoodId, Guid AddressId, Guid CustomerId)
+public sealed record CheckoutFixture(HttpClient Customer, HttpClient Manager, SeededCity City, Restaurant Restaurant, Guid FoodId, Guid AddressId, Guid CustomerId,
+    string Phone = "")
 {
     public object Draft(Guid? addressId = null, long? clientPrice = null, string payMethod = "cash", string? promoCode = null)
         => new

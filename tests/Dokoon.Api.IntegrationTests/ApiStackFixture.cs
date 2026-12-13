@@ -10,6 +10,7 @@ using Dokoon.Modules.Geo.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
+using Dokoon.Tests.Fixtures;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -34,6 +35,8 @@ public sealed class ApiStackFixture : IAsyncLifetime
     private readonly PostgresFixture _db = new();
     private readonly RedisContainer _redis = new RedisBuilder("redis:7.4-alpine").Build();
     private readonly Dokoon.Modules.Media.IntegrationTests.SeaweedFixture _storage = new();
+
+    public StubGatewayHandler GatewayHandler { get; } = new();
 
     public StackApiFactory Api { get; private set; } = null!;
 
@@ -66,14 +69,14 @@ public sealed class ApiStackFixture : IAsyncLifetime
             ["Payments:CallbackBaseUrl"] = "https://api.example.test",
             ["Payments:ReturnUrl"] = "https://app.example.test/payment-return",
             ["Payments:AllowedReturnUrls:0"] = "https://app.example.test/payment-return",
-            ["Payments:Gateways:Zibal:Merchant"] = string.Empty,
-            ["Payments:Gateways:Zarinpal:MerchantId"] = string.Empty,
+            ["Payments:Gateways:Zibal:Merchant"] = "synthetic-zibal-merchant",
+            ["Payments:Gateways:Zarinpal:MerchantId"] = "synthetic-zarinpal-merchant",
             ["RateLimiting:Budgets:Upload"] = "100000",
             ["RateLimiting:Budgets:General"] = "100000",
             ["RateLimiting:Budgets:Public"] = "100000",
             ["RateLimiting:Budgets:Otp"] = "100000",
             ["RateLimiting:Budgets:Auth"] = "100000",
-        });
+        }, gatewayHandler: _ => new FixtureGatewayClientHandler(GatewayHandler));
     }
 
     private static async Task MigrateAsync(string owner)
@@ -95,9 +98,25 @@ public sealed class ApiStackFixture : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (Api is not null) await Api.DisposeAsync();
+        GatewayHandler.Dispose();
         await _redis.DisposeAsync();
         await _storage.DisposeAsync();
         await _db.DisposeAsync();
+    }
+
+    // Each named client owns its transport wrapper, while the fixture owns the shared script.
+    private sealed class FixtureGatewayClientHandler(StubGatewayHandler handler) : HttpMessageHandler
+    {
+        private readonly HttpMessageInvoker _transport = new(handler, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => _transport.SendAsync(request, cancellationToken);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _transport.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     public static string NewPhone()
@@ -150,7 +169,7 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
         {
             siblingSettings["Ordering:StreamTicketTtlSeconds"] = ticketTtlSeconds;
         }
-        return new StackApiFactory(siblingSettings, receiveOnly: true);
+        return new StackApiFactory(siblingSettings, receiveOnly: true, gatewayHandler: gatewayHandler);
     }
 
     internal StackApiFactory CreatePaymentApi(IReadOnlyDictionary<string, string?>? overrides,
@@ -162,7 +181,7 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
             foreach (var (key, value) in overrides) paymentSettings[key] = value;
         }
 
-        return new StackApiFactory(paymentSettings, configureServices: services, gatewayHandler: handler);
+        return new StackApiFactory(paymentSettings, configureServices: services, gatewayHandler: handler ?? gatewayHandler);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

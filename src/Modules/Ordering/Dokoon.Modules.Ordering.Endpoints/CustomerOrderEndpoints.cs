@@ -87,6 +87,20 @@ internal static class CustomerOrderEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        orders.MapPost("/{id:guid}/payment/retry", async (Guid id, ClaimsPrincipal user, ISender sender,
+                    CancellationToken ct)
+                => (await sender.Send(new RetryPaymentCommand(id, AccessClaims.UserIdOf(user)), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .AcceptIdempotencyKey()
+            .WithSummary("Retry the online payment of a pending order")
+            .Produces<PaymentInitDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         orders.MapGet("/{id:guid}/reorder", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ReorderQuery(AccessClaims.UserIdOf(user), id), ct))
                     .ToHttpResult(TypedResults.Ok))

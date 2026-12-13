@@ -8,6 +8,7 @@ public interface IPaymentGateway
     string Kind { get; }
     bool IsConfigured { get; }
     bool SupportsRefund { get; }
+    bool InquiryConfirmsAmount => true;
     Task<Result<GatewayStart>> StartAsync(GatewayStartRequest request, CancellationToken ct);
     GatewayCallback? ParseCallback(IReadOnlyDictionary<string, string> query);
     Task<Result<GatewayVerification>> VerifyAsync(GatewayVerifyRequest request, CancellationToken ct);
