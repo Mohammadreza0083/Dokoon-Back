@@ -25,7 +25,7 @@ internal static class OrderEndpoints
             .RequireIdempotencyKey()
             .WithTags(Tag)
             .WithSummary("Place a cash order")
-            .WithDescription("Server prices win. An invalid promo code places the order without a discount.")
+            .WithDescription("Server prices win. An invalid promo code places the order without a discount. fulfillment defaults to delivery; a pickup order needs no address and has no delivery fee.")
             .Produces<CreateOrderResultDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

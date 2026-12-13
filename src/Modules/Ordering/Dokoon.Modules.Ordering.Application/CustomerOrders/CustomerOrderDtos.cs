@@ -12,9 +12,11 @@ public sealed record CustomerOrderDto
     public string Status { get; init; } = string.Empty;
     public int Step { get; init; }
     public RestaurantCardDto Restaurant { get; init; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
+    public string? CourierMode { get; init; }
     public CustomerOrderCourierDto? Courier { get; init; }
     public IReadOnlyList<CustomerOrderLineDto> Lines { get; init; } = [];
-    public CustomerOrderAddressDto Address { get; init; } = new();
+    public CustomerOrderAddressDto? Address { get; init; } = new();
     public CustomerOrderRecipientDto Recipient { get; init; } = new();
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Note { get; init; }
     public string PayMethod { get; init; } = Order.Cash;
@@ -68,23 +70,27 @@ public static class CustomerOrderMapping
             Status = order.Status.ToContract(),
             Step = order.Step,
             Restaurant = restaurant,
+            Fulfillment = order.Fulfillment,
+            CourierMode = order.CourierMode,
             Courier = order.CourierUserId is null
                 ? null
                 : new CustomerOrderCourierDto(order.CourierName ?? string.Empty, order.CourierPhone ?? string.Empty),
             Lines = order.Lines.Select(line => new CustomerOrderLineDto(line.FoodId, line.Title, line.Qty, line.UnitPrice,
                 line.Total, line.Options.Select(option => new CustomerOrderOptionDto(option.Id, option.Title, option.PriceDelta)).ToArray()))
                 .ToArray(),
-            Address = new CustomerOrderAddressDto
-            {
-                Id = order.Address.Id,
-                Title = order.Address.Title,
-                FullText = order.Address.FullText,
-                Plaque = order.Address.Plate,
-                Unit = order.Address.Unit,
-                Location = new CustomerOrderLocationDto(order.Address.Location.Lat, order.Address.Location.Lng),
-                RecipientName = order.RecipientName,
-                RecipientPhone = order.RecipientPhone,
-            },
+            Address = order.Address is null || order.Fulfillment == Order.Pickup
+                ? null
+                : new CustomerOrderAddressDto
+                {
+                    Id = order.Address.Id,
+                    Title = order.Address.Title,
+                    FullText = order.Address.FullText,
+                    Plaque = order.Address.Plate,
+                    Unit = order.Address.Unit,
+                    Location = new CustomerOrderLocationDto(order.Address.Location.Lat, order.Address.Location.Lng),
+                    RecipientName = order.RecipientName,
+                    RecipientPhone = order.RecipientPhone,
+                },
             Recipient = new CustomerOrderRecipientDto(order.RecipientMode, order.RecipientName, order.RecipientPhone),
             Note = order.Note,
             PayMethod = order.PayMethod,

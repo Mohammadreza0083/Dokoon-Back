@@ -14,6 +14,8 @@ namespace Dokoon.Modules.Ordering.Endpoints;
 internal sealed record AcceptOrderInput(int PrepMinutes);
 internal sealed record ExtendOrderInput(int AddMinutes);
 internal sealed record RejectOrderInput(string ReasonId);
+internal sealed record ReadyOrderInput(string? Courier);
+internal sealed record DeliverRestaurantOrderInput(long? CashCollected);
 
 /// <summary>
 /// B-35. The restaurant id always comes from the signed-in manager, never from the client; every
@@ -108,16 +110,43 @@ internal static class RestaurantOrderEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
-        orders.MapPost("/{id:guid}/ready", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
-                => (await sender.Send(new MarkReadyOrderCommand(id, AccessClaims.UserIdOf(user)), ct))
-                    .ToHttpResult(ready => TypedResults.Ok(RestaurantOrderActionDto.From(ready))))
+        // The optional body is read by hand: a body-bound parameter would make the endpoint reject a
+        // request without a content type, and a no-body ready call must stay valid.
+        orders.MapPost("/{id:guid}/ready", async (Guid id, HttpRequest request, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+            {
+                var body = await ReadOptionalAsync<ReadyOrderInput>(request, ct);
+                return (await sender.Send(new MarkReadyOrderCommand(id, AccessClaims.UserIdOf(user), body?.Courier), ct))
+                    .ToHttpResult(ready => TypedResults.Ok(RestaurantOrderActionDto.From(ready)));
+            })
             .AcceptIdempotencyKey()
             .WithSummary("Mark a preparing order ready")
+            .WithDescription("The optional courier body picks who carries a delivery: dokoon (the platform) or own (the restaurant). Pickup never takes one; without a body the restaurant's defaultCourier setting decides.")
             .Produces<RestaurantOrderActionDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        orders.MapPost("/{id:guid}/delivered", async (Guid id, HttpRequest request, ClaimsPrincipal user,
+                ISender sender, CancellationToken ct) =>
+            {
+                var body = await ReadOptionalAsync<DeliverRestaurantOrderInput>(request, ct);
+                return (await sender.Send(new DeliverRestaurantOrderCommand(id, AccessClaims.UserIdOf(user), body?.CashCollected), ct))
+                    .ToHttpResult(order => TypedResults.Ok(order));
+            })
+            .AcceptIdempotencyKey()
+            .WithSummary("Mark a restaurant courier delivery complete")
+            .WithDescription("Only an ON_THE_WAY order that the restaurant carries with its own courier can be delivered. cashCollected closes a cash payment; it is ignored for an online payment.")
+            .Produces<RestaurantOrderDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         orders.MapPost("/{id:guid}/handover", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new HandOverOrderCommand(id, AccessClaims.UserIdOf(user)), ct))
@@ -129,5 +158,23 @@ internal static class RestaurantOrderEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+    }
+
+    /// <summary>An absent body is null, not an error: the body of ready and delivered is optional.</summary>
+    private static async Task<T?> ReadOptionalAsync<T>(HttpRequest request, CancellationToken ct) where T : class
+    {
+        if (request.ContentLength is 0 || string.IsNullOrEmpty(request.ContentType))
+        {
+            return null;
+        }
+
+        try
+        {
+            return await request.ReadFromJsonAsync<T>(ct);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new BadHttpRequestException("The request body is not valid JSON.");
+        }
     }
 }

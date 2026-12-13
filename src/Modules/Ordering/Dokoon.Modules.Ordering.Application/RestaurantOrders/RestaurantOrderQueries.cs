@@ -27,6 +27,8 @@ public sealed record RestaurantOrderDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PrepMinutes { get; init; }
     public DateTimeOffset AcceptDeadline { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? RejectReason { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CourierMode { get; init; }
     public RestaurantOrderCourierDto? Courier { get; init; }
 }
 
@@ -44,6 +46,9 @@ public sealed record RestaurantOrderActionDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PrepMinutes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? RejectReason { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CourierMode { get; init; }
+
     public static RestaurantOrderActionDto From(AcceptedOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
@@ -55,6 +60,8 @@ public sealed record RestaurantOrderActionDto
             EtaMax = order.EtaMax,
             PrepMinutes = order.PrepMinutes,
             RejectReason = order.RejectReason,
+            Fulfillment = order.Fulfillment,
+            CourierMode = order.CourierMode,
         };
     }
 }
@@ -102,7 +109,7 @@ public static class RestaurantOrderMapping
             PlacedAt = order.PlacedAt,
             CustomerName = order.RecipientName,
             CustomerPhoneMasked = RestaurantOrderText.MaskPhone(order.RecipientPhone),
-            AreaText = RestaurantOrderText.Area(order.Address.FullText),
+            AreaText = RestaurantOrderText.Area(order.Address?.FullText ?? string.Empty),
             Items = order.Lines.Select(line => new RestaurantOrderItemDto(line.Qty, line.Title,
                 string.Join(", ", line.Options.Select(option => option.Title)), line.Total)).ToArray(),
             Note = order.Note,
@@ -111,10 +118,14 @@ public static class RestaurantOrderMapping
             PrepMinutes = order.PrepMinutes,
             AcceptDeadline = order.AcceptDeadline,
             RejectReason = order.RejectReasonLabel,
-            Courier = order.CourierUserId is null
-                ? null
-                : new RestaurantOrderCourierDto(order.CourierName ?? string.Empty,
-                    order.CourierStage ?? Order.StageToRest, order.Status != OrderStatus.Delivered),
+            Fulfillment = order.Fulfillment,
+            CourierMode = order.CourierMode,
+            Courier = order.CourierMode == Order.CourierOwn
+                ? new RestaurantOrderCourierDto(null, Order.CourierOwn, false)
+                : order.CourierUserId is null
+                    ? null
+                    : new RestaurantOrderCourierDto(order.CourierName ?? string.Empty,
+                        order.CourierStage ?? Order.StageToRest, order.Status != OrderStatus.Delivered),
         };
     }
 }
@@ -207,4 +218,4 @@ public sealed class GetRestaurantOrderHandler(IRestaurantCatalog catalog, IResta
     }
 }
 
-public sealed record RestaurantOrderCourierDto(string Name, string StatusText, bool CanCall);
+public sealed record RestaurantOrderCourierDto(string? Name, string StatusText, bool CanCall);

@@ -12,7 +12,8 @@ namespace Dokoon.Modules.Ordering.Application.Checkout;
 public sealed record CheckoutLine(Guid FoodId, int Qty, IReadOnlyList<Guid> OptionIds, long? ClientUnitPrice = null);
 public sealed record RecipientDraft(string Mode, string? Name = null, string? Phone = null);
 public sealed record CheckoutDraft(Guid RestaurantId, Guid AddressId, IReadOnlyList<CheckoutLine> Lines,
-    string PayMethod, RecipientDraft? Recipient = null, string? Note = null, string? PromoCode = null);
+    string PayMethod, RecipientDraft? Recipient = null, string? Note = null, string? PromoCode = null,
+    string Fulfillment = Domain.Orders.Order.Delivery);
 public sealed record CheckoutQuote(PricedCart Cart, PromotionQuote Promo, int EtaMin, int EtaMax,
     IReadOnlyList<string> PayMethods, long MinOrder, long BelowMinBy);
 
@@ -31,7 +32,11 @@ public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckou
         When(query => query.Draft is not null, () =>
         {
             RuleFor(query => query.Draft.RestaurantId).NotEmpty();
-            RuleFor(query => query.Draft.AddressId).NotEmpty();
+            RuleFor(query => query.Draft.Fulfillment).Must(fulfillment => fulfillment is Domain.Orders.Order.Delivery or Domain.Orders.Order.Pickup)
+                .WithMessage("fulfillment must be delivery or pickup.");
+            RuleFor(query => query.Draft.AddressId).NotEmpty()
+                .When(query => query.Draft.Fulfillment != Domain.Orders.Order.Pickup)
+                .WithMessage("addressId is required for delivery.");
             RuleFor(query => query.Draft.Lines).Must(lines => lines is { Count: >= 1 and <= MaxLines });
             RuleForEach(query => query.Draft.Lines).ChildRules(line =>
             {

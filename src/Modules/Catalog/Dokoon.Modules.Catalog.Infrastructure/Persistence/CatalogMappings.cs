@@ -21,6 +21,7 @@ internal sealed class RestaurantConfiguration : IEntityTypeConfiguration<Restaur
         builder.Property(r => r.AddressText).HasMaxLength(Restaurant.AddressMaxLength);
         builder.Property(r => r.Phone).HasMaxLength(32);
         builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(r => r.DefaultCourier).HasMaxLength(16).HasDefaultValue("dokoon");
         builder.Property(r => r.CommissionPercent).HasPrecision(5, 2);
         builder.Ignore(r => r.Location);
         builder.Ignore(r => r.IsVisibleToCustomers);

@@ -19,7 +19,7 @@ public interface IManagedRestaurants
 public sealed record RestaurantProfileInput(string? Name, string? Address, double? Lat, double? Lng);
 public sealed record RestaurantOpenInput(bool? Open);
 public sealed record RestaurantHourInput(int? Day, bool? Open, string? From, string? To);
-public sealed record RestaurantSettingsInput(bool? AllowCash, bool? AllowExtras, int? EtaMin, int? EtaMax);
+public sealed record RestaurantSettingsInput(bool? AllowCash, bool? AllowExtras, int? EtaMin, int? EtaMax, string? DefaultCourier = null);
 
 public sealed record RestaurantProfileDto(Guid Id, string Name, string PhoneMasked, string Address, double Lat, double Lng,
     double Rating, int ReviewCount, bool Open, decimal CommissionPercent,
@@ -27,7 +27,9 @@ public sealed record RestaurantProfileDto(Guid Id, string Name, string PhoneMask
     bool PendingShebaChange);
 public sealed record RestaurantOpenDto(bool Open);
 public sealed record RestaurantHourDto(int Day, bool Open, string? From, string? To);
-public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int EtaMin, int EtaMax, int AcceptTimeoutSec);
+public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int EtaMin, int EtaMax, int AcceptTimeoutSec,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DefaultCourier = null);
 
 public sealed record GetPanelProfileQuery(Guid ManagerId) : IQuery<Result<RestaurantProfileDto>>;
 public sealed record UpdatePanelProfileCommand(Guid ManagerId, RestaurantProfileInput Input) : ICommand<Result<RestaurantProfileDto>>;
@@ -90,6 +92,8 @@ public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestau
         RuleFor(q => q.Input.AllowExtras).NotNull();
         RuleFor(q => q.Input.EtaMin).NotNull();
         RuleFor(q => q.Input.EtaMax).NotNull();
+        RuleFor(q => q.Input.DefaultCourier).Must(courier => courier is null or "dokoon" or "own")
+            .WithMessage("defaultCourier must be dokoon or own.");
     }
 }
 
@@ -181,7 +185,8 @@ public sealed class PanelHandlers(
         }
 
         var input = command.Input;
-        var updated = restaurant.UpdateSettings(input.AllowCash!.Value, input.AllowExtras!.Value, input.EtaMin!.Value, input.EtaMax!.Value);
+        var updated = restaurant.UpdateSettings(input.AllowCash!.Value, input.AllowExtras!.Value, input.EtaMin!.Value,
+            input.EtaMax!.Value, input.DefaultCourier);
         return updated.IsSuccess ? Settings(restaurant) : updated.Error;
     }
 
@@ -196,7 +201,8 @@ public sealed class PanelHandlers(
     }
 
     private RestaurantSettingsDto Settings(Restaurant restaurant)
-        => new(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax, orderPolicy.AcceptTimeoutSec);
+        => new(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax,
+            orderPolicy.AcceptTimeoutSec, restaurant.DefaultCourier);
 
     private static RestaurantHourDto[] Hours(WeeklySchedule schedule)
         => schedule.Days.Select(day => new RestaurantHourDto(day.Day, day.Open,

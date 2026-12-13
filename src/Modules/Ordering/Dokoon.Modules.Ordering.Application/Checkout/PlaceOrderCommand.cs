@@ -11,10 +11,11 @@ namespace Dokoon.Modules.Ordering.Application.Checkout;
 
 public sealed record PlacedOrder(Guid Id, string Number, string Status, int Step, long Discount, long Total,
     DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline, long ItemsTotal = 0, long DeliveryFee = 0,
-    string PayMethod = Order.Cash, string PaymentStatus = Order.CashDue, int EtaMin = 0, int EtaMax = 0);
+    string PayMethod = Order.Cash, string PaymentStatus = Order.CashDue, int EtaMin = 0, int EtaMax = 0,
+    string? Fulfillment = null, string? CourierMode = null);
 
 public sealed record EvaluatedCheckout(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant,
-    RestaurantOrderInfo RestaurantDetails, CustomerAddressSnapshot Address);
+    RestaurantOrderInfo RestaurantDetails, CustomerAddressSnapshot? Address);
 
 public interface IOrderCheckoutEvaluator
 {
@@ -39,7 +40,11 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
         When(command => command.Draft is not null, () =>
         {
             RuleFor(command => command.Draft.RestaurantId).NotEmpty();
-            RuleFor(command => command.Draft.AddressId).NotEmpty();
+            RuleFor(command => command.Draft.Fulfillment).Must(fulfillment => fulfillment is Order.Delivery or Order.Pickup)
+                .WithMessage("fulfillment must be delivery or pickup.");
+            RuleFor(command => command.Draft.AddressId).NotEmpty()
+                .When(command => command.Draft.Fulfillment != Order.Pickup)
+                .WithMessage("addressId is required for delivery.");
             RuleFor(command => command.Draft.Lines)
                 .Must(lines => lines is { Count: >= 1 and <= QuoteCheckoutQueryValidator.MaxLines });
             RuleForEach(command => command.Draft.Lines).ChildRules(line =>
@@ -93,7 +98,10 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
             return OrderingErrors.PayMethodUnavailable;
         }
 
-        var recipient = CheckoutEvaluation.Recipient(command.Draft.Recipient, value.Address);
+        var recipient = command.Draft.Fulfillment == Order.Pickup
+            ? Result<(string Name, string Phone, string Mode)>.Success(
+                (value.Address?.RecipientName ?? string.Empty, value.Address?.RecipientPhone ?? string.Empty, "self"))
+            : CheckoutEvaluation.Recipient(command.Draft.Recipient, value.Address!);
         if (recipient.IsFailure)
         {
             return recipient.Error;
@@ -103,17 +111,23 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
         var deadline = now.AddSeconds(deadlinePolicy.AcceptTimeoutSec);
         var number = await orders.NextNumberAsync(cancellationToken);
         var address = value.Address;
+        // Pickup has no delivery address, but the order row keeps non-null address columns: a
+        // placeholder anchored at the restaurant is stored and hidden from the customer DTO.
+        var orderAddress = address is null
+            ? new OrderAddress(Guid.Empty, "Pickup", "Pickup", null, null, value.Restaurant.Location, value.Restaurant.CityId)
+            : new OrderAddress(address.Id, address.Title, address.FullText, address.Plaque, address.Unit, address.Location, address.CityId);
         var placement = new OrderPlacement(number, command.UserId, value.Restaurant.Id, value.RestaurantDetails.Name,
             value.Restaurant.Location, value.Restaurant.CommissionPercent,
-            new OrderAddress(address.Id, address.Title, address.FullText, address.Plaque, address.Unit, address.Location, address.CityId),
+            orderAddress,
             recipient.Value.Name, recipient.Value.Phone, recipient.Value.Mode,
             quote.Cart.Lines.Select(line => new OrderLine(line.FoodId, line.Title, line.Qty, line.UnitPrice, line.Total,
                 (line.Options ?? []).Select(option => new OrderOption(option.Id, option.Title, option.PriceDelta)).ToArray())).ToArray(),
             quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, quote.Cart.Discount, quote.Cart.Total,
-            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline, command.Draft.PayMethod);
+            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline, command.Draft.PayMethod,
+            Fulfillment: command.Draft.Fulfillment);
         var id = await orders.AddAsync(placement, cancellationToken);
         return new PlacedOrder(id, number, OrderStatus.Placed.ToContract(), 0, quote.Cart.Discount, quote.Cart.Total,
             now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Cash, Order.CashDue,
-            value.Restaurant.EtaMin, value.Restaurant.EtaMax);
+            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Fulfillment, CourierMode: null);
     }
 }
