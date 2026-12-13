@@ -7,6 +7,7 @@ using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Dispatch.Application.Abstractions;
 using Dokoon.Modules.Dispatch.Application.Presence;
 using Dokoon.Modules.Dispatch.Application.Realtime;
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Dispatch.Domain;
 using Dokoon.Modules.Dispatch.Infrastructure;
 using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
@@ -52,7 +53,8 @@ public sealed class DispatchModule : IModule
             .AddScheme<AuthenticationSchemeOptions, CourierStreamAuthentication>(
                 CourierStreamAuthentication.SchemeName, null);
         services.AddScoped<ICourierPresenceStore, CourierPresenceStore>();
-        services.AddScoped<IDeliveryJobStore, DeliveryJobStore>();
+        services.AddScoped<DeliveryJobStore>();
+        services.AddScoped<IDeliveryJobStore>(sp => sp.GetRequiredService<DeliveryJobStore>());
         services.AddScoped<INearbyCouriers, NearbyCouriers>();
         services.AddScoped<ICourierNotifier, CourierRealtimeNotifier>();
         services.AddScoped<ICourierEarningPolicy, DefaultEarningPolicy>();
@@ -62,6 +64,8 @@ public sealed class DispatchModule : IModule
         services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>>(sp => sp.GetRequiredService<OrderEventConsumers>());
         services.AddScoped<IIntegrationEventConsumer<OrderCanceled>>(sp => sp.GetRequiredService<OrderEventConsumers>());
         services.AddScoped<IIntegrationEventConsumer<OrderExpired>>(sp => sp.GetRequiredService<OrderEventConsumers>());
+
+        services.AddScoped<IIntegrationEventConsumer<DeliveryStageChanged>>(sp => sp.GetRequiredService<OrderEventConsumers>());
 
         services.AddHostedService<OfferWaveScheduler>();
     }

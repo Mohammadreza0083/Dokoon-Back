@@ -163,8 +163,13 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
 
     /// <summary>Raises the assignment event the outbox publishes; Accept itself stays event-free.</summary>
     public void AnnounceAssignment(Guid eventId, DateTimeOffset now, Guid? fleetId, string courierName, string courierPhone)
-        => Raise(new CourierAssigned(eventId, now, OrderId, CourierUserId ?? throw new InvalidOperationException("No courier assigned."),
+    {
+        FleetId = fleetId;
+        Raise(new CourierAssigned(eventId, now, OrderId, CourierUserId ?? throw new InvalidOperationException("No courier assigned."),
             fleetId, courierName, courierPhone));
+    }
+
+    public void RestoreFleet(Guid? fleetId) => FleetId ??= fleetId;
 
     /// <summary>Records the stuck report once; true when this call raised it.</summary>
     public bool ReportStuck(Guid eventId, DateTimeOffset now)
@@ -179,11 +184,119 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         return true;
     }
 
-    public Result Advance(DeliveryStage target, IReadOnlyCollection<Guid> checkedItems, IReadOnlyCollection<Guid> allLineIds,
-        string orderStatus, DateTimeOffset now) => throw new NotImplementedException();
+    public DeliveryIssue ReportIssue(string kind, string? reason, DateTimeOffset now)
+    {
+        var courierUserId = CourierUserId!.Value;
+        Raise(new DeliveryIssueReported(Ids.New(), now, OrderId, courierUserId, kind, reason));
+        return new DeliveryIssue(Id, courierUserId, kind, reason, now);
+    }
 
-    public Result Withdraw(Guid courierUserId, string reason, DateTimeOffset now) => throw new NotImplementedException();
+    public Result Advance(DeliveryStage target, IReadOnlyCollection<Guid> checkedItems, IReadOnlyCollection<Guid> allLineIds,
+        string orderStatus, DateTimeOffset now)
+    {
+        if (Status != JobStatus.Assigned || Stage is null)
+        {
+            return DispatchErrors.StageInvalid;
+        }
+
+        if (Stage == target)
+        {
+            return Result.Success();
+        }
+
+        var next = Stage.Value switch
+        {
+            DeliveryStage.ToRest => DeliveryStage.Pickup,
+            DeliveryStage.Pickup => DeliveryStage.ToCust,
+            DeliveryStage.ToCust => DeliveryStage.Handover,
+            _ => (DeliveryStage?)null,
+        };
+        if (next != target)
+        {
+            return DispatchErrors.StageInvalid;
+        }
+
+        if (target == DeliveryStage.ToCust)
+        {
+            if (orderStatus is not ("READY" or "ON_THE_WAY"))
+            {
+                return DispatchErrors.OrderNotReady;
+            }
+
+            var checkedSet = checkedItems.ToHashSet();
+            var lineSet = allLineIds.ToHashSet();
+            if (!lineSet.IsSubsetOf(checkedSet) || !checkedSet.IsSubsetOf(lineSet))
+            {
+                return DispatchErrors.ChecklistIncomplete;
+            }
+        }
+
+        Stage = target;
+        var courierUserId = CourierUserId!.Value;
+        Raise(new DeliveryStageChanged(Ids.New(), now, OrderId, courierUserId, StageText(target)));
+        if (target == DeliveryStage.ToCust)
+        {
+            Raise(new DeliveryPickedUp(Ids.New(), now, OrderId, courierUserId));
+        }
+
+        return Result.Success();
+    }
+
+    public Result Withdraw(Guid courierUserId, string reason, DateTimeOffset now)
+    {
+        if (Status != JobStatus.Assigned || CourierUserId != courierUserId)
+        {
+            return DispatchErrors.StageInvalid;
+        }
+
+        if (Stage is DeliveryStage.ToCust or DeliveryStage.Handover)
+        {
+            return DispatchErrors.WithdrawNotAllowed;
+        }
+
+        _offers.SingleOrDefault(offer => offer.CourierUserId == courierUserId && offer.Status == OfferStatus.Accepted)
+            ?.Withdraw(now);
+        Status = JobStatus.Offering;
+        Stage = null;
+        CourierUserId = null;
+        Raise(new CourierReleased(Ids.New(), now, OrderId, courierUserId, "withdraw"));
+        return Result.Success();
+    }
 
     public Result<DeliveryOutcome> Deliver(Guid courierUserId, long? cashCollected, DateTimeOffset now)
-        => throw new NotImplementedException();
+    {
+        if (Status == JobStatus.Delivered)
+        {
+            return CourierUserId == courierUserId
+                ? new DeliveryOutcome(EarnToman, CashMismatch)
+                : DispatchErrors.StageInvalid;
+        }
+
+        if (Status != JobStatus.Assigned || CourierUserId != courierUserId || Stage != DeliveryStage.Handover)
+        {
+            return DispatchErrors.StageInvalid;
+        }
+
+        if (CashOrder && cashCollected is null)
+        {
+            return DispatchErrors.CashRequired;
+        }
+
+        CashCollectedToman = CashOrder ? cashCollected : null;
+        CashMismatch = CashOrder && cashCollected != DueToman;
+        Status = JobStatus.Delivered;
+        DeliveredAt = now;
+        Raise(new DeliveryCompleted(Ids.New(), now, OrderId, courierUserId, FleetId, CashOrder, DueToman,
+            CashCollectedToman, CashMismatch, EarnToman));
+        return new DeliveryOutcome(EarnToman, CashMismatch);
+    }
+
+    private static string StageText(DeliveryStage stage) => stage switch
+    {
+        DeliveryStage.ToRest => "toRest",
+        DeliveryStage.Pickup => "pickup",
+        DeliveryStage.ToCust => "toCust",
+        DeliveryStage.Handover => "handover",
+        _ => throw new ArgumentOutOfRangeException(nameof(stage)),
+    };
 }

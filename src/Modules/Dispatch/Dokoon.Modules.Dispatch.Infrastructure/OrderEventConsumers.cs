@@ -1,6 +1,10 @@
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.Modules.Dispatch.Application.Abstractions;
+using Dokoon.Modules.Dispatch.Application.Active;
+using Dokoon.Modules.Dispatch.Application.Presence;
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
+using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 using Dokoon.Modules.Ordering.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -14,7 +18,9 @@ namespace Dokoon.Modules.Dispatch.Infrastructure;
 /// its offers when the order is rejected, canceled or expired.
 /// </summary>
 public sealed partial class OrderEventConsumers(
-    IDeliveryJobStore jobs,
+    DeliveryJobStore jobs,
+    DispatchDbContext db,
+    ICourierPresenceStore presence,
     IOrderDispatchInfo orders,
     ICourierEarningPolicy earnings,
     OfferWaves waves,
@@ -23,7 +29,8 @@ public sealed partial class OrderEventConsumers(
     ILogger<OrderEventConsumers> logger) :
     IIntegrationEventConsumer<OrderStatusChanged>,
     IIntegrationEventConsumer<OrderCanceled>,
-    IIntegrationEventConsumer<OrderExpired>
+    IIntegrationEventConsumer<OrderExpired>,
+    IIntegrationEventConsumer<DeliveryStageChanged>
 {
     private const string Delivery = "delivery";
     private const string CourierDokoon = "dokoon";
@@ -33,7 +40,8 @@ public sealed partial class OrderEventConsumers(
     public async Task HandleAsync(OrderStatusChanged integrationEvent, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var job = await jobs.GetAsync(integrationEvent.OrderId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var job = await jobs.LockByOrderIdAsync(integrationEvent.OrderId, ct);
         if (job is null)
         {
             if (integrationEvent.Status != Ready)
@@ -54,6 +62,7 @@ public sealed partial class OrderEventConsumers(
             try
             {
                 await jobs.SaveAsync(ct);
+                await transaction.CommitAsync(ct);
             }
             catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
@@ -70,14 +79,22 @@ public sealed partial class OrderEventConsumers(
             return;
         }
 
-        job.MirrorOrderStatus(integrationEvent.Status);
-        if (integrationEvent.Status == Rejected)
+        if (integrationEvent.Status == Rejected && job.Status is not (JobStatus.Canceled or JobStatus.Delivered))
         {
-            await CancelAsync(job, now, ct);
+            var pending = await CancelAsync(job, now, ct);
+            await transaction.CommitAsync(ct);
+            await NotifyCancellationAsync(job, pending, ct);
             return;
         }
 
+        var statusChanged = job.OrderStatus != integrationEvent.Status;
+        job.MirrorOrderStatus(integrationEvent.Status);
         await jobs.SaveAsync(ct);
+        await transaction.CommitAsync(ct);
+        if (statusChanged && job.Status == JobStatus.Assigned)
+        {
+            await PublishActiveAsync(job.OrderId, job.CourierUserId!.Value, ct);
+        }
     }
 
     public Task HandleAsync(OrderCanceled integrationEvent, CancellationToken ct) => CancelOrderAsync(integrationEvent.OrderId, ct);
@@ -86,29 +103,53 @@ public sealed partial class OrderEventConsumers(
 
     private async Task CancelOrderAsync(Guid orderId, CancellationToken ct)
     {
-        var job = await jobs.GetAsync(orderId, ct);
-        if (job is null)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var job = await jobs.LockByOrderIdAsync(orderId, ct);
+        if (job is null || job.Status is JobStatus.Canceled or JobStatus.Delivered)
         {
             return;
         }
 
-        await CancelAsync(job, clock.GetUtcNow(), ct);
+        var pending = await CancelAsync(job, clock.GetUtcNow(), ct);
+        await transaction.CommitAsync(ct);
+        await NotifyCancellationAsync(job, pending, ct);
     }
 
-    private async Task CancelAsync(DeliveryJob job, DateTimeOffset now, CancellationToken ct)
+    private async Task<DeliveryOffer[]> CancelAsync(DeliveryJob job, DateTimeOffset now, CancellationToken ct)
     {
-        if (job.Status is JobStatus.Canceled or JobStatus.Delivered)
+        var pending = job.Offers.Where(offer => offer.Status == OfferStatus.Pending).ToArray();
+        if (job.Status == JobStatus.Assigned && job.CourierUserId is { } courierId)
         {
-            return;
+            await presence.FreeJobAsync(courierId, job.Id, ct);
         }
 
-        var pending = job.Offers.Where(offer => offer.Status == OfferStatus.Pending)
-            .Select(offer => (offer.CourierUserId, offer.Id)).ToArray();
         job.Cancel(now);
         await jobs.SaveAsync(ct);
-        foreach (var (courierUserId, offerId) in pending)
+        return pending;
+    }
+
+    private async Task NotifyCancellationAsync(DeliveryJob job, DeliveryOffer[] pending, CancellationToken ct)
+    {
+        foreach (var offer in pending)
         {
-            await notifier.OfferRevokedAsync(courierUserId, offerId, "cancelled", ct);
+            await notifier.OfferRevokedAsync(offer.CourierUserId, offer.Id, "cancelled", ct);
+        }
+
+        if (job.CourierUserId is { } courierId)
+        {
+            await notifier.ActiveOrderChangedAsync(courierId, "order.cancelled", new { orderId = job.OrderId }, ct);
+        }
+    }
+
+    public Task HandleAsync(DeliveryStageChanged integrationEvent, CancellationToken ct)
+        => PublishActiveAsync(integrationEvent.OrderId, integrationEvent.CourierUserId, ct);
+
+    private async Task PublishActiveAsync(Guid orderId, Guid courierId, CancellationToken ct)
+    {
+        var fresh = await jobs.ReadAssignedForCourierAsync(orderId, courierId, ct);
+        if (fresh is not null && await orders.GetAsync(orderId, ct) is { } order)
+        {
+            await notifier.ActiveOrderChangedAsync(courierId, "order.updated", fresh.ToActiveOrder(order), ct);
         }
     }
 
