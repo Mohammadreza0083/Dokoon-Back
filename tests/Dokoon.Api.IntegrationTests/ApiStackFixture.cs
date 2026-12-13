@@ -4,8 +4,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dokoon.Api.Tests.Infrastructure;
 using Dokoon.BuildingBlocks.Infrastructure.IntegrationTests;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 using Dokoon.Modules.Geo.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -72,8 +75,8 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var customers = Dokoon.Modules.Customers.Infrastructure.Persistence.CustomersDbContext.Create(owner)) await customers.Database.MigrateAsync();
         await using (var catalog = Dokoon.Modules.Catalog.Infrastructure.Persistence.CatalogDbContext.Create(owner)) await catalog.Database.MigrateAsync();
         await using (var onboarding = Dokoon.Modules.Onboarding.Infrastructure.Persistence.OnboardingDbContext.Create(owner)) await onboarding.Database.MigrateAsync();
-        await using var ordering = Dokoon.Modules.Ordering.Infrastructure.Persistence.OrderingDbContext.Create(owner);
-        if (ordering.Database.GetMigrations().Any()) await ordering.Database.MigrateAsync();
+        await using (var ordering = OrderingDbContext.Create(owner)) await ordering.Database.MigrateAsync();
+        await using (var dispatch = DispatchDbContext.Create(owner)) await dispatch.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -144,9 +147,9 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
             if (receiveOnly)
             {
                 // The cross-instance receiver must never dispatch the writer's outbox row itself.
-                var dispatcher = typeof(Dokoon.BuildingBlocks.Infrastructure.Outbox.OutboxDispatcher<Dokoon.Modules.Ordering.Infrastructure.Persistence.OrderingDbContext>);
+                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>)];
                 foreach (var descriptor in s.Where(service => service.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
-                    && (service.ImplementationType == dispatcher || service.ImplementationFactory?.Method.ReturnType == dispatcher)).ToArray())
+                    && (dispatchers.Contains(service.ImplementationType) || dispatchers.Contains(service.ImplementationFactory?.Method.ReturnType))).ToArray())
                     s.Remove(descriptor);
             }
             s.AddSingleton<ILogEventSink>(Logs);

@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Realtime;
 using Dokoon.Modules.Ordering.Application.Realtime;
 using Dokoon.Modules.Ordering.Contracts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Dokoon.Modules.Ordering.Infrastructure.Realtime;
 
@@ -13,7 +14,9 @@ public static class OrderingRealtimeRegistration
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddDokoonRealtime();
-        services.AddSingleton<IStreamTicketStore, StreamTicketStore>();
+        services.TryAddSingleton<Dokoon.BuildingBlocks.Infrastructure.Realtime.IStreamTicketStore,
+            Dokoon.BuildingBlocks.Infrastructure.Realtime.StreamTicketStore>();
+        services.AddSingleton<Dokoon.Modules.Ordering.Application.Realtime.IStreamTicketStore, RestaurantStreamTicketStore>();
         services.AddSingleton<IOrderStreamSource, OrderStreamSource>();
         services.AddScoped<IOrderStreamReader, OrderStreamReader>();
         services.AddScoped<OrderRealtimePublisher>();

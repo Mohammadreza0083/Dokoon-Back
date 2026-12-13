@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Dokoon.Modules.Dispatch.Infrastructure/Dokoon.Modules.Dispatch.Infrastructure.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Dokoon.Modules.Dispatch.Application/Dokoon.Modules.Dispatch.Application.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Web/Dokoon.BuildingBlocks.Web.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,37 +1,21 @@
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using Dokoon.Modules.Ordering.Application.Realtime;
-using StackExchange.Redis;
+using SharedTickets = Dokoon.BuildingBlocks.Infrastructure.Realtime;
 
 namespace Dokoon.Modules.Ordering.Infrastructure.Realtime;
 
 /// <summary>
-/// Tickets are short-lived bearer values in Redis, stored only as their SHA-256 hash and deleted on
-/// first use (GETDEL), so a leaked store never yields a usable ticket and a replay upgrades nothing.
+/// Adapts the shared audience-aware ticket store to the restaurant stream port: Ordering always
+/// speaks as the <c>restaurant</c> audience, with the restaurant as the ticket's scope.
 /// </summary>
-internal sealed class StreamTicketStore(IConnectionMultiplexer redis) : IStreamTicketStore
+internal sealed class RestaurantStreamTicketStore(SharedTickets.IStreamTicketStore tickets) : IStreamTicketStore
 {
-    private const string Prefix = "rt:ticket:";
-    private const int TicketBytes = 32;
+    private const string Audience = "restaurant";
 
-    public async Task<string> IssueAsync(Guid userId, Guid restaurantId, TimeSpan ttl, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var ticket = Convert.ToBase64String(RandomNumberGenerator.GetBytes(TicketBytes))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        await redis.GetDatabase().StringSetAsync(Prefix + Hash(ticket),
-            JsonSerializer.Serialize(new StreamTicketClaim(userId, restaurantId)), ttl);
-        return ticket;
-    }
+    public Task<string> IssueAsync(Guid userId, Guid restaurantId, TimeSpan ttl, CancellationToken ct)
+        => tickets.IssueAsync(Audience, userId, restaurantId, ttl, ct);
 
     public async Task<StreamTicketClaim?> ClaimAsync(string ticket, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var value = await redis.GetDatabase().StringGetDeleteAsync(Prefix + Hash(ticket));
-        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<StreamTicketClaim>(value.ToString());
-    }
-
-    private static string Hash(string ticket)
-        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket)));
+        => await tickets.ClaimAsync(Audience, ticket, ct) is { } claim
+            ? new StreamTicketClaim(claim.UserId, claim.ScopeId)
+            : null;
 }

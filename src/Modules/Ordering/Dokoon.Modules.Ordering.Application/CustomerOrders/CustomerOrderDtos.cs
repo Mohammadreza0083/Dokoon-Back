@@ -12,7 +12,7 @@ public sealed record CustomerOrderDto
     public string Status { get; init; } = string.Empty;
     public int Step { get; init; }
     public RestaurantCardDto Restaurant { get; init; } = new();
-    public object? Courier { get; init; }
+    public CustomerOrderCourierDto? Courier { get; init; }
     public IReadOnlyList<CustomerOrderLineDto> Lines { get; init; } = [];
     public CustomerOrderAddressDto Address { get; init; } = new();
     public CustomerOrderRecipientDto Recipient { get; init; } = new();
@@ -68,7 +68,9 @@ public static class CustomerOrderMapping
             Status = order.Status.ToContract(),
             Step = order.Step,
             Restaurant = restaurant,
-            Courier = null,
+            Courier = order.CourierUserId is null
+                ? null
+                : new CustomerOrderCourierDto(order.CourierName ?? string.Empty, order.CourierPhone ?? string.Empty),
             Lines = order.Lines.Select(line => new CustomerOrderLineDto(line.FoodId, line.Title, line.Qty, line.UnitPrice,
                 line.Total, line.Options.Select(option => new CustomerOrderOptionDto(option.Id, option.Title, option.PriceDelta)).ToArray()))
                 .ToArray(),
@@ -103,3 +105,5 @@ public static class CustomerOrderMapping
             CanCancel: change.Status == OrderStatus.Placed);
     }
 }
+
+public sealed record CustomerOrderCourierDto(string Name, string Phone);

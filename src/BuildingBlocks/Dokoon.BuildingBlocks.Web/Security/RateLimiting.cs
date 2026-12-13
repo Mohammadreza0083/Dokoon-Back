@@ -13,6 +13,7 @@ namespace Dokoon.BuildingBlocks.Web.Security;
 
 public static class RateLimitPolicies
 {
+    public const string CourierLocation = "courier-location";
     public const string General = "general";
     public const string Public = "public";
     public const string Otp = "otp";

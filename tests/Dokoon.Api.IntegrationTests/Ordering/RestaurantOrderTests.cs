@@ -51,7 +51,7 @@ public sealed class RestaurantOrderTests(ApiStackFixture fx) : IClassFixture<Api
     }
 
     [Fact]
-    public async Task Accept_extend_ready_and_handover_are_visible_to_the_customer()
+    public async Task Accept_extend_and_ready_are_visible_to_the_customer_and_handover_requires_a_courier()
     {
         var data = await _data.CheckoutAsync(Ct);
         var order = await PersistedOrderTestData.SeedAsync(fx, data, OrderStatus.Placed, Now, Ct);
@@ -69,7 +69,21 @@ public sealed class RestaurantOrderTests(ApiStackFixture fx) : IClassFixture<Api
 
         await ActionAsync(data.Manager, order.Id, "ready", new { });
         await CustomerDetailAsync(data, order.Id, "READY", 2);
+        using var handover = await data.Manager.PostAsJsonAsync($"{Path}/{order.Id}/handover", new { }, Ct);
+        await OrderingTestData.ErrorAsync(handover, HttpStatusCode.Conflict, "COURIER_NOT_ASSIGNED", Ct);
+        await CustomerDetailAsync(data, order.Id, "READY", 2);
+    }
+
+    [Fact]
+    public async Task Handover_with_an_assigned_courier_is_visible_to_the_customer()
+    {
+        var data = await _data.CheckoutAsync(Ct);
+        var now = Now;
+        var order = await PersistedOrderTestData.SeedAsync(fx, data, OrderStatus.Ready, now, Ct);
+        await DispatchConsumerTests.PublishAsync(fx, DispatchConsumerTests.Assigned(order.Id, now.AddSeconds(3)), Ct);
+
         await ActionAsync(data.Manager, order.Id, "handover", new { });
+
         await CustomerDetailAsync(data, order.Id, "ON_THE_WAY", 3);
     }
 

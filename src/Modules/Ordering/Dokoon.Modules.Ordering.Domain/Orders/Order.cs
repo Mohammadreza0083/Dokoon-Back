@@ -260,11 +260,107 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    public const string StageToRest = "toRest";
+    public const string StagePickup = "pickup";
+    public const string StageToCust = "toCust";
+    public const string StageHandover = "handover";
+
+    public Guid? CourierUserId { get; private set; }
+    public string? CourierName { get; private set; }
+    public string? CourierPhone { get; private set; }
+
+    /// <summary>The dispatch stage the restaurant sees while the courier is on the order.</summary>
+    public string? CourierStage { get; private set; }
+
+    /// <summary>Dispatch assigned a courier: only while the order is being prepared or waiting at the restaurant.</summary>
+    public Result AssignCourier(Guid courierUserId, string name, string phone, DateTimeOffset now)
+    {
+        if (Status is not (OrderStatus.Preparing or OrderStatus.Ready))
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        if (CourierUserId == courierUserId)
+        {
+            return Result.Success();
+        }
+
+        CourierUserId = courierUserId;
+        CourierName = name;
+        CourierPhone = phone;
+        Record(Status, Status, ActorCourier, now);
+        return Result.Success();
+    }
+
+    /// <summary>The courier withdrew or the assignment was undone; the order keeps its status.</summary>
+    public Result ReleaseCourier(DateTimeOffset now)
+    {
+        if (CourierUserId is null && CourierName is null && CourierPhone is null && CourierStage is null)
+        {
+            return Result.Success();
+        }
+
+        CourierUserId = null;
+        CourierName = null;
+        CourierPhone = null;
+        CourierStage = null;
+        Record(Status, Status, ActorCourier, now);
+        return Result.Success();
+    }
+
+    /// <summary>Mirrors the dispatch stage for the restaurant's status text; the order status does not move.</summary>
+    public Result SetCourierStage(string stage, DateTimeOffset now)
+    {
+        if (CourierUserId is null)
+        {
+            return OrderingErrors.CourierNotAssigned;
+        }
+
+        if (stage is not (StageToRest or StagePickup or StageToCust or StageHandover))
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        CourierStage = stage;
+        return Result.Success();
+    }
+
+    /// <summary>The courier took the order from the restaurant: Ready becomes OnTheWay; repeating it is a no-op.</summary>
+    public Result PickUpByCourier(DateTimeOffset now)
+    {
+        if (Status == OrderStatus.OnTheWay)
+        {
+            return Result.Success();
+        }
+
+        if (Status != OrderStatus.Ready)
+        {
+            return OrderingErrors.OrderStateConflict;
+        }
+
+        if (CourierUserId is null)
+        {
+            return OrderingErrors.CourierNotAssigned;
+        }
+
+        Record(OrderStatus.Ready, OrderStatus.OnTheWay, ActorCourier, now);
+        Status = OrderStatus.OnTheWay;
+        HandedOverAt = now;
+        Step = 3;
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
     public Result HandOver(DateTimeOffset now)
     {
         if (Status != OrderStatus.Ready)
         {
             return OrderingErrors.OrderStateConflict;
+        }
+
+        if (CourierUserId is null)
+        {
+            return OrderingErrors.CourierNotAssigned;
         }
 
         Record(OrderStatus.Ready, OrderStatus.OnTheWay, ActorRestaurant, now);

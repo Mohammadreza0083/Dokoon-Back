@@ -1,7 +1,9 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Application.CustomerOrders;
@@ -48,6 +50,12 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IActiveOrders, ActiveOrders>();
         services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
         services.AddHostedService<AcceptDeadlineExpirer>();
+        services.AddScoped<IOrderDispatchInfo, OrderDispatchInfoReader>();
+        services.AddScoped<IIntegrationEventConsumer<CourierAssigned>, DispatchEventConsumers>();
+        services.AddScoped<IIntegrationEventConsumer<CourierReleased>, DispatchEventConsumers>();
+        services.AddScoped<IIntegrationEventConsumer<DeliveryStageChanged>, DispatchEventConsumers>();
+        services.AddScoped<IIntegrationEventConsumer<DeliveryPickedUp>, DispatchEventConsumers>();
+        services.AddScoped<IIntegrationEventConsumer<DeliveryCompleted>, DispatchEventConsumers>();
         services.AddOutboxDispatcher<OrderingDbContext>();
         services.AddOrderingRealtime();
         services.AddOptions<OrderStreamOptions>().BindConfiguration("Ordering")

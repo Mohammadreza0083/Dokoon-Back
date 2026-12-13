@@ -123,6 +123,22 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("commission_percent");
 
+                    b.Property<string>("CourierName")
+                        .HasColumnType("text")
+                        .HasColumnName("courier_name");
+
+                    b.Property<string>("CourierPhone")
+                        .HasColumnType("text")
+                        .HasColumnName("courier_phone");
+
+                    b.Property<string>("CourierStage")
+                        .HasColumnType("text")
+                        .HasColumnName("courier_stage");
+
+                    b.Property<Guid?>("CourierUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("courier_user_id");
+
                     b.Property<Guid>("CustomerUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("customer_user_id");

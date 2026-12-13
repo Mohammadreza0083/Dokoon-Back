@@ -33,6 +33,7 @@ public sealed class DockerTests
     [InlineData("CustomersDbContext", "efbundle-customers", "src/Modules/Customers/Dokoon.Modules.Customers.Infrastructure")]
     [InlineData("OnboardingDbContext", "efbundle-onboarding", "src/Modules/Onboarding/Dokoon.Modules.Onboarding.Infrastructure")]
     [InlineData("OrderingDbContext", "efbundle-ordering", "src/Modules/Ordering/Dokoon.Modules.Ordering.Infrastructure")]
+    [InlineData("DispatchDbContext", "efbundle-dispatch", "src/Modules/Dispatch/Dokoon.Modules.Dispatch.Infrastructure")]
     public void Every_module_context_gets_a_migration_bundle_that_the_migrations_image_runs(string context, string bundle, string project)
     {
         // One "bundle <project> <startup> <context> <output>" line per context, copied and run by the migrations image.

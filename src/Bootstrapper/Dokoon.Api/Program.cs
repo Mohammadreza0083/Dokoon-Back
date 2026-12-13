@@ -14,6 +14,8 @@ using Dokoon.Modules.Content.Application;
 using Dokoon.Modules.Content.Endpoints;
 using Dokoon.Modules.Customers.Application.Me;
 using Dokoon.Modules.Customers.Endpoints;
+using Dokoon.Modules.Dispatch.Application.Presence;
+using Dokoon.Modules.Dispatch.Endpoints;
 using Dokoon.Modules.Geo.Application.GetCities;
 using Dokoon.Modules.Geo.Endpoints;
 using Dokoon.Modules.Identity.Application.RequestOtp;
@@ -59,7 +61,7 @@ if (builder.Configuration["DataProtection:KeyRingPath"] is { Length: > 0 } keyRi
 }
 
 // Real modules are listed here, one line each.
-IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule(), new CatalogModule(), new OnboardingModule(), new OrderingModule()];
+IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule(), new CatalogModule(), new OnboardingModule(), new OrderingModule(), new DispatchModule()];
 
 builder.Services.AddProblemDetails(DokoonProblemDetails.Configure);
 // Binding failures answer 400 through the status-code pages instead of throwing.
@@ -75,7 +77,8 @@ builder.Services.AddDokoonAntiforgery();
 builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly, typeof(GetCitiesQuery).Assembly, typeof(GetAppConfigQuery).Assembly,
-    typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly, typeof(ListRestaurantsQuery).Assembly, typeof(SubmitRestaurantRegistrationCommand).Assembly, typeof(QuoteCheckoutQuery).Assembly);
+    typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly, typeof(ListRestaurantsQuery).Assembly, typeof(SubmitRestaurantRegistrationCommand).Assembly,
+    typeof(QuoteCheckoutQuery).Assembly, typeof(SetCourierStatusCommand).Assembly);
 builder.Services.AddDokoonSettings();
 builder.Services.AddScoped(sp => PlatformDbContext.Create(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString!));
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
