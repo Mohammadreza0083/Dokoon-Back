@@ -102,6 +102,10 @@ public static partial class RateLimitingSetup
             options.AddPolicy(RateLimitPolicies.FleetWrite, context =>
                 PerUser(context, RateLimitPolicies.FleetWrite, TimeSpan.FromHours(1), b => b.FleetWrite));
 
+            // One location report per user per three seconds: the app sends a heartbeat, not a stream.
+            options.AddPolicy(RateLimitPolicies.CourierLocation, context =>
+                PerUser(context, RateLimitPolicies.CourierLocation, TimeSpan.FromSeconds(3), _ => 1));
+
             options.OnRejected = RejectAsync;
         });
     }
