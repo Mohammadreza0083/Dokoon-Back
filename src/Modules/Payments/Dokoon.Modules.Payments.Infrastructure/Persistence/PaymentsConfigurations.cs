@@ -1,0 +1,67 @@
+// TDD skeleton (E8)
+using Dokoon.Modules.Payments.Domain.Gateways;
+using Dokoon.Modules.Payments.Domain.Payments;
+using Dokoon.Modules.Payments.Domain.Refunds;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Dokoon.Modules.Payments.Infrastructure.Persistence;
+
+internal sealed class PaymentGatewaySettingConfiguration : IEntityTypeConfiguration<PaymentGatewaySetting>
+{
+    public void Configure(EntityTypeBuilder<PaymentGatewaySetting> builder)
+    {
+        builder.ToTable("gateway_settings");
+        builder.HasKey(setting => setting.Id);
+        builder.Property(setting => setting.Id).ValueGeneratedNever();
+        builder.Property(setting => setting.Kind).HasMaxLength(32);
+        builder.HasIndex(setting => setting.Kind).IsUnique();
+    }
+}
+
+internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
+{
+    public void Configure(EntityTypeBuilder<Payment> builder)
+    {
+        builder.ToTable("payments");
+        builder.HasKey(payment => payment.Id);
+        builder.Property(payment => payment.Id).ValueGeneratedNever();
+        builder.Property(payment => payment.Kind).HasMaxLength(32);
+        builder.Property(payment => payment.ProviderRef).HasMaxLength(128);
+        builder.Property(payment => payment.RefNumber).HasMaxLength(128);
+        builder.Property(payment => payment.CardMask).HasMaxLength(32);
+        builder.Property(payment => payment.FailureReason).HasMaxLength(64);
+        builder.Property(payment => payment.Status).HasConversion<string>().HasMaxLength(16);
+        builder.HasIndex(payment => new { payment.Kind, payment.ProviderRef }).IsUnique();
+        builder.HasIndex(payment => payment.OrderId);
+        builder.HasIndex(payment => new { payment.Status, payment.ExpiresAt });
+    }
+}
+
+internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
+{
+    public void Configure(EntityTypeBuilder<Refund> builder)
+    {
+        builder.ToTable("refunds");
+        builder.HasKey(refund => refund.Id);
+        builder.Property(refund => refund.Id).ValueGeneratedNever();
+        builder.Property(refund => refund.Reason).HasMaxLength(64);
+        builder.Property(refund => refund.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(refund => refund.BankReference).HasMaxLength(64);
+        builder.Property(refund => refund.FailureReason).HasMaxLength(64);
+        builder.HasIndex(refund => refund.PaymentId).IsUnique();
+        builder.HasOne<Payment>().WithMany().HasForeignKey(refund => refund.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(refund => new { refund.Status, refund.CreatedAt, refund.Id });
+    }
+}
+
+internal sealed class ReconciliationRunConfiguration : IEntityTypeConfiguration<ReconciliationRun>
+{
+    public void Configure(EntityTypeBuilder<ReconciliationRun> builder)
+    {
+        builder.ToTable("reconciliation_runs");
+        builder.HasKey(run => run.Id);
+        builder.Property(run => run.Id).ValueGeneratedNever();
+        builder.HasIndex(run => run.Day).IsUnique();
+    }
+}

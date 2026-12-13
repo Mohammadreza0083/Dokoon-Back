@@ -9,12 +9,14 @@ using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 using Dokoon.Modules.Geo.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
+using Dokoon.Modules.Payments.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Serilog.Core;
 using Testcontainers.Redis;
 
@@ -38,6 +40,11 @@ public sealed class ApiStackFixture : IAsyncLifetime
     /// <summary>Creates another api host on the same Postgres, Redis and storage containers.</summary>
     public StackApiFactory CreateSiblingApi(string? ticketTtlSeconds = null) => Api.CreateSibling(ticketTtlSeconds);
 
+    /// <summary>Creates a host with payment test overrides on the same containers.</summary>
+    public StackApiFactory CreatePaymentApi(IReadOnlyDictionary<string, string?>? overrides = null,
+        Action<IServiceCollection>? configureServices = null, Func<string, HttpMessageHandler>? gatewayHandler = null)
+        => Api.CreatePaymentApi(overrides, configureServices, gatewayHandler);
+
     /// <summary>Connection of the DML-only application role, for seeding test data.</summary>
     public string AppConnection => _db.App;
 
@@ -56,6 +63,11 @@ public sealed class ApiStackFixture : IAsyncLifetime
             ["Storage:AccessKey"] = Dokoon.Modules.Media.IntegrationTests.SeaweedFixture.AccessKey,
             ["Storage:SecretKey"] = Dokoon.Modules.Media.IntegrationTests.SeaweedFixture.SecretKey,
             ["Storage:Bucket"] = "dokoon-test",
+            ["Payments:CallbackBaseUrl"] = "https://api.example.test",
+            ["Payments:ReturnUrl"] = "https://app.example.test/payment-return",
+            ["Payments:AllowedReturnUrls:0"] = "https://app.example.test/payment-return",
+            ["Payments:Gateways:Zibal:Merchant"] = string.Empty,
+            ["Payments:Gateways:Zarinpal:MerchantId"] = string.Empty,
             ["RateLimiting:Budgets:Upload"] = "100000",
             ["RateLimiting:Budgets:General"] = "100000",
             ["RateLimiting:Budgets:Public"] = "100000",
@@ -77,6 +89,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var onboarding = Dokoon.Modules.Onboarding.Infrastructure.Persistence.OnboardingDbContext.Create(owner)) await onboarding.Database.MigrateAsync();
         await using (var ordering = OrderingDbContext.Create(owner)) await ordering.Database.MigrateAsync();
         await using (var dispatch = DispatchDbContext.Create(owner)) await dispatch.Database.MigrateAsync();
+        await using (var payments = PaymentsDbContext.Create(owner)) await payments.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -124,7 +137,9 @@ public sealed class ApiStackFixture : IAsyncLifetime
     }
 }
 
-public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> settings, bool receiveOnly = false) : WebApplicationFactory<Program>
+public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> settings, bool receiveOnly = false,
+    Action<IServiceCollection>? configureServices = null, Func<string, HttpMessageHandler>? gatewayHandler = null)
+    : WebApplicationFactory<Program>
 {
     public CollectingSink Logs { get; } = new();
 
@@ -138,6 +153,18 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
         return new StackApiFactory(siblingSettings, receiveOnly: true);
     }
 
+    internal StackApiFactory CreatePaymentApi(IReadOnlyDictionary<string, string?>? overrides,
+        Action<IServiceCollection>? services, Func<string, HttpMessageHandler>? handler)
+    {
+        var paymentSettings = new Dictionary<string, string?>(settings);
+        if (overrides is not null)
+        {
+            foreach (var (key, value) in overrides) paymentSettings[key] = value;
+        }
+
+        return new StackApiFactory(paymentSettings, configureServices: services, gatewayHandler: handler);
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -147,11 +174,18 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
             if (receiveOnly)
             {
                 // The cross-instance receiver must never dispatch the writer's outbox row itself.
-                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>)];
-                foreach (var descriptor in s.Where(service => service.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
+                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>), typeof(OutboxDispatcher<PaymentsDbContext>)];
+                foreach (var descriptor in s.Where(service => service.ServiceType == typeof(IHostedService)
                     && (dispatchers.Contains(service.ImplementationType) || dispatchers.Contains(service.ImplementationFactory?.Method.ReturnType))).ToArray())
                     s.Remove(descriptor);
             }
+            if (gatewayHandler is not null)
+            {
+                foreach (var name in new[] { "payments-zibal", "payments-zarinpal" })
+                    s.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => gatewayHandler(name));
+            }
+
+            configureServices?.Invoke(s);
             s.AddSingleton<ILogEventSink>(Logs);
             s.AddSingleton<IStartupFilter, RemoteIpFromHeader>();
         });

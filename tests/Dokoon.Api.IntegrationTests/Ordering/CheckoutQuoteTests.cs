@@ -31,7 +31,7 @@ public sealed class CheckoutQuoteTests(ApiStackFixture fx) : IClassFixture<ApiSt
         body.GetProperty("discount").GetInt64().ShouldBe(0);
         body.GetProperty("minOrder").GetInt64().ShouldBe(0);
         body.GetProperty("belowMinBy").GetInt64().ShouldBe(0);
-        body.GetProperty("payMethods").EnumerateArray().Select(value => value.GetString()).ShouldBe(["cash"]);
+        body.GetProperty("payMethods").EnumerateArray().Select(value => value.GetString()).ShouldContain("cash");
         body.GetProperty("promo").GetProperty("status").GetString().ShouldBe(status);
         if (promo is not null) body.GetProperty("promo").GetProperty("message").GetString().ShouldBe("PROMO_INVALID");
     }

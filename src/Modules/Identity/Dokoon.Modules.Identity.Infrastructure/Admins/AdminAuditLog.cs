@@ -1,0 +1,18 @@
+using Dokoon.Modules.Identity.Contracts;
+using Dokoon.Modules.Identity.Domain.Admins;
+using Dokoon.Modules.Identity.Infrastructure.Persistence;
+
+namespace Dokoon.Modules.Identity.Infrastructure.Admins;
+
+/// <summary>
+/// Appends one audit row for another module's admin action. It saves on its own because the
+/// caller's transaction belongs to a different schema and cannot carry this row.
+/// </summary>
+public sealed class AdminAuditLog(IdentityDbContext db, TimeProvider clock) : IAdminAuditLog
+{
+    public async Task WriteAsync(Guid adminUserId, string action, string subjectId, CancellationToken ct)
+    {
+        db.AuditEntries.Add(AuditEntry.Record(adminUserId, action, null, subjectId, null, clock.GetUtcNow()));
+        await db.SaveChangesAsync(ct);
+    }
+}

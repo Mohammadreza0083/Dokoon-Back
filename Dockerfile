@@ -23,15 +23,16 @@ RUN dotnet tool restore \
  && bundle src/Modules/Catalog/Dokoon.Modules.Catalog.Infrastructure src/Bootstrapper/Dokoon.Api CatalogDbContext efbundle-catalog \
  && bundle src/Modules/Onboarding/Dokoon.Modules.Onboarding.Infrastructure src/Bootstrapper/Dokoon.Api OnboardingDbContext efbundle-onboarding \
  && bundle src/Modules/Ordering/Dokoon.Modules.Ordering.Infrastructure src/Bootstrapper/Dokoon.Api OrderingDbContext efbundle-ordering \
- && bundle src/Modules/Dispatch/Dokoon.Modules.Dispatch.Infrastructure src/Bootstrapper/Dokoon.Api DispatchDbContext efbundle-dispatch
+  && bundle src/Modules/Dispatch/Dokoon.Modules.Dispatch.Infrastructure src/Bootstrapper/Dokoon.Api DispatchDbContext efbundle-dispatch \
+ && bundle src/Modules/Payments/Dokoon.Modules.Payments.Infrastructure src/Bootstrapper/Dokoon.Api PaymentsDbContext efbundle-payments
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS migrations
 COPY --from=build /out/app /otp-jobs
 WORKDIR /app
-COPY --from=bundle /out/efbundle-platform /out/efbundle-identity /out/efbundle-geo /out/efbundle-content /out/efbundle-media /out/efbundle-customers /out/efbundle-catalog /out/efbundle-onboarding /out/efbundle-ordering /out/efbundle-dispatch ./
+COPY --from=bundle /out/efbundle-platform /out/efbundle-identity /out/efbundle-geo /out/efbundle-content /out/efbundle-media /out/efbundle-customers /out/efbundle-catalog /out/efbundle-onboarding /out/efbundle-ordering /out/efbundle-dispatch /out/efbundle-payments ./
 USER $APP_UID
 # One bundle per module context, platform first. Reads Database__MigrationConnectionString from the environment.
-ENTRYPOINT ["sh", "-c", "/app/efbundle-platform && /app/efbundle-identity && /app/efbundle-geo && /app/efbundle-content && /app/efbundle-media && /app/efbundle-customers && /app/efbundle-catalog && /app/efbundle-onboarding && /app/efbundle-ordering && /app/efbundle-dispatch && dotnet /otp-jobs/Dokoon.Api.dll --install-otp-jobs"]
+ENTRYPOINT ["sh", "-c", "/app/efbundle-platform && /app/efbundle-identity && /app/efbundle-geo && /app/efbundle-content && /app/efbundle-media && /app/efbundle-customers && /app/efbundle-catalog && /app/efbundle-onboarding && /app/efbundle-ordering && /app/efbundle-dispatch && /app/efbundle-payments && dotnet /otp-jobs/Dokoon.Api.dll --install-otp-jobs"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
 WORKDIR /app

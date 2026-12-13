@@ -22,6 +22,8 @@ awk -v FS='=' -v OFS='=' \
     v["Identity__Kavenegar__ApiKey"] = ""; v["Identity__SmsIr__ApiKey"] = ""
     v["Maps__Neshan__ApiKey"] = ""; v["Maps__Balad__ApiKey"] = ""
     v["Admin__BootstrapPhone"] = ""; v["Admin__BootstrapPassword"] = ""
+    # No payment gateway merchants in CI; the gateways report themselves unconfigured.
+    v["Payments__Gateways__Zibal__Merchant"] = ""; v["Payments__Gateways__Zarinpal__MerchantId"] = ""
     v["Storage__PublicEndpoint"] = "https://media.ci.invalid"
     v["Database__ConnectionString"] = db ";Username=dokoon_app;Password=" ap
     v["Database__MigrationConnectionString"] = db ";Username=dokoon_owner;Password=" ow

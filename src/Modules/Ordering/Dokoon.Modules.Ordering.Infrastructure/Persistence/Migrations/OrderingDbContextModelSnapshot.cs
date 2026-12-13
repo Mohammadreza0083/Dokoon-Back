@@ -195,11 +195,19 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("number");
 
+                    b.Property<Guid?>("PaidPaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("paid_payment_id");
+
                     b.Property<string>("PayMethod")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("pay_method");
+
+                    b.Property<DateTimeOffset?>("PaymentDeadline")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("payment_deadline");
 
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
@@ -299,6 +307,10 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                     b.HasIndex("Number")
                         .IsUnique()
                         .HasDatabaseName("ix_orders_number");
+
+                    b.HasIndex("PaymentDeadline")
+                        .HasDatabaseName("ix_orders_payment_deadline")
+                        .HasFilter("status = 'PendingPayment'");
 
                     b.HasIndex("CustomerUserId", "PlacedAt", "Id")
                         .IsDescending(false, true, true)

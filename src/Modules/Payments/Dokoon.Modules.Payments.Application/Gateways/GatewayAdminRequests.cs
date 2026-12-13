@@ -1,0 +1,182 @@
+using Dokoon.Modules.Identity.Contracts;
+using Dokoon.Modules.Payments.Application.Abstractions;
+using Dokoon.Modules.Payments.Contracts;
+using Dokoon.Modules.Payments.Domain.Gateways;
+using Dokoon.SharedKernel;
+using FluentValidation;
+using Mediator;
+
+namespace Dokoon.Modules.Payments.Application.Gateways;
+
+/// <summary>The gateway settings the admin manages; the implementation owns the Payments schema access.</summary>
+public interface IGatewaySettingsStore
+{
+    Task<IReadOnlyList<PaymentGatewaySetting>> ListAsync(CancellationToken ct);
+
+    Task<PaymentGatewaySetting?> FindAsync(Guid id, CancellationToken ct);
+
+    Task<bool> KindExistsAsync(string kind, CancellationToken ct);
+
+    void Add(PaymentGatewaySetting setting);
+
+    void Remove(PaymentGatewaySetting setting);
+}
+
+public sealed record ListGatewaysQuery() : IQuery<Result<IReadOnlyList<GatewayDto>>>;
+
+public sealed class ListGatewaysQueryValidator : AbstractValidator<ListGatewaysQuery>
+{
+}
+
+public sealed class ListGatewaysQueryHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways)
+    : IQueryHandler<ListGatewaysQuery, Result<IReadOnlyList<GatewayDto>>>
+{
+    public async ValueTask<Result<IReadOnlyList<GatewayDto>>> Handle(ListGatewaysQuery request, CancellationToken cancellationToken)
+    {
+        var rows = await settings.ListAsync(cancellationToken);
+        return Result<IReadOnlyList<GatewayDto>>.Success(
+            rows.Select(row => GatewayMapping.ToDto(row, gateways)).ToArray());
+    }
+}
+
+public sealed record AddGatewayCommand(Guid AdminUserId, string Kind, int Priority) : ICommand<Result<GatewayDto>>;
+
+public sealed class AddGatewayCommandValidator : AbstractValidator<AddGatewayCommand>
+{
+    public AddGatewayCommandValidator()
+    {
+        RuleFor(command => command.AdminUserId).NotEmpty();
+        RuleFor(command => command.Kind).NotEmpty();
+        RuleFor(command => command.Priority)
+            .InclusiveBetween(PaymentGatewaySetting.MinPriority, PaymentGatewaySetting.MaxPriority);
+    }
+}
+
+public sealed class AddGatewayCommandHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
+    IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<AddGatewayCommand, Result<GatewayDto>>
+{
+    public async ValueTask<Result<GatewayDto>> Handle(AddGatewayCommand request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var added = PaymentGatewaySetting.Add(request.Kind, request.Priority, clock.GetUtcNow());
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        if (await settings.KindExistsAsync(request.Kind, cancellationToken))
+        {
+            return PaymentErrors.GatewayExists;
+        }
+
+        settings.Add(added.Value);
+        await audit.WriteAsync(request.AdminUserId, GatewayAdminPolicy.Added, added.Value.Id.ToString(), cancellationToken);
+        return GatewayMapping.ToDto(added.Value, gateways);
+    }
+}
+
+public sealed record UpdateGatewayCommand(Guid AdminUserId, Guid Id, bool? Enabled, int? Priority)
+    : ICommand<Result<GatewayDto>>;
+
+public sealed class UpdateGatewayCommandValidator : AbstractValidator<UpdateGatewayCommand>
+{
+    public UpdateGatewayCommandValidator()
+    {
+        RuleFor(command => command.AdminUserId).NotEmpty();
+        RuleFor(command => command.Id).NotEmpty();
+        RuleFor(command => command.Priority)
+            .InclusiveBetween(PaymentGatewaySetting.MinPriority, PaymentGatewaySetting.MaxPriority)
+            .When(command => command.Priority is not null);
+        RuleFor(command => command).Must(command => command.Enabled is not null || command.Priority is not null)
+            .WithMessage("Nothing to update.");
+    }
+}
+
+public sealed class UpdateGatewayCommandHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
+    IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<UpdateGatewayCommand, Result<GatewayDto>>
+{
+    public async ValueTask<Result<GatewayDto>> Handle(UpdateGatewayCommand request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var setting = await settings.FindAsync(request.Id, cancellationToken);
+        if (setting is null)
+        {
+            return CommonErrors.NotFound;
+        }
+
+        var now = clock.GetUtcNow();
+        if (request.Enabled is { } enabled)
+        {
+            if (enabled)
+            {
+                var enabledResult = setting.Enable(gateways.Find(setting.Kind)?.IsConfigured == true, now);
+                if (enabledResult.IsFailure)
+                {
+                    return enabledResult.Error;
+                }
+            }
+            else
+            {
+                setting.Disable(now);
+            }
+        }
+
+        if (request.Priority is { } priority)
+        {
+            var priorityResult = setting.SetPriority(priority);
+            if (priorityResult.IsFailure)
+            {
+                return priorityResult.Error;
+            }
+        }
+
+        await audit.WriteAsync(request.AdminUserId, GatewayAdminPolicy.Updated, setting.Id.ToString(), cancellationToken);
+        return GatewayMapping.ToDto(setting, gateways);
+    }
+}
+
+public sealed record DeleteGatewayCommand(Guid AdminUserId, Guid Id) : ICommand<Result<Unit>>;
+
+public sealed class DeleteGatewayCommandValidator : AbstractValidator<DeleteGatewayCommand>
+{
+    public DeleteGatewayCommandValidator()
+    {
+        RuleFor(command => command.AdminUserId).NotEmpty();
+        RuleFor(command => command.Id).NotEmpty();
+    }
+}
+
+public sealed class DeleteGatewayCommandHandler(IGatewaySettingsStore settings, IAdminAuditLog audit)
+    : ICommandHandler<DeleteGatewayCommand, Result<Unit>>
+{
+    public async ValueTask<Result<Unit>> Handle(DeleteGatewayCommand request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var setting = await settings.FindAsync(request.Id, cancellationToken);
+        if (setting is null)
+        {
+            return CommonErrors.NotFound;
+        }
+
+        if (setting.Enabled)
+        {
+            return PaymentErrors.GatewayEnabled;
+        }
+
+        settings.Remove(setting);
+        await audit.WriteAsync(request.AdminUserId, GatewayAdminPolicy.Deleted, setting.Id.ToString(), cancellationToken);
+        return Result<Unit>.Success(Unit.Value);
+    }
+}
+
+public static class GatewayMapping
+{
+    public static GatewayDto ToDto(PaymentGatewaySetting setting, IPaymentGatewayRegistry gateways)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        ArgumentNullException.ThrowIfNull(gateways);
+        var gateway = gateways.Find(setting.Kind);
+        return new GatewayDto(setting.Id, setting.Kind, setting.Enabled, setting.Priority,
+            gateway?.IsConfigured ?? false, gateway?.SupportsRefund ?? false);
+    }
+}

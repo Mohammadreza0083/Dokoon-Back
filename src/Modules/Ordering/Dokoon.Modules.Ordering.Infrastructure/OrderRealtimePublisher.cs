@@ -66,7 +66,11 @@ public sealed partial class OrderRealtimePublisher(OrderingDbContext db, IRealti
 
         try
         {
-            await PublishRestaurantAsync(order.RestaurantId, restaurantEvent, restaurantData(order), ct);
+            if (order.PayMethod != DomainOrder.Online || order.PaidPaymentId is not null)
+            {
+                await PublishRestaurantAsync(order.RestaurantId, restaurantEvent, restaurantData(order), ct);
+            }
+
             await bus.PublishAsync(RealtimeChannels.Order(order.Id), new RealtimeEvent("status",
                 JsonSerializer.SerializeToElement(new
                 {

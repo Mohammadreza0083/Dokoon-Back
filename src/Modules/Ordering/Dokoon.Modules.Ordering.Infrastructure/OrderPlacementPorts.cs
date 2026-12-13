@@ -48,4 +48,6 @@ public sealed class OrderPlacementWriter(OrderingDbContext db) : IOrderPlacement
         await db.Orders.AddAsync(order, ct);
         return order.Id;
     }
+
+    public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

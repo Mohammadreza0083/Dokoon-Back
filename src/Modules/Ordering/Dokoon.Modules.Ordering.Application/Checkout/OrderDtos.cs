@@ -1,3 +1,6 @@
+// TDD skeleton (E8)
+using Dokoon.Modules.Ordering.Application.CustomerOrders;
+
 namespace Dokoon.Modules.Ordering.Application.Checkout;
 
 public sealed record OrderTotalsDto(long Items, long Fee, long Discount, long Total);
@@ -9,7 +12,7 @@ public sealed record PlacedOrderDto(Guid Id, string Number, string Status, int S
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? CourierMode = null);
 
-public sealed record CreateOrderResultDto(PlacedOrderDto Order, object? Payment = null);
+public sealed record CreateOrderResultDto(PlacedOrderDto Order, PaymentInitDto? Payment = null);
 
 public static class OrderDtoMapping
 {

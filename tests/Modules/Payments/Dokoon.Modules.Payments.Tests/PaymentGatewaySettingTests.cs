@@ -1,0 +1,51 @@
+using Dokoon.Modules.Payments.Domain.Gateways;
+
+namespace Dokoon.Modules.Payments.Tests;
+
+public sealed class PaymentGatewaySettingTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void A_known_gateway_starts_disabled_with_the_given_priority()
+    {
+        var setting = PaymentGatewaySetting.Add(GatewayKinds.Zibal, 12, Now).Value;
+
+        setting.Kind.ShouldBe(GatewayKinds.Zibal);
+        setting.Enabled.ShouldBeFalse();
+        setting.Priority.ShouldBe(12);
+    }
+
+    [Fact]
+    public void An_unknown_gateway_kind_is_rejected()
+        => PaymentGatewaySetting.Add("unknown", 12, Now).Error.Code.ShouldBe("GATEWAY_KIND_UNKNOWN");
+
+    [Fact]
+    public void A_gateway_requires_configuration_before_enabling()
+    {
+        var setting = PaymentGatewaySetting.Add(GatewayKinds.Zibal, 12, Now).Value;
+
+        setting.Enable(false, Now).Error.Code.ShouldBe("GATEWAY_NOT_CONFIGURED");
+        setting.Enabled.ShouldBeFalse();
+
+        setting.Enable(true, Now).IsSuccess.ShouldBeTrue();
+        setting.Enabled.ShouldBeTrue();
+
+        setting.Disable(Now);
+        setting.Enabled.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public void Priority_must_be_between_zero_and_one_hundred(int priority, bool valid)
+    {
+        PaymentGatewaySetting.Add(GatewayKinds.Zarinpal, priority, Now).IsSuccess.ShouldBe(valid);
+        var setting = PaymentGatewaySetting.Add(GatewayKinds.Zarinpal, 12, Now).Value;
+
+        setting.SetPriority(priority).IsSuccess.ShouldBe(valid);
+        setting.Priority.ShouldBe(valid ? priority : 12);
+    }
+}

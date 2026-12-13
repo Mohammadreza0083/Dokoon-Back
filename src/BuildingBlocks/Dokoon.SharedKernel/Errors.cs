@@ -1,6 +1,6 @@
 namespace Dokoon.SharedKernel;
 
-public enum ErrorKind { Validation, NotFound, Conflict, Unauthorized, Forbidden, RateLimited, Unexpected }
+public enum ErrorKind { Validation, NotFound, Conflict, Unauthorized, Forbidden, RateLimited, Unexpected, ServiceUnavailable }
 
 /// <summary>A business failure. <paramref name="Message"/> is user-facing text.</summary>
 public sealed record Error(string Code, string Message, ErrorKind Kind)

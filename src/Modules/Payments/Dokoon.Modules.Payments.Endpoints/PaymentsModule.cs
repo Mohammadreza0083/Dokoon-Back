@@ -1,0 +1,57 @@
+using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Payments.Application.Abstractions;
+using Dokoon.Modules.Payments.Application.Gateways;
+using Dokoon.Modules.Payments.Application.Payments;
+using Dokoon.Modules.Payments.Contracts;
+using Dokoon.Modules.Payments.Infrastructure;
+using Dokoon.Modules.Payments.Infrastructure.Gateways;
+using Dokoon.Modules.Payments.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace Dokoon.Modules.Payments.Endpoints;
+
+/// <summary>Composition entry point of the Payments module.</summary>
+public sealed class PaymentsModule : IModule
+{
+    /// <inheritdoc />
+    public string Name => "Payments";
+
+    /// <inheritdoc />
+    public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    {
+        services.AddDbContext<PaymentsDbContext>((_, builder) => builder.UseDokoonPostgres(
+            configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
+            PaymentsDbContext.SchemaName,
+            typeof(PaymentsDbContext).Assembly));
+        services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<PaymentsDbContext>(sp.GetRequiredService<PaymentsDbContext>()));
+        services.AddOutboxDispatcher<PaymentsDbContext>();
+        services.AddOptions<PaymentsOptions>().BindConfiguration("Payments").ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PaymentsOptions>, PaymentsOptionsValidator>();
+        services.AddScoped<IPaymentInitiator, PaymentInitiator>();
+        services.AddScoped<IPaymentMethods, PaymentMethods>();
+        services.AddScoped<ISettlePayment, SettlePaymentService>();
+        services.AddScoped<IPaymentAlerts, PaymentAlerts>();
+        services.AddScoped<IPaymentGatewayRegistry, PaymentGatewayRegistry>();
+        services.AddScoped<IGatewaySettingsStore, GatewaySettingsStore>();
+        services.AddScoped<IPaymentGateway, ZibalGateway>();
+        services.AddScoped<IPaymentGateway, ZarinpalGateway>();
+        services.AddHttpClient("payments-zibal");
+        services.AddHttpClient("payments-zarinpal");
+    }
+
+    /// <inheritdoc />
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        AdminGatewayEndpoints.Map(v1);
+        PaymentCallbackEndpoints.Map(v1);
+        AdminRefundEndpoints.Map(v1);
+    }
+}

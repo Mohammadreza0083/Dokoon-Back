@@ -17,6 +17,7 @@ public static class ErrorHttpMapping
 
         return error.Kind switch
         {
+            ErrorKind.ServiceUnavailable => StatusCodes.Status503ServiceUnavailable,
             ErrorKind.Validation => StatusCodes.Status422UnprocessableEntity,
             ErrorKind.NotFound => StatusCodes.Status404NotFound,
             ErrorKind.Conflict => StatusCodes.Status409Conflict,
