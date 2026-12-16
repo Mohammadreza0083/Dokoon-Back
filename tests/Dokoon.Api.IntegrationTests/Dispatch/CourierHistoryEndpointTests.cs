@@ -36,11 +36,11 @@ public sealed class CourierHistoryEndpointTests(ApiStackFixture fx) : IClassFixt
         var start = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().AddHours(-1);
         var deliveries = new List<(DateTimeOffset At, int Number)>();
 
-        // Persist finished aggregates directly to avoid driving the full delivery flow over HTTP 25 times.
+        // Seed both aggregates directly so the order-ready consumer does not create a second job.
         for (var index = 0; index < 25; index++)
         {
             var at = start.AddMinutes(index * 7 % 25);
-            var order = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Ready, at, Ct);
+            var order = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Ready, at, Ct, publishEvents: false);
             var job = AssignedJob(order.Id, courierId, at);
             Finish(job, courierId, at);
             db.Set<DeliveryJob>().Add(job);
@@ -48,7 +48,7 @@ public sealed class CourierHistoryEndpointTests(ApiStackFixture fx) : IClassFixt
         }
 
         var otherAt = start.AddMinutes(23).AddSeconds(30);
-        var otherOrder = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Ready, otherAt, Ct);
+        var otherOrder = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Ready, otherAt, Ct, publishEvents: false);
         var otherJob = AssignedJob(otherOrder.Id, otherCourierId, otherAt);
         Finish(otherJob, otherCourierId, otherAt);
         db.Set<DeliveryJob>().Add(otherJob);
@@ -89,7 +89,7 @@ public sealed class CourierHistoryEndpointTests(ApiStackFixture fx) : IClassFixt
         await using var scope = fx.Api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<DispatchDbContext>();
         var at = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().AddMinutes(-10);
-        var order = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Ready, at, Ct);
+        var order = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Ready, at, Ct, publishEvents: false);
         var job = AssignedJob(order.Id, courierId, at);
         job.Withdraw(courierId, "Bike breakdown", at.AddSeconds(2)).IsSuccess.ShouldBeTrue();
         db.Set<DeliveryJob>().Add(job);

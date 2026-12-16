@@ -7,7 +7,8 @@ namespace Dokoon.Api.IntegrationTests.Ordering;
 public static class PersistedOrderTestData
 {
     public static async Task<Order> SeedAsync(ApiStackFixture fx, CheckoutFixture fixture, OrderStatus status, DateTimeOffset placedAt,
-        CancellationToken ct, DateTimeOffset? deadline = null, IReadOnlyList<OrderOption>? options = null, int prepMinutes = 15)
+        CancellationToken ct, DateTimeOffset? deadline = null, IReadOnlyList<OrderOption>? options = null, int prepMinutes = 15,
+        bool publishEvents = true)
     {
         await using var db = OrderingDbContext.Create(fx.AppConnection);
         var number = await db.Database.SqlQuery<long>($"SELECT nextval('ordering.order_number_seq') AS \"Value\"").SingleAsync(ct);
@@ -45,6 +46,11 @@ public static class PersistedOrderTestData
         if (status == OrderStatus.CanceledByCustomer)
             order.CancelByCustomer("mistake", null, now).IsSuccess.ShouldBeTrue();
         order.Status.ShouldBe(status);
+        if (!publishEvents)
+        {
+            order.ClearDomainEvents();
+        }
+
         db.Set<Order>().Add(order);
         await db.SaveChangesAsync(ct);
         return order;
