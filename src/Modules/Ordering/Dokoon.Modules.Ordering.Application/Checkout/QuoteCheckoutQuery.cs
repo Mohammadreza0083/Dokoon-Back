@@ -47,6 +47,7 @@ public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckou
             RuleFor(query => query.Draft.Note).MaximumLength(MaxNoteLength);
             RuleFor(query => query.Draft.Recipient).Must(recipient =>
                     recipient is null || recipient.Mode is not "other" || recipient.Name is { Length: <= 60 })
+                .When(query => query.Draft.Fulfillment != Domain.Orders.Order.Pickup)
                 .WithMessage("The recipient name is too long.");
         });
     }

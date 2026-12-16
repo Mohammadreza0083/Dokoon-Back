@@ -50,6 +50,16 @@ public sealed class QuoteCheckoutHandlerTests
     }
 
     [Fact]
+    public async Task Pickup_does_not_read_the_supplied_address()
+    {
+        var query = Arrange();
+        query = query with { Draft = query.Draft with { Fulfillment = "pickup" } };
+
+        (await HandleAsync(query)).Value.Cart.DeliveryFee.ShouldBe(0L);
+        await _addresses.DidNotReceiveWithAnyArgs().GetOwnedAsync(default, default, Ct);
+    }
+
+    [Fact]
     public async Task Quote_uses_the_discounted_snapshot_price()
     {
         var query = Arrange();
