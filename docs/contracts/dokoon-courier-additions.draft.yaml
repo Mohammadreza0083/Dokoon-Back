@@ -69,8 +69,7 @@ components:
     CourierHistoryItem:
       type: object
       description: |
-        A finished delivery. Never carries the customer's name, phone or full address:
-        only the destination area.
+        A finished delivery with the public destination city name when available.
       additionalProperties: false
       required: [id, no, rest, toArea, earn, cash, cashCollected, status, at]
       properties:
@@ -85,7 +84,7 @@ components:
           description: Restaurant name.
         toArea:
           type: string
-          description: First part of the delivery address, up to the first comma.
+          description: Public name of the city recorded on the order, or an empty string when unavailable.
         earn:
           type: integer
           format: int64

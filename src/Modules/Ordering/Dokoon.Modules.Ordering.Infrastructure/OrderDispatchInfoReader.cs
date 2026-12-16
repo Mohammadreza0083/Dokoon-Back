@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.RestaurantOrders;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
@@ -11,10 +12,11 @@ namespace Dokoon.Modules.Ordering.Infrastructure;
 
 /// <summary>
 /// The read model Dispatch uses to prepare an offer or an active delivery. Restaurant contact data
-/// comes from Catalog because the order only snapshots its name and location; everything else is the
-/// order's own snapshot, and the customer data never leaves this record to a courier-facing DTO.
+/// comes from Catalog. The customer area comes from the public city directory, using the order's
+/// stored city ID. The full address and customer contact details are available for active deliveries.
 /// </summary>
-public sealed class OrderDispatchInfoReader(OrderingDbContext db, IRestaurantCatalog catalog) : IOrderDispatchInfo
+public sealed class OrderDispatchInfoReader(OrderingDbContext db, IRestaurantCatalog catalog, IPublicCityNames cityNames)
+    : IOrderDispatchInfo
 {
     public async Task<OrderDispatchInfo?> GetAsync(Guid orderId, CancellationToken ct)
     {
@@ -25,6 +27,7 @@ public sealed class OrderDispatchInfoReader(OrderingDbContext db, IRestaurantCat
         }
 
         var restaurant = await catalog.OrderInfoAsync(order.RestaurantId, ct);
+        var customerArea = await cityNames.GetNameAsync(order.Address.CityId, ct) ?? string.Empty;
         // The persisted line key is stable across reads and distinguishes repeated food ids.
         var lines = await db.Orders.AsNoTracking()
             .Where(value => value.Id == orderId)
@@ -52,7 +55,7 @@ public sealed class OrderDispatchInfoReader(OrderingDbContext db, IRestaurantCat
             CustomerPhone: order.RecipientPhone,
             CustomerAddress: order.Address.FullText,
             CustomerLocation: order.Address.Location,
-            CustomerArea: RestaurantOrderText.Area(order.Address.FullText),
+            CustomerArea: customerArea,
             Note: order.Note,
             Lines: lines.Select(line => new OrderDispatchLine(LineId(order.Id, line.Key), line.Title, line.Qty,
                 line.Options.Count == 0 ? null : string.Join(", ", line.Options.Select(option => option.Title)))).ToArray(),
