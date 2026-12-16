@@ -1,12 +1,14 @@
 using Dokoon.Modules.Dispatch.Application.Abstractions;
+using Dokoon.Modules.Dispatch.Domain;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 
 
-public sealed class DeliveryJobStore(DispatchDbContext db) : IDeliveryJobStore
+public sealed class DeliveryJobStore(DispatchDbContext db, IOptions<DispatchOptions> options) : IDeliveryJobStore
 {
     public Task<DeliveryJob?> GetAsync(Guid orderId, CancellationToken ct)
         => db.DeliveryJobs.Include(job => job.Offers).SingleOrDefaultAsync(job => job.OrderId == orderId, ct);
@@ -32,7 +34,7 @@ public sealed class DeliveryJobStore(DispatchDbContext db) : IDeliveryJobStore
         CancellationToken ct)
         => await db.DeliveryOffers.AsNoTracking().Include(offer => offer.Job)
             .Where(offer => offer.CourierUserId == courierUserId && offer.Status == OfferStatus.Pending && offer.ExpiresAt > now)
-            .OrderBy(offer => offer.ExpiresAt).ToArrayAsync(ct);
+            .OrderBy(offer => offer.ExpiresAt).ThenBy(offer => offer.Id).Take(options.Value.WaveSize).ToArrayAsync(ct);
 
     public Task<DeliveryJob?> ReadAssignedForCourierAsync(Guid orderId, Guid courierUserId, CancellationToken ct)
         => db.DeliveryJobs.AsNoTracking().SingleOrDefaultAsync(job => job.OrderId == orderId

@@ -11,8 +11,8 @@ namespace Dokoon.Api.Tests;
 /// <summary>E3 T0, project rule: a GET route that answers a plain array is either paged or explicitly exempt.</summary>
 public sealed class PagingGuardRailTests
 {
-    /// <summary>The small lists an admin curates. Anything else that returns an array must be paged.</summary>
-    private static readonly string[] KnownExempt = ["/v1/cities", "/v1/r/doc-types", "/v1/c/doc-types", "/v1/r/reject-reasons", "/v1/restaurants/{id:guid}/menu", "/v1/r/hours", "/v1/r/menu"];
+    /// <summary>Routes whose contract returns a small or explicitly bounded array.</summary>
+    private static readonly string[] KnownExempt = ["/v1/cities", "/v1/r/doc-types", "/v1/c/doc-types", "/v1/r/reject-reasons", "/v1/restaurants/{id:guid}/menu", "/v1/r/hours", "/v1/r/menu", "/v1/c/offers"];
 
     private static RouteEndpoint[] Routes()
     {
@@ -41,14 +41,18 @@ public sealed class PagingGuardRailTests
     }
 
     [Fact]
-    public void The_admin_curated_lists_are_the_known_exemptions()
+    public void Only_the_known_lists_are_exempt_from_paging()
     {
-        var exempt = Routes()
+        var routes = Routes();
+        var exempt = routes
             .Where(e => e.Metadata.GetMetadata<PagingExemption>() is not null)
             .Select(e => e.RoutePattern.RawText!)
             .ToArray();
 
         exempt.ShouldBe(KnownExempt, ignoreOrder: true);
+
+        var offers = routes.Single(e => IsGet(e) && e.RoutePattern.RawText == "/v1/c/offers");
+        ReturnsArray(offers).ShouldBeTrue();
     }
 
     [Theory]
