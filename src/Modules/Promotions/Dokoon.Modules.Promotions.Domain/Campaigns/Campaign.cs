@@ -1,4 +1,4 @@
-// TDD skeleton (E9)
+using System.Linq.Expressions;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Promotions.Domain.Campaigns;
@@ -16,4 +16,7 @@ public sealed class Campaign : AggregateRoot<Guid>
     public int Priority { get; private set; }
     public string? BadgeText { get; private set; }
     public string? BadgeTone { get; private set; }
+
+    public static Expression<Func<Campaign, bool>> ActiveAt(DateTimeOffset now)
+        => campaign => campaign.StartsAt <= now && now < campaign.EndsAt;
 }

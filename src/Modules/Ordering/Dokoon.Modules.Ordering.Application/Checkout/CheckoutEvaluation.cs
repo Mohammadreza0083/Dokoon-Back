@@ -2,6 +2,7 @@ using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain;
 using Dokoon.Modules.Ordering.Domain.Pricing;
 using Dokoon.Modules.Promotions.Contracts;
@@ -10,7 +11,8 @@ using Dokoon.SharedKernel;
 namespace Dokoon.Modules.Ordering.Application.Checkout;
 
 /// <summary>The shared result of pricing a draft: what the quote shows and what placement needs.</summary>
-public sealed record EvaluatedCart(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant, CustomerAddressSnapshot? Address);
+public sealed record EvaluatedCart(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant, CustomerAddressSnapshot? Address,
+    PromoContext? Promotion = null);
 
 /// <summary>
 /// One implementation of the checkout rules for both handlers: restaurant, address, service area,
@@ -20,7 +22,7 @@ public static class CheckoutEvaluation
 {
     public static async Task<Result<EvaluatedCart>> EvaluateAsync(Guid userId, CheckoutDraft? draft,
         IRestaurantCatalog catalog, ICustomerAddressQuery addresses, IServiceAreaQuery areas,
-        IPaymentAvailability payment, IPromoEvaluator promotions, CancellationToken ct)
+        IPaymentAvailability payment, IPromoEvaluator promotions, CancellationToken ct, ICustomerOrderHistory? history = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(addresses);
@@ -106,9 +108,14 @@ public static class CheckoutEvaluation
             payMethods.Add("online");
         }
 
-        var evaluation = await promotions.EvaluateAsync(
-            string.IsNullOrWhiteSpace(draft.PromoCode) ? null : draft.PromoCode,
-            new PromoContext(userId, restaurant.Id, restaurant.CityId, priced.Value.ItemsTotal, HasPriorOrder: false), ct);
+        PromoContext? context = null;
+        var evaluation = new PromoEvaluation("none", null, 0, null);
+        if (!string.IsNullOrWhiteSpace(draft.PromoCode))
+        {
+            var hasPriorOrder = history is not null && await history.HasPriorOrderAsync(userId, ct);
+            context = new PromoContext(userId, restaurant.Id, restaurant.CityId, priced.Value.ItemsTotal, hasPriorOrder);
+            evaluation = await promotions.EvaluateAsync(draft.PromoCode, context, ct);
+        }
         var promo = new PromotionQuote(evaluation.Status, evaluation.Reason, evaluation.Discount);
         var finalCart = priced.Value;
         if (promo.Discount > 0)
@@ -125,7 +132,7 @@ public static class CheckoutEvaluation
         // Owner decision: there is no minimum order, so the restaurant's value is never enforced.
         return new EvaluatedCart(
             new CheckoutQuote(finalCart, promo, restaurant.EtaMin, restaurant.EtaMax, payMethods, MinOrder: 0, BelowMinBy: 0),
-            restaurant, address);
+            restaurant, address, context);
     }
 
     /// <summary>self (or absent) copies the address recipient; other asks for a valid name and mobile.</summary>

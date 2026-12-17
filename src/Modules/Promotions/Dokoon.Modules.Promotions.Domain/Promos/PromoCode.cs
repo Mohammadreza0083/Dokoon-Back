@@ -1,6 +1,6 @@
-// TDD skeleton (E9)
 using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
+using Dokoon.SharedKernel.Text;
 
 namespace Dokoon.Modules.Promotions.Domain.Promos;
 
@@ -25,10 +25,43 @@ public sealed class PromoCode : AggregateRoot<Guid>
     public string FundedBy { get; private set; } = "platform";
     public bool Active { get; private set; }
 
-    public static string NormalizeInput(string raw) => throw new NotImplementedException();
+    public const int MaxInputLength = 64;
+
+    public static string NormalizeInput(string raw)
+    {
+        ArgumentNullException.ThrowIfNull(raw);
+        return PersianText.NormalizeDigits(raw.Trim()).ToUpperInvariant();
+    }
+
+    public static bool HasValidFormat(string code)
+        => code.Length is >= 3 and <= 20 && code.All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-');
 
     public Result<long> Evaluate(PromoContext context, int activeTotal, int activeForUser, DateTimeOffset now)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!Active) return PromoErrors.Invalid;
+        if (now < StartsAt) return PromoErrors.NotStarted;
+        if (now >= EndsAt) return PromoErrors.Expired;
+        if ((RestaurantIds.Length > 0 && !RestaurantIds.Contains(context.RestaurantId))
+            || (CityIds.Length > 0 && !CityIds.Contains(context.CityId))) return PromoErrors.NotApplicable;
+        if (FirstOrderOnly && context.HasPriorOrder) return PromoErrors.FirstOrderOnly;
+        if (context.ItemsTotal < MinItemsTotal) return PromoErrors.MinimumOrder;
+        if (TotalLimit is { } limit && activeTotal >= limit) return PromoErrors.Exhausted;
+        if (activeForUser >= PerUserLimit) return PromoErrors.UserLimit;
+        return DiscountFor(context.ItemsTotal);
+    }
 
-    public long DiscountFor(long itemsTotal) => throw new NotImplementedException();
+    public long DiscountFor(long itemsTotal)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(itemsTotal);
+        if (Kind == "fixed")
+        {
+            return Math.Clamp(Value, 0, itemsTotal);
+        }
+
+        var percent = Math.Clamp(Value, 0, 100);
+        // Split before multiplication to avoid overflow even for long.MaxValue.
+        var discount = (itemsTotal / 100 * percent) + (itemsTotal % 100 * percent / 100);
+        return Math.Min(discount, Math.Max(0, MaxDiscount ?? discount));
+    }
 }

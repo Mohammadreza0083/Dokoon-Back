@@ -2,8 +2,9 @@ using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Promotions.Contracts;
 
-public sealed record PromoContext(Guid CustomerUserId, Guid RestaurantId, Guid CityId, long ItemsTotal, bool HasPriorOrder);
-public sealed record PromoEvaluation(string Status, string? Reason, long Discount, Guid? PromoId);
+public sealed record PromoContext(Guid CustomerUserId, Guid RestaurantId, Guid CityId, long ItemsTotal, bool HasPriorOrder,
+    long? ExpectedDiscount = null);
+public sealed record PromoEvaluation(string Status, string? Reason, long Discount, Guid? PromoId, string? NormalizedCode = null);
 
 public interface IPromoEvaluator
 {
@@ -13,6 +14,12 @@ public interface IPromoEvaluator
 public interface IPromoReservations
 {
     Task<Result<PromoEvaluation>> ReserveAsync(string code, Guid orderId, PromoContext context, CancellationToken ct);
+}
+
+public interface IPromoQuoteState
+{
+    Task RememberAsync(Guid customerId, Guid restaurantId, string code, long? discount, CancellationToken ct);
+    Task<bool> HasDiscountChangedAsync(Guid customerId, Guid restaurantId, string code, long? discount, CancellationToken ct);
 }
 
 public sealed record CampaignBanner(Guid Id, string Title, string Text, string ImageUrl, IReadOnlyList<Guid> RestaurantIds);
@@ -27,4 +34,5 @@ public sealed record RestaurantHighlight(Guid RestaurantId, string? BadgeText, s
 public interface IRestaurantHighlights
 {
     Task<IReadOnlyDictionary<Guid, RestaurantHighlight>> ForAsync(IReadOnlyCollection<Guid> restaurantIds, Guid? cityId, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, RestaurantHighlight>> ForRestaurantsAsync(IReadOnlyDictionary<Guid, Guid?> restaurantCities, CancellationToken ct);
 }

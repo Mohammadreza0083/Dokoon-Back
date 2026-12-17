@@ -49,8 +49,9 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
             : source.Select(r => new RestaurantRow { Restaurant = r, DistanceKm = CatalogSql.DistanceKm(r.Lat, r.Lng, point.Lat, point.Lng) }))
             .ToArrayAsync(ct);
         var saved = await presentation.FavoriteIdsAsync(customerId, rows.Select(r => r.Restaurant.Id), ct);
+        var highlights = await presentation.HighlightsAsync(rows.Select(r => r.Restaurant), ct);
         var now = clock.GetUtcNow();
-        return rows.ToDictionary(r => r.Restaurant.Id, r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved));
+        return rows.ToDictionary(r => r.Restaurant.Id, r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights));
     }
 
     /// <summary>Same radius rule as the customer list: the straight-line distance to the restaurant is within the limit.</summary>
