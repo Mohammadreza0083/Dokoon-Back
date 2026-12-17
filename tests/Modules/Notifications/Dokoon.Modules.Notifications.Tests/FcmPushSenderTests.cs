@@ -41,9 +41,9 @@ public sealed class FcmPushSenderTests
         call.Uri.AbsoluteUri.ShouldBe("https://fcm.googleapis.com/v1/projects/test-project/messages:send");
         call.Authorization.ShouldBe("Bearer " + oauth);
         using var actual = JsonDocument.Parse(call.Body);
-        using var expected = JsonDocument.Parse($$"""
-            {"message":{"token":"{{device}}","notification":{"title":"Order accepted","body":"Preparing your order"},
-            "data":{"notificationId":"{{Message.NotificationId}}","screen":"order","id":"{{Message.TargetId}}"},
+        using var expected = JsonDocument.Parse($$$$"""
+            {"message":{"token":"{{{{device}}}}","notification":{"title":"Order accepted","body":"Preparing your order"},
+            "data":{"notificationId":"{{{{Message.NotificationId}}}}","screen":"order","id":"{{{{Message.TargetId}}}}"},
             "android":{"priority":"high"}}}
             """);
         JsonElement.DeepEquals(actual.RootElement, expected.RootElement).ShouldBeTrue();
