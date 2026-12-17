@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Ordering;
+using Dokoon.Modules.Dispatch.Domain;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using YamlDotNet.RepresentationModel;
 
 namespace Dokoon.Api.IntegrationTests.Dispatch;
@@ -26,6 +29,32 @@ public sealed class OfferEndpointTests(ApiStackFixture fx) : IClassFixture<ApiSt
             .ShouldBe(properties.Children.Keys.Select(key => key.ToString()).Order(StringComparer.Ordinal));
         AssertNoCustomerDetails(offer);
         offer.GetProperty("rest").GetString().ShouldBe(order.Checkout.Restaurant.Name);
+    }
+
+    [Fact]
+    public async Task List_limits_live_offers_across_orders_to_the_wave_size_and_prefers_earliest_expiry()
+    {
+        using var first = await _data.PrepareAsync();
+        using var second = await _data.PrepareAsync(first.Checkout);
+        using var third = await _data.PrepareAsync(first.Checkout);
+        using var courier = await _data.OnlineCourierAsync(first);
+
+        foreach (var order in new[] { first, second, third })
+        {
+            await DispatchOfferTestData.ReadyAsync(order);
+            await DispatchOfferTestData.EventuallyAsync(async () => await _data.OfferCountAsync(order.Id, courier.Id) == 1);
+        }
+
+        var all = await DispatchOfferTestData.ListAsync(courier.Client);
+        all.Length.ShouldBe(3);
+
+        await using var boundedApi = fx.Api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.PostConfigure<DispatchOptions>(options => options.WaveSize = 2)));
+        using var boundedClient = DispatchOfferTestData.CopySession(boundedApi, courier.Client);
+        var bounded = await DispatchOfferTestData.ListAsync(boundedClient);
+
+        bounded.Select(offer => offer.GetProperty("id").GetGuid())
+            .ShouldBe(all.Take(2).Select(offer => offer.GetProperty("id").GetGuid()));
     }
 
     [Fact]
