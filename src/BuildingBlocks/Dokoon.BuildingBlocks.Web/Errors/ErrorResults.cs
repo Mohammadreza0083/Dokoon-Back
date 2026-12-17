@@ -77,6 +77,12 @@ public static class ResultHttpExtensions
         ArgumentNullException.ThrowIfNull(onSuccess);
         return result.IsSuccess ? onSuccess() : result.Error.ToProblem();
     }
+
+    public static IResult ToHttpResult(this Result result, Func<IResult> onSuccess, IReadOnlyDictionary<string, int> statusByCode)
+    {
+        ArgumentNullException.ThrowIfNull(onSuccess);
+        return result.IsSuccess ? onSuccess() : result.Error.ToProblem(statusByCode);
+    }
 }
 
 /// <summary>Gives every ProblemDetails the contract's {code, message} and strips internals.</summary>

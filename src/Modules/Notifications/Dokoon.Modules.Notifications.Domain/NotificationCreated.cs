@@ -1,4 +1,3 @@
-// TDD skeleton (E9)
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Notifications.Domain;

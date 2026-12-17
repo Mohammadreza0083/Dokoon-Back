@@ -1,4 +1,3 @@
-// TDD skeleton (E9)
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Notifications.Domain;
@@ -16,8 +15,29 @@ public sealed class Notification : AggregateRoot<Guid>
     public DateTimeOffset? ReadAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public static Notification Create(string audience, Guid recipientId, string kind, string title, string body,
-        string? targetScreen, Guid? targetId, Guid sourceEventId, DateTimeOffset now) => throw new NotImplementedException();
+    private Notification()
+    {
+    }
 
-    public void MarkRead(DateTimeOffset now) => throw new NotImplementedException();
+    public static Notification Create(string audience, Guid recipientId, string kind, string title, string body,
+        string? targetScreen, Guid? targetId, Guid sourceEventId, DateTimeOffset now)
+    {
+        var notification = new Notification
+        {
+            Id = Ids.New(),
+            Audience = audience,
+            RecipientId = recipientId,
+            Kind = kind,
+            Title = title,
+            Body = body,
+            TargetScreen = targetScreen,
+            TargetId = targetId,
+            SourceEventId = sourceEventId,
+            CreatedAt = now,
+        };
+        notification.Raise(new NotificationCreated(Ids.New(), now, notification.Id));
+        return notification;
+    }
+
+    public void MarkRead(DateTimeOffset now) => ReadAt ??= now;
 }
