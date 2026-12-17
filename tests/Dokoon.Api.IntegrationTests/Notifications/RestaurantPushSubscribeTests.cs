@@ -39,7 +39,7 @@ public sealed class RestaurantPushSubscribeTests(ApiStackFixture fx) : IClassFix
         subscription.ProtectedToken.ShouldNotBe(token);
         subscription.TokenHash.ShouldNotBeNullOrEmpty();
         subscription.TokenHash.ShouldNotBe(token);
-        fx.Api.Logs.Events.Select(log => log.ToString()).Any(log => log.Contains(endpoint, StringComparison.Ordinal)).ShouldBeFalse();
+        fx.Api.Logs.Events.Select(log => log.ToString() ?? string.Empty).Any(log => log.Contains(endpoint, StringComparison.Ordinal)).ShouldBeFalse();
     }
 
     [Theory]
