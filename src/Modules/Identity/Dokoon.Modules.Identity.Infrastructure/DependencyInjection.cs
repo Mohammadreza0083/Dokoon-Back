@@ -84,6 +84,7 @@ public static class DependencyInjection
         services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.Sms);
         services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.Kavenegar);
         services.AddTransient(sp => sp.GetRequiredService<IOptions<IdentityOptions>>().Value.SmsIr);
+        services.AddTransient<Dokoon.Modules.Identity.Contracts.ITransactionalSms, TransactionalSms>();
         services.AddTransient<ISmsSender>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<IdentityOptions>>().Value;

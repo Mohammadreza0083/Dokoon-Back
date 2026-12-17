@@ -6,6 +6,7 @@ using Dokoon.Modules.Ordering.Application.CustomerOrders;
 using Dokoon.Modules.Ordering.Domain;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Payments.Contracts;
+using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -69,7 +70,7 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
 }
 
 public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPlacementWriter orders,
-    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, IPaymentInitiator? payments = null)
+    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, IPaymentInitiator? payments = null, IPromoReservations? promoReservations = null)
     : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
 {
     public async ValueTask<Result<PlacedOrder>> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)
@@ -113,6 +114,13 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
         if (recipient.IsFailure)
         {
             return recipient.Error;
+        }
+
+        // TDD skeleton (E9): only the next task can place an order with an accepted promotion.
+        if (quote.Promo.Status == "ok")
+        {
+            ArgumentNullException.ThrowIfNull(promoReservations);
+            throw new NotImplementedException();
         }
 
         var now = clock.GetUtcNow();

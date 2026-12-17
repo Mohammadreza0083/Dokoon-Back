@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.Extensions.Logging;
 
@@ -67,9 +69,31 @@ public sealed class SmsDeliveryException : Exception
 /// (values URL-encoded). Success is HTTP 200 with return.status 200. The key sits in the URL path, so the
 /// client is registered with its HTTP logging removed. Verify the details against the official docs.
 /// </summary>
-public sealed class KavenegarSmsSender(HttpClient http, KavenegarOptions options, SmsOptions sms) : ISmsSender
+public sealed class KavenegarSmsSender(HttpClient http, KavenegarOptions options, SmsOptions sms) : ISmsSender, ITransactionalSms
 {
     public const string Name = "Kavenegar";
+
+    public async Task SendAsync(string phone, string templateId, IReadOnlyList<string> tokens, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        var recipient = PhoneNumber.Create(phone);
+        if (recipient.IsFailure || tokens.Count > 3 || string.IsNullOrWhiteSpace(templateId))
+        {
+            throw new SmsDeliveryException(Name, status: null);
+        }
+
+        var url = options.BaseUrl.TrimEnd('/') + "/v1/" + Uri.EscapeDataString(options.ApiKey!) + "/verify/lookup.json"
+            + "?receptor=" + Uri.EscapeDataString(recipient.Value.Value)
+            + "&template=" + Uri.EscapeDataString(templateId);
+        string[] names = ["token", "token2", "token3"];
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            url += "&" + names[index] + "=" + Uri.EscapeDataString(tokens[index]);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        await SmsProviderResponse.SendAsync(http, request, Name, 200, "return", ct);
+    }
 
     public async Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct)
     {
@@ -91,9 +115,30 @@ public sealed class KavenegarSmsSender(HttpClient http, KavenegarOptions options
 /// {"mobile","templateId","parameters":[{"name","value"}]}. Success is HTTP 200 with status 1.
 /// Verify the details against the official docs.
 /// </summary>
-public sealed class SmsIrSmsSender(HttpClient http, SmsIrOptions options, SmsOptions sms) : ISmsSender
+public sealed class SmsIrSmsSender(HttpClient http, SmsIrOptions options, SmsOptions sms) : ISmsSender, ITransactionalSms
 {
     public const string Name = "SmsIr";
+
+    public async Task SendAsync(string phone, string templateId, IReadOnlyList<string> tokens, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        var recipient = PhoneNumber.Create(phone);
+        if (recipient.IsFailure || !int.TryParse(templateId, NumberStyles.None, CultureInfo.InvariantCulture, out var template)
+            || template <= 0 || tokens.Count > 3)
+        {
+            throw new SmsDeliveryException(Name, status: null);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, options.BaseUrl.TrimEnd('/') + "/v1/send/verify");
+        request.Headers.Add("X-API-KEY", options.ApiKey);
+        request.Content = JsonContent.Create(new
+        {
+            mobile = recipient.Value.Value,
+            templateId = template,
+            parameters = tokens.Select((value, index) => new { name = $"TOKEN{index + 1}", value }).ToArray(),
+        });
+        await SmsProviderResponse.SendAsync(http, request, Name, 1, null, ct);
+    }
 
     public async Task SendOtpAsync(PhoneNumber phone, string code, CancellationToken ct)
     {

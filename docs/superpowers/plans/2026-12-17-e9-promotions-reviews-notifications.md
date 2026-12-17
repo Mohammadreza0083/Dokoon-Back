@@ -387,6 +387,11 @@ public sealed class VapidSigner { public string AuthorizationHeader(Uri endpoint
 - Web Push داخلی است چون پکیج رایج MPL است. FCM با `Google.Apis.Auth` (Apache-2.0) کار می‌کند.
 - مدیریت کد، کمپین، بنر، عبارت ممنوع و صف نظر در E11 (B-55، B-56) است. E9 فقط seed توسعه و متدهای دامنه را دارد.
 
+**تصمیم‌های اجرایی T1 (2026-12-17):**
+- برای حفظ رفتار checkout در E6، پیاده‌سازی موقت `IPromoEvaluator` کد خالی را `none` و کد غیرخالی را `PROMO_INVALID` برمی‌گرداند. مسیر رزرو در ثبت سفارش اسکلت است و T2 قواعد quote و رزرو را کامل می‌کند.
+- `ITransactionalSms` شناسهٔ قالب را به نام قالب Kavenegar یا شناسهٔ عددی sms.ir نگاشت می‌کند. نام پارامترهای قالب پیامک تراکنشی در sms.ir به‌ترتیب `TOKEN1` تا `TOKEN3` است. در صورت فعال بودن fallback، شناسه باید در هر دو پنل معتبر باشد.
+- تست یکپارچهٔ بوت، غذا را با دادهٔ fixture کاتالوگ می‌سازد. `seed-dev.sh` فقط برای محیط توسعه و خارج از fixture اجرا می‌شود.
+
 ## چک‌لیست پایان هر برانچ
 - `bash scripts/pre-pr.sh` سبز (برای T1 با `--image`)؛ build بدون هشدار؛ `scripts/verify-repo.sh` بدون حرف فارسی خارج از `.md`.
 - تست‌های guard-rail: هر request validator دارد؛ هر endpoint تازه policy و rate-limit صریح دارد؛ تست معماری endpoint لاغر و مرز ماژول سبز است.

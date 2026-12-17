@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Dokoon.Modules.Promotions.Contracts/Dokoon.Modules.Promotions.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.SharedKernel/Dokoon.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

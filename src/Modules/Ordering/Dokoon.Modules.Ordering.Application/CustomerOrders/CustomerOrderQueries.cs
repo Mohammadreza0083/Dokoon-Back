@@ -7,6 +7,7 @@ using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Domain;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Domain.Pricing;
+using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -96,7 +97,7 @@ public sealed class ReorderQueryValidator : AbstractValidator<ReorderQuery>
 
 /// <summary>Old lines with today's prices: the same pricer as the quote, but a closed restaurant still answers.</summary>
 public sealed class ReorderHandler(ICustomerOrderStore orders, IRestaurantCatalog catalog, ICustomerAddressQuery addresses,
-    IServiceAreaQuery areas, IPaymentAvailability payment, IPromotionPricing promotions)
+    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions)
     : IQueryHandler<ReorderQuery, Result<QuoteDto>>
 {
     public async ValueTask<Result<QuoteDto>> Handle(ReorderQuery query, CancellationToken cancellationToken)
@@ -148,7 +149,10 @@ public sealed class ReorderHandler(ICustomerOrderStore orders, IRestaurantCatalo
             payMethods.Add("online");
         }
 
-        var promo = await promotions.QuoteAsync(null, priced.Value.ItemsTotal, cancellationToken);
+        var evaluation = await promotions.EvaluateAsync(null,
+            new PromoContext(order.CustomerUserId, restaurant.Id, restaurant.CityId, priced.Value.ItemsTotal, HasPriorOrder: false),
+            cancellationToken);
+        var promo = new PromotionQuote(evaluation.Status, evaluation.Reason, evaluation.Discount);
         var cart = priced.Value;
         if (promo.Discount > 0)
         {

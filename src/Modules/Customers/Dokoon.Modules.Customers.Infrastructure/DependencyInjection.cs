@@ -36,6 +36,10 @@ public static class DependencyInjection
         services.AddScoped<ICustomerProfileRepository, CustomerProfileRepository>();
         services.AddScoped<ICustomerSettingsRepository, CustomerSettingsRepository>();
         services.AddScoped<IPushDeviceRepository, PushDeviceRepository>();
+        services.AddScoped<NotificationDirectory>();
+        services.AddScoped<Dokoon.Modules.Customers.Contracts.IPushDeviceDirectory>(sp => sp.GetRequiredService<NotificationDirectory>());
+        services.AddScoped<Dokoon.Modules.Customers.Contracts.ICustomerNotificationPreferences>(sp => sp.GetRequiredService<NotificationDirectory>());
+        services.AddScoped<Dokoon.Modules.Customers.Contracts.ICustomerNames>(sp => sp.GetRequiredService<NotificationDirectory>());
         services.AddSingleton<IReferralCodeGenerator, ReferralCodeGenerator>();
         services.AddSingleton<IPushTokenProtector, PushTokenProtector>();
         services.AddSingleton<ICustomerActivity, NoCustomerActivity>();

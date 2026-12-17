@@ -5,6 +5,21 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Promotions/Dokoon.Modules.Promotions.Application/Dokoon.Modules.Promotions.Application.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Promotions/Dokoon.Modules.Promotions.Contracts/Dokoon.Modules.Promotions.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Promotions/Dokoon.Modules.Promotions.Domain/Dokoon.Modules.Promotions.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Promotions/Dokoon.Modules.Promotions.Endpoints/Dokoon.Modules.Promotions.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Promotions/Dokoon.Modules.Promotions.Infrastructure/Dokoon.Modules.Promotions.Infrastructure.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Application/Dokoon.Modules.Reviews.Application.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Contracts/Dokoon.Modules.Reviews.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Domain/Dokoon.Modules.Reviews.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Endpoints/Dokoon.Modules.Reviews.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Infrastructure/Dokoon.Modules.Reviews.Infrastructure.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Application/Dokoon.Modules.Notifications.Application.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Contracts/Dokoon.Modules.Notifications.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Domain/Dokoon.Modules.Notifications.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Endpoints/Dokoon.Modules.Notifications.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Infrastructure/Dokoon.Modules.Notifications.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Application/Dokoon.Modules.Payments.Application.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Contracts/Dokoon.Modules.Payments.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Domain/Dokoon.Modules.Payments.Domain.csproj" />

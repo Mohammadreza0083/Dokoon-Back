@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Dokoon.Modules.Catalog.Domain.Text;
+namespace Dokoon.SharedKernel.Text;
 
 /// <summary>
 /// One normal form for every Persian text the catalog stores for search and compares (names, queries,
@@ -10,6 +10,42 @@ namespace Dokoon.Modules.Catalog.Domain.Text;
 /// </summary>
 public static class PersianText
 {
+    public static string NormalizeDigits(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return string.Create(text.Length, text, static (span, value) =>
+        {
+            for (var index = 0; index < value.Length; index++)
+            {
+                span[index] = ToAsciiDigit(value[index]);
+            }
+        });
+    }
+
+    public static string FormatToman(long amount)
+    {
+        var grouped = amount.ToString("N0", CultureInfo.InvariantCulture);
+        return string.Create(grouped.Length, grouped, static (span, value) =>
+        {
+            for (var index = 0; index < value.Length; index++)
+            {
+                var character = value[index];
+                span[index] = character switch
+                {
+                    >= '0' and <= '9' => (char)('\u06F0' + character - '0'),
+                    ',' => '\u066C',
+                    _ => character,
+                };
+            }
+        });
+    }
+
+    private static char ToAsciiDigit(char character) => character switch
+    {
+        >= '\u0660' and <= '\u0669' => (char)('0' + character - '\u0660'),
+        >= '\u06F0' and <= '\u06F9' => (char)('0' + character - '\u06F0'),
+        _ => character,
+    };
     /// <returns>The normal form; an empty string for null or blank input.</returns>
     public static string Normalize(string? text)
     {
@@ -46,9 +82,7 @@ public static class PersianText
                 '\u0643' => '\u06A9',
                 '\u0629' => '\u0647',
                 '\u0623' or '\u0625' => '\u0627',
-                >= '\u0660' and <= '\u0669' => (char)('0' + character - '\u0660'),
-                >= '\u06F0' and <= '\u06F9' => (char)('0' + character - '\u06F0'),
-                _ => char.ToLowerInvariant(character),
+                _ => ToAsciiDigit(char.ToLowerInvariant(character)),
             });
         }
 

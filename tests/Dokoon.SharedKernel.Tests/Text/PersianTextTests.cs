@@ -1,6 +1,6 @@
-using Dokoon.Modules.Catalog.Domain.Text;
+using Dokoon.SharedKernel.Text;
 
-namespace Dokoon.Modules.Catalog.Tests.Domain;
+namespace Dokoon.SharedKernel.Tests.Text;
 
 /// <summary>E4 T2: the one normal form used for names, search and suggestions. Persian test data is escaped.</summary>
 public sealed class PersianTextTests

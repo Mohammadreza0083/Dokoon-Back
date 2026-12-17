@@ -223,6 +223,15 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("prep_minutes");
 
+                    b.Property<string>("PromoCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("promo_code");
+
+                    b.Property<Guid?>("PromoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("promo_id");
+
                     b.Property<DateTimeOffset?>("RatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("rated_at");

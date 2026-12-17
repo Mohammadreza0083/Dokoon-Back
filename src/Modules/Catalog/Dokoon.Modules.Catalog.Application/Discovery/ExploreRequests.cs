@@ -2,8 +2,8 @@ using System.Text.Json.Serialization;
 using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Domain;
 using Dokoon.Modules.Catalog.Domain.Cuisines;
-using Dokoon.Modules.Catalog.Domain.Text;
 using Dokoon.SharedKernel;
+using Dokoon.SharedKernel.Text;
 using FluentValidation;
 using Mediator;
 
@@ -36,12 +36,13 @@ public interface ICatalogExplore
 
 public interface IHomeBanners
 {
-    IReadOnlyList<HomeBannerDto> Current(Guid? cityId);
+    Task<IReadOnlyList<HomeBannerDto>> CurrentAsync(Guid? cityId, CancellationToken ct);
 }
 
 public sealed class EmptyHomeBanners : IHomeBanners
 {
-    public IReadOnlyList<HomeBannerDto> Current(Guid? cityId) => [];
+    public Task<IReadOnlyList<HomeBannerDto>> CurrentAsync(Guid? cityId, CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<HomeBannerDto>>([]);
 }
 
 public sealed class HomeOptions
@@ -103,7 +104,7 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         AddSection("top_rated", rows.TopRated);
         AddSection("discounted", rows.Discounted);
         AddSection("new", rows.New);
-        return new HomeDto(banners.Current(location.Value.CityId),
+        return new HomeDto(await banners.CurrentAsync(location.Value.CityId, cancellationToken),
             cuisines.Select(c => new HomeCategoryDto(c.Id, c.Title, c.ImageUrl)).ToArray(), sections);
 
         void AddSection(string id, IReadOnlyList<RestaurantRow> restaurants)

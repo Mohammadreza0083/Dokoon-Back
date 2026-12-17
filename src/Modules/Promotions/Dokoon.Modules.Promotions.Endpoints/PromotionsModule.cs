@@ -1,0 +1,45 @@
+using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Inbox;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Promotions.Contracts;
+using Dokoon.Modules.Promotions.Infrastructure;
+using Dokoon.Modules.Promotions.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace Dokoon.Modules.Promotions.Endpoints;
+
+/// <summary>Composition entry point of the Promotions module.</summary>
+public sealed class PromotionsModule : IModule
+{
+    /// <inheritdoc />
+    public string Name => "Promotions";
+
+    /// <inheritdoc />
+    public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    {
+        services.AddDbContext<PromotionsDbContext>((_, builder) => builder.UseDokoonPostgres(
+            configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
+            PromotionsDbContext.SchemaName,
+            typeof(PromotionsDbContext).Assembly));
+        services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<PromotionsDbContext>(sp.GetRequiredService<PromotionsDbContext>()));
+        services.AddOutboxDispatcher<PromotionsDbContext>();
+        services.AddScoped<InboxGuard<PromotionsDbContext>>();
+        services.AddOptions<PromotionsOptions>().BindConfiguration(Name).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PromotionsOptions>, PromotionsOptionsValidator>();
+        services.AddScoped<IPromoEvaluator, DisabledPromoEvaluator>();
+        services.AddScoped<IPromoReservations, UnavailablePromoReservations>();
+    }
+
+    /// <inheritdoc />
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        PromoEndpoints.Map(v1);
+        CampaignEndpoints.Map(v1);
+    }
+}
