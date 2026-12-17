@@ -5,13 +5,21 @@ public sealed class PaymentCallbackConcurrencyTests(ApiStackFixture fx) : IClass
     private readonly PaymentTestData _data = new(fx);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task Five_concurrent_callbacks_verify_and_publish_payment_succeeded_once()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Five_concurrent_callbacks_verify_and_publish_payment_succeeded_once(bool reportedSuccess)
     {
         await _data.EnableAsync("zibal", 0, Ct);
         var order = await _data.PlaceZibalAsync(Ct);
+        if (!reportedSuccess)
+        {
+            fx.GatewayHandler.Script(PaymentTestData.InquiryPath, """{"result":100,"status":2}""");
+        }
+
         _data.ScriptVerify(order.AmountToman * 10, TimeSpan.FromMilliseconds(250));
-        var path = PaymentTestData.CallbackPath(order.TrackId);
+        var path = PaymentTestData.CallbackPath(order.TrackId, reportedSuccess);
+        var before = fx.GatewayHandler.Calls.Count;
         using var browser = fx.Api.Client();
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var requests = Enumerable.Range(0, 5).Select(_ => CallbackAsync()).ToArray();
@@ -19,7 +27,10 @@ public sealed class PaymentCallbackConcurrencyTests(ApiStackFixture fx) : IClass
         release.SetResult();
         await Task.WhenAll(requests);
 
-        _data.VerifyCalls.ShouldBe(1);
+        var expectedCalls = reportedSuccess
+            ? new[] { PaymentTestData.VerifyPath }
+            : new[] { PaymentTestData.InquiryPath, PaymentTestData.VerifyPath };
+        fx.GatewayHandler.Calls.Skip(before).Select(call => call.Path).ShouldBe(expectedCalls);
         (await _data.PaymentSuccessesAsync(order.Id, Ct)).ShouldHaveSingleItem();
         await PaymentTestData.EventuallyAsync(async ct =>
             (await PaymentTestData.ReadOrderAsync(order, ct)).GetProperty("status").GetString() == "PLACED",
