@@ -34,6 +34,7 @@ public static class DependencyInjection
 
         services.AddSingleton(_ => configuration.GetSection(CustomersOptions.Section).Get<CustomersOptions>() ?? new CustomersOptions());
         services.AddScoped<ICustomerProfileRepository, CustomerProfileRepository>();
+        services.AddScoped<ICustomerContactQuery, CustomerContactQuery>();
         services.AddScoped<ICustomerSettingsRepository, CustomerSettingsRepository>();
         services.AddScoped<IPushDeviceRepository, PushDeviceRepository>();
         services.AddSingleton<IReferralCodeGenerator, ReferralCodeGenerator>();
