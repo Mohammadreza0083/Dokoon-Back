@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -91,6 +92,66 @@ public sealed class SmsProviderTests
         error.Provider.ShouldBe(SmsIrSmsSender.Name);
         error.ToString().ShouldNotContain(Key);
         error.ToString().ShouldNotContain("4821");
+    }
+
+    [Fact]
+    public async Task Transactional_Kavenegar_encodes_the_template_and_each_token()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, KavenegarOk);
+
+        await Kavenegar(handler).SendAsync(Phone.Value, "order & total", ["one+two", "space /", "#three?="], Ct);
+
+        var request = handler.Requests.ShouldHaveSingleItem().Request;
+        request.Method.ShouldBe(HttpMethod.Get);
+        request.RequestUri!.GetLeftPart(UriPartial.Path).ShouldBe($"https://api.kavenegar.com/v1/{Key}/verify/lookup.json");
+        request.RequestUri.Query.ShouldBe("?receptor=09121234567&template=order%20%26%20total&token=one%2Btwo&token2=space%20%2F&token3=%23three%3F%3D");
+    }
+
+    [Fact]
+    public async Task Transactional_SmsIr_posts_the_selected_template_and_ordered_tokens_as_json()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, SmsIrOk);
+        string[] tokens = ["one+two", "quote \" and slash /", "\u0633\u0644\u0627\u0645"];
+
+        await SmsIr(handler).SendAsync(Phone.Value, "654321", tokens, Ct);
+
+        var (request, body) = handler.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Post);
+        request.RequestUri!.AbsoluteUri.ShouldBe("https://api.sms.ir/v1/send/verify");
+        request.Headers.GetValues("X-API-KEY").ShouldBe([Key]);
+        using var json = JsonDocument.Parse(body!);
+        var payload = json.RootElement;
+        payload.GetProperty("mobile").GetString().ShouldBe(Phone.Value);
+        payload.GetProperty("templateId").GetInt32().ShouldBe(654321);
+        var parameters = payload.GetProperty("parameters").EnumerateArray().ToArray();
+        parameters.Select(parameter => parameter.GetProperty("name").GetString()).ShouldBe(["TOKEN1", "TOKEN2", "TOKEN3"]);
+        parameters.Select(parameter => parameter.GetProperty("value").GetString()).ShouldBe(tokens);
+    }
+
+    [Theory]
+    [InlineData(true, HttpStatusCode.Forbidden, 403)]
+    [InlineData(false, HttpStatusCode.Forbidden, 403)]
+    [InlineData(true, HttpStatusCode.OK, 418)]
+    [InlineData(false, HttpStatusCode.OK, 418)]
+    [InlineData(true, HttpStatusCode.OK, 200)]
+    [InlineData(false, HttpStatusCode.OK, 200)]
+    public async Task Transactional_provider_failures_only_expose_the_provider_and_status(bool kavenegar, HttpStatusCode httpStatus, int status)
+    {
+        const string token = "private order token";
+        var details = $"{Key} {Phone.Value} {token}";
+        var reply = status == 200 ? details : kavenegar
+            ? $$"""{"return":{"status":418,"message":"{{details}}"} }"""
+            : $$"""{"status":418,"message":"{{details}}"}""";
+        var handler = new StubHandler(httpStatus, reply);
+        ITransactionalSms sender = kavenegar ? Kavenegar(handler) : SmsIr(handler);
+
+        var error = await Should.ThrowAsync<SmsDeliveryException>(() => sender.SendAsync(Phone.Value, "654321", [token], Ct));
+
+        (error.Provider, error.Status).ShouldBe((kavenegar ? KavenegarSmsSender.Name : SmsIrSmsSender.Name, (int?)status));
+        error.ToString().ShouldNotContain(Key);
+        error.ToString().ShouldNotContain(Phone.Value);
+        error.ToString().ShouldNotContain(token);
+        error.InnerException.ShouldBeNull();
     }
 
     private sealed class Throwing(Exception error) : HttpMessageHandler
