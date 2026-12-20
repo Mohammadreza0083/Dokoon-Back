@@ -60,6 +60,7 @@ public sealed class DispatchModule : IModule
         services.AddScoped<ICourierNotifier, CourierRealtimeNotifier>();
         services.AddScoped<ICourierEarningPolicy, DefaultEarningPolicy>();
         services.AddScoped<ICourierHistoryStore, CourierHistoryStore>();
+        services.AddScoped<ICourierActivityReader, CourierActivityReader>();
         services.AddScoped<OfferWaves>();
 
         services.AddScoped<OrderEventConsumers>();

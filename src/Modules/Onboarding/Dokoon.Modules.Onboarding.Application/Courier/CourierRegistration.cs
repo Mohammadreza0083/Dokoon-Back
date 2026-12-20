@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Dokoon.Modules.Content.Contracts;
+using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Media.Contracts;
 using Dokoon.Modules.Onboarding.Application.Abstractions;
@@ -11,7 +12,7 @@ using Mediator;
 namespace Dokoon.Modules.Onboarding.Application.Couriers;
 
 /// <summary>Courier contract: /c/registration (vehicleType is a planned optional field).</summary>
-public sealed record CourierRegistrationInput(string? Name, string? NationalId, string? Plate, string? Sheba, string? VehicleType);
+public sealed record CourierRegistrationInput(string? Name, string? NationalId, string? Plate, string? Sheba, string? VehicleType, Guid? CityId = null);
 
 public sealed record CourierMeDocumentDto(Guid Type, string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ExpiresAt);
@@ -46,6 +47,7 @@ public sealed class RegisterCourierValidator : AbstractValidator<RegisterCourier
         RuleFor(x => x.Input.NationalId).NotEmpty();
         RuleFor(x => x.Input.Plate).NotEmpty();
         RuleFor(x => x.Input.Sheba).NotEmpty();
+        RuleFor(x => x.Input.CityId).NotEqual(Guid.Empty);
         RuleFor(x => x.Input.VehicleType).Must(value => value is null or "motorcycle" or "car");
     }
 }
@@ -82,6 +84,7 @@ public sealed class CourierHandler(
     IPrivateImageIngest ingest,
     IUserDirectory users,
     IFleets fleets,
+    ICityDirectory cities,
     TimeProvider clock)
     : ICommandHandler<RegisterCourierCommand, Result>,
       ICommandHandler<UploadCourierDocumentCommand, Result<Guid>>,
@@ -120,6 +123,11 @@ public sealed class CourierHandler(
             return OnboardingErrors.AlreadyRegistered;
         }
 
+        if (input.CityId is { } city && !await cities.IsActiveAsync(city, cancellationToken))
+        {
+            return CommonErrors.Validation(new Dictionary<string, string[]> { ["cityId"] = ["The city is not active."] });
+        }
+
         var registration = new IndependentCourierRegistration(input.Name!, nationalId.Value, input.Plate!, vehicle.Value, sheba.Value);
         if (existing is null)
         {
@@ -127,6 +135,11 @@ public sealed class CourierHandler(
             if (registered.IsFailure)
             {
                 return registered.Error;
+            }
+
+            if (input.CityId is { } cityId)
+            {
+                registered.Value.AssignCity(cityId);
             }
 
             couriers.Add(registered.Value);
@@ -137,6 +150,11 @@ public sealed class CourierHandler(
             if (reregistered.IsFailure)
             {
                 return reregistered.Error;
+            }
+
+            if (input.CityId is { } cityId)
+            {
+                existing.AssignCity(cityId);
             }
         }
 

@@ -1,0 +1,13 @@
+using Dokoon.Modules.Onboarding.Domain;
+
+namespace Dokoon.Modules.Onboarding.Application.Admin;
+
+public interface IAdminCourierReviewStore
+{
+    Task<(IReadOnlyList<Domain.Courier> Items, int Total)> PendingPageAsync(Guid? cityId, int skip, int take, CancellationToken ct);
+    Task<Domain.Courier?> PendingAsync(Guid id, Guid? cityId, CancellationToken ct);
+    Task<PartnerDocument?> DocumentAsync(Guid userId, Guid documentId, CancellationToken ct);
+    Task<bool> FleetManagerExistsAsync(Guid managerUserId, CancellationToken ct);
+    Task<Fleet?> FindFleetAsync(Guid id, Guid? cityId, CancellationToken ct);
+    void AddFleet(Fleet fleet);
+}
