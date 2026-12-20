@@ -1,4 +1,5 @@
 using Dokoon.Modules.Payments.Application.Abstractions;
+using Dokoon.Modules.Payments.Domain.Gateways;
 using Dokoon.Modules.Payments.Domain.Payments;
 using Dokoon.SharedKernel;
 
@@ -8,6 +9,7 @@ namespace Dokoon.Modules.Payments.Application.Payments;
 public interface ISettlePayment
 {
     Task SettleAsync(Guid paymentId, CancellationToken ct);
+    Task SettleAfterUnsuccessfulCallbackAsync(Guid paymentId, CancellationToken ct);
 }
 
 /// <summary>
@@ -20,6 +22,12 @@ public sealed class SettlePaymentService(IPaymentSettlementStore store, IPayment
     IPaymentAlerts alerts, TimeProvider clock) : ISettlePayment
 {
     public Task SettleAsync(Guid paymentId, CancellationToken ct)
+        => SettleAsync(paymentId, inquireFirst: false, ct);
+
+    public Task SettleAfterUnsuccessfulCallbackAsync(Guid paymentId, CancellationToken ct)
+        => SettleAsync(paymentId, inquireFirst: true, ct);
+
+    private Task SettleAsync(Guid paymentId, bool inquireFirst, CancellationToken ct)
         => store.ExecuteLockedAsync(paymentId, async (payment, token) =>
         {
             if (payment is not { Status: PaymentStatus.Initiated, ProviderRef: { } providerRef })
@@ -33,8 +41,30 @@ public sealed class SettlePaymentService(IPaymentSettlementStore store, IPayment
                 return;
             }
 
-            var verified = await gateway.VerifyAsync(
-                new GatewayVerifyRequest(providerRef, payment.AmountToman * 10), token);
+            var request = new GatewayVerifyRequest(providerRef, payment.AmountToman * 10);
+            if (inquireFirst)
+            {
+                var inquiry = await gateway.InquireAsync(request.ProviderRef, request.AmountRial, token);
+                if (inquiry.IsFailure)
+                {
+                    return;
+                }
+
+                switch (inquiry.Value.State)
+                {
+                    case GatewayPaymentState.Failed:
+                    case GatewayPaymentState.Reversed:
+                        payment.Fail("canceled_by_user", clock.GetUtcNow());
+                        return;
+                    case GatewayPaymentState.PaidUnverified:
+                    case GatewayPaymentState.Verified:
+                        break;
+                    default:
+                        return;
+                }
+            }
+
+            var verified = await gateway.VerifyAsync(request, token);
             if (verified.IsFailure)
             {
                 return;

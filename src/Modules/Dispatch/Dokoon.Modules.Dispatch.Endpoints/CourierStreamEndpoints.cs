@@ -52,6 +52,8 @@ internal static class CourierStreamEndpoints
             .RequireRateLimiting(RateLimitPolicies.General)
             .WithSummary("WebSocket of courier events")
             .WithDescription("Authenticate with the ticket from POST /v1/c/stream/ticket, then read GET /v1/c/offers and GET /v1/c/orders/active once: events before the connection are lost.")
+            .Produces(StatusCodes.Status101SwitchingProtocols)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);

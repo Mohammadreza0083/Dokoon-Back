@@ -28,26 +28,30 @@ paths:
                 $ref: '#/components/schemas/StreamTicket'
         '401':
           description: No courier session.
+        '403':
+          description: The session is not for a courier or the request fails CSRF validation.
         '429':
           description: Too many requests.
   /c/stream:
     get:
       tags: [courier-stream]
       summary: Upgrade to the courier WebSocket with a ticket
-      parameters:
-        - name: ticket
-          in: query
-          required: true
-          schema:
-            type: string
+      security:
+        - courierStreamTicket: []
       responses:
         '101':
           description: |
             Switching protocols. Frames are {"event": string, "data": object}:
             offer.created (Offer), offer.revoked ({offerId, reason: taken|expired|cancelled}),
             order.updated (ActiveOrder), order.cancelled ({orderId}).
+        '400':
+          description: The request is not a WebSocket upgrade.
         '401':
-          description: The ticket is missing, expired or belongs to another audience.
+          description: The ticket is missing, expired, already used or belongs to another audience.
+        '403':
+          description: The browser Origin is outside the allow-list.
+        '429':
+          description: The request rate or concurrent connection limit was exceeded.
 
 components:
   schemas:
@@ -69,8 +73,7 @@ components:
     CourierHistoryItem:
       type: object
       description: |
-        A finished delivery. Never carries the customer's name, phone or full address:
-        only the destination area.
+        A finished delivery with the public destination city name when available.
       additionalProperties: false
       required: [id, no, rest, toArea, earn, cash, cashCollected, status, at]
       properties:
@@ -85,7 +88,7 @@ components:
           description: Restaurant name.
         toArea:
           type: string
-          description: First part of the delivery address, up to the first comma.
+          description: Public name of the city recorded on the order, or an empty string when unavailable.
         earn:
           type: integer
           format: int64
@@ -190,6 +193,11 @@ components:
     COURIER_NOT_ASSIGNED: { status: 409, when: 'Restaurant handover without an assigned courier (Ordering side).' }
 
   securitySchemes:
+    courierStreamTicket:
+      type: apiKey
+      in: query
+      name: ticket
+      description: A courier-only, single-use ticket valid for 30 seconds. Redact it from access logs.
     courierSession:
       type: apiKey
       in: cookie

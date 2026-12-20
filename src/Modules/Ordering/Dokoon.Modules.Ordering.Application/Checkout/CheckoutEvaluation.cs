@@ -45,16 +45,7 @@ public static class CheckoutEvaluation
 
         var pickup = draft.Fulfillment == Domain.Orders.Order.Pickup;
         CustomerAddressSnapshot? address = null;
-        if (pickup)
-        {
-            // Pickup needs no address. One may still be sent, but it decides nothing: no ownership
-            // error, no zone check and no delivery fee. It is kept only as recipient context.
-            if (draft.AddressId != Guid.Empty)
-            {
-                address = await addresses.GetOwnedAsync(draft.AddressId, userId, ct);
-            }
-        }
-        else
+        if (!pickup)
         {
             address = await addresses.GetOwnedAsync(draft.AddressId, userId, ct);
             if (address is null)

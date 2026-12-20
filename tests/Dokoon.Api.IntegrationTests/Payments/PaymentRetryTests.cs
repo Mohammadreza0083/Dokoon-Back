@@ -89,7 +89,8 @@ public sealed class PaymentRetryTests(ApiStackFixture fx) : IClassFixture<ApiSta
 
         await OrderingTestData.ErrorAsync(sixth, HttpStatusCode.Conflict, "PAYMENT_ATTEMPTS_EXCEEDED", Ct);
         fx.GatewayHandler.Calls.Skip(callsBefore).Select(call => call.Path)
-            .ShouldBe(Enumerable.Repeat(PaymentTestData.RequestPath, 5));
+            .ShouldBe(Enumerable.Repeat(new[] { PaymentTestData.RequestPath, PaymentTestData.InquiryPath }, 5)
+                .SelectMany(paths => paths));
     }
 
     [Fact]
@@ -135,6 +136,7 @@ public sealed class PaymentRetryTests(ApiStackFixture fx) : IClassFixture<ApiSta
 
     private async Task CancelAttemptAsync(Guid orderId, long trackId)
     {
+        fx.GatewayHandler.Script(PaymentTestData.InquiryPath, """{"result":100,"status":3}""");
         using var browser = fx.Api.Client();
         using var callback = await browser.GetAsync(PaymentTestData.CallbackPath(trackId, success: false), Ct);
         _data.AssertRedirect(callback, "fail", orderId);

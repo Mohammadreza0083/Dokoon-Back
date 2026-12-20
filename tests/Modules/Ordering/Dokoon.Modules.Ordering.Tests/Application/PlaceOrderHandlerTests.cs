@@ -18,6 +18,7 @@ public sealed class PlaceOrderHandlerTests
     private readonly IOrderCheckoutEvaluator _checkout = Substitute.For<IOrderCheckoutEvaluator>();
     private readonly IOrderPlacementWriter _orders = Substitute.For<IOrderPlacementWriter>();
     private readonly IAcceptDeadlinePolicy _deadline = Substitute.For<IAcceptDeadlinePolicy>();
+    private readonly ICustomerContactQuery _customerContacts = Substitute.For<ICustomerContactQuery>();
 
     [Fact]
     public async Task Price_change_returns_the_current_line_price_and_does_not_write()
@@ -79,7 +80,7 @@ public sealed class PlaceOrderHandlerTests
     }
 
     private ValueTask<Result<PlacedOrder>> HandleAsync(PlaceOrderCommand command)
-        => new PlaceOrderHandler(_checkout, _orders, _deadline, new FakeTimeProvider(Now)).Handle(command, Ct);
+        => new PlaceOrderHandler(_checkout, _orders, _deadline, new FakeTimeProvider(Now), _customerContacts).Handle(command, Ct);
 
     private PlaceOrderCommand Arrange(long? clientPrice = null, bool available = true, bool invalidPromo = false)
     {
