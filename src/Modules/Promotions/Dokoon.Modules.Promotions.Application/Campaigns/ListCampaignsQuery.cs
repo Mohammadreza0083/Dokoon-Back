@@ -1,4 +1,3 @@
-// TDD skeleton (E9)
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -9,10 +8,16 @@ public sealed record CampaignDto(Guid Id, string Title, string Text, string Imag
 
 public sealed record ListCampaignsQuery(Guid? CityId) : IQuery<Result<IReadOnlyList<CampaignDto>>>;
 
-public sealed class ListCampaignsQueryValidator : AbstractValidator<ListCampaignsQuery>;
-
-public sealed class ListCampaignsQueryHandler : IQueryHandler<ListCampaignsQuery, Result<IReadOnlyList<CampaignDto>>>
+public sealed class ListCampaignsQueryValidator : AbstractValidator<ListCampaignsQuery>
 {
-    public ValueTask<Result<IReadOnlyList<CampaignDto>>> Handle(ListCampaignsQuery request, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public ListCampaignsQueryValidator() => RuleFor(query => query.CityId).Must(id => id != Guid.Empty);
+}
+
+public sealed class ListCampaignsQueryHandler(IPromotionReads reads) : IQueryHandler<ListCampaignsQuery, Result<IReadOnlyList<CampaignDto>>>
+{
+    public async ValueTask<Result<IReadOnlyList<CampaignDto>>> Handle(ListCampaignsQuery request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Result<IReadOnlyList<CampaignDto>>.Success(await reads.CampaignsAsync(request.CityId, cancellationToken));
+    }
 }

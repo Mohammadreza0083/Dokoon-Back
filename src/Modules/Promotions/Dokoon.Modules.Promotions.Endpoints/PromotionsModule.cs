@@ -1,14 +1,18 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Inbox;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Ordering.Contracts;
+using Dokoon.Modules.Promotions.Application;
 using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.Modules.Promotions.Infrastructure;
 using Dokoon.Modules.Promotions.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -32,8 +36,19 @@ public sealed class PromotionsModule : IModule
         services.AddScoped<InboxGuard<PromotionsDbContext>>();
         services.AddOptions<PromotionsOptions>().BindConfiguration(Name).ValidateOnStart();
         services.AddSingleton<IValidateOptions<PromotionsOptions>, PromotionsOptionsValidator>();
-        services.AddScoped<IPromoEvaluator, DisabledPromoEvaluator>();
-        services.AddScoped<IPromoReservations, UnavailablePromoReservations>();
+        services.AddSingleton<FailedLookupCounter>();
+        services.AddScoped<IPromoEvaluator, PromoEvaluator>();
+        services.AddScoped<IPromoReservations, PromoReservations>();
+        services.AddSingleton<IPromoQuoteState, PromoQuoteState>();
+        services.AddScoped<IPromotionReads, PromotionReads>();
+        services.AddScoped<ICampaignBanners, CampaignBanners>();
+        services.AddScoped<IRestaurantHighlights, RestaurantHighlights>();
+        services.AddScoped<IIntegrationEventConsumer<OrderCanceled>, ReservationReleaseConsumers>();
+        services.AddScoped<IIntegrationEventConsumer<OrderExpired>, ReservationReleaseConsumers>();
+        services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>, ReservationReleaseConsumers>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<ReservationSweeper>();
+        services.AddHostedService<ReservationSweepWorker>();
     }
 
     /// <inheritdoc />

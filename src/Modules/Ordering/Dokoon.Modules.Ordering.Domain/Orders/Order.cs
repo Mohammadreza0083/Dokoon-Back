@@ -46,7 +46,7 @@ public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid Res
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
     int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline,
     string PayMethod = Order.Cash, string Fulfillment = Order.Delivery, DateTimeOffset? PaymentDeadline = null,
-    Guid? PromoId = null, string? PromoCode = null);
+    Guid? PromoId = null, string? PromoCode = null, Guid? OrderId = null);
 
 /// <summary>
 /// B-33. The state machine lives here: only these methods change a status, and each legal transition
@@ -171,7 +171,7 @@ public sealed class Order : AggregateRoot<Guid>
 
         var order = new Order
         {
-            Id = Ids.New(),
+            Id = placement.OrderId ?? Ids.New(),
             Number = placement.Number,
             CustomerUserId = placement.CustomerUserId,
             RestaurantId = placement.RestaurantId,

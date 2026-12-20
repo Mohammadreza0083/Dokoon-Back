@@ -3,6 +3,7 @@ using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Domain.Menu;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
 using Dokoon.Modules.Customers.Contracts;
+using Dokoon.Modules.Promotions.Contracts;
 using Riok.Mapperly.Abstractions;
 
 namespace Dokoon.Modules.Catalog.Application.Discovery;
@@ -66,14 +67,22 @@ internal static partial class CatalogMapper
     internal static partial OptionItemDto Option(OptionItem option);
 }
 
-public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites)
+public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites, IRestaurantHighlights? highlights = null)
 {
     public async Task<IReadOnlySet<Guid>?> FavoriteIdsAsync(Guid? customerId, IEnumerable<Guid> restaurantIds, CancellationToken ct)
         => customerId is { } id ? await favorites.FavoriteIdsAsync(id, restaurantIds.Distinct().ToArray(), ct) : null;
 
-    public RestaurantCardDto Card(Restaurant restaurant, double? distance, DateTimeOffset now, IReadOnlySet<Guid>? saved = null)
+
+    public Task<IReadOnlyDictionary<Guid, RestaurantHighlight>> HighlightsAsync(IEnumerable<Restaurant> restaurants, CancellationToken ct)
+        => highlights is null
+            ? Task.FromResult<IReadOnlyDictionary<Guid, RestaurantHighlight>>(new Dictionary<Guid, RestaurantHighlight>())
+            : highlights.ForRestaurantsAsync(restaurants.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => (Guid?)r.CityId), ct);
+
+    public RestaurantCardDto Card(Restaurant restaurant, double? distance, DateTimeOffset now, IReadOnlySet<Guid>? saved = null,
+        IReadOnlyDictionary<Guid, RestaurantHighlight>? promotions = null)
     {
         ArgumentNullException.ThrowIfNull(restaurant);
+        var highlight = promotions?.GetValueOrDefault(restaurant.Id);
         return CatalogMapper.Card(restaurant) with
         {
             Rating = Math.Round(restaurant.Rating, 1, MidpointRounding.AwayFromZero),
@@ -82,6 +91,8 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
             Open = restaurant.IsOpenAt(now),
             OpensNext = restaurant.OpensNextAfter(now),
             IsFavorite = saved?.Contains(restaurant.Id) == true,
+            Badge = highlight is { BadgeText: { } text, BadgeTone: { } tone } ? new RestaurantBadgeDto(text, tone) : null,
+            Offer = highlight?.Offer,
         };
     }
 

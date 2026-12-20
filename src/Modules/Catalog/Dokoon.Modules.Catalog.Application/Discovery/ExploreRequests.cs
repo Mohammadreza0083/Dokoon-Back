@@ -39,12 +39,6 @@ public interface IHomeBanners
     Task<IReadOnlyList<HomeBannerDto>> CurrentAsync(Guid? cityId, CancellationToken ct);
 }
 
-public sealed class EmptyHomeBanners : IHomeBanners
-{
-    public Task<IReadOnlyList<HomeBannerDto>> CurrentAsync(Guid? cityId, CancellationToken ct)
-        => Task.FromResult<IReadOnlyList<HomeBannerDto>>([]);
-}
-
 public sealed class HomeOptions
 {
     public Dictionary<string, SectionOptions> Sections { get; set; } = new(StringComparer.Ordinal);
@@ -98,8 +92,9 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         var now = clock.GetUtcNow();
         var cuisines = await store.CuisinesAsync(cancellationToken);
         var rows = await store.HomeAsync(location.Value, now, cancellationToken);
-        var saved = await presentation.FavoriteIdsAsync(query.CustomerId,
-            rows.TopRated.Concat(rows.Discounted).Concat(rows.New).Select(r => r.Restaurant.Id), cancellationToken);
+        var restaurants = rows.TopRated.Concat(rows.Discounted).Concat(rows.New).Select(r => r.Restaurant).ToArray();
+        var saved = await presentation.FavoriteIdsAsync(query.CustomerId, restaurants.Select(r => r.Id), cancellationToken);
+        var highlights = await presentation.HighlightsAsync(restaurants, cancellationToken);
         var sections = new List<HomeSectionDto>(3);
         AddSection("top_rated", rows.TopRated);
         AddSection("discounted", rows.Discounted);
@@ -111,7 +106,7 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         {
             if (restaurants.Count > 0)
             {
-                sections.Add(new HomeSectionDto(id, settings.Title(id), restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved)).ToArray()));
+                sections.Add(new HomeSectionDto(id, settings.Title(id), restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights)).ToArray()));
             }
         }
     }
@@ -137,11 +132,12 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
             await store.RecordAsync(text, query.CustomerId, now, cancellationToken);
         }
 
-        var saved = await presentation.FavoriteIdsAsync(query.CustomerId, result.Restaurants.Select(r => r.Restaurant.Id)
-            .Concat(result.Foods.Select(f => f.Row.Restaurant.Id)), cancellationToken);
-        return new SearchDto(result.Restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved)).ToArray(),
+        var restaurants = result.Restaurants.Select(r => r.Restaurant).Concat(result.Foods.Select(f => f.Row.Restaurant)).ToArray();
+        var saved = await presentation.FavoriteIdsAsync(query.CustomerId, restaurants.Select(r => r.Id), cancellationToken);
+        var highlights = await presentation.HighlightsAsync(restaurants, cancellationToken);
+        return new SearchDto(result.Restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights)).ToArray(),
             result.Foods.Select(f => new FoodHitDto(CatalogPresentation.Food(f.Row.Food, f.Row.Restaurant.AllowExtras, now),
-                presentation.Card(f.Row.Restaurant, f.DistanceKm, now, saved))).ToArray());
+                presentation.Card(f.Row.Restaurant, f.DistanceKm, now, saved, highlights))).ToArray());
     }
 
     public async ValueTask<Result<SearchSuggestionsDto>> Handle(SearchSuggestionsQuery query, CancellationToken cancellationToken)

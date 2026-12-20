@@ -18,8 +18,12 @@ public record RestaurantCardDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DistanceKm { get; init; }
     public bool Open { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DateTimeOffset? OpensNext { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public RestaurantBadgeDto? Badge { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Offer { get; init; }
     public bool IsFavorite { get; init; }
 }
+
+public sealed record RestaurantBadgeDto(string Text, string Tone);
 
 public interface IRestaurantCards
 {
