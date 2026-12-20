@@ -16,20 +16,49 @@ public sealed partial class NotificationTemplates : INotificationTemplates
 {
     private readonly Dictionary<string, NotificationTemplate> _templates;
 
-    public NotificationTemplates()
+    public NotificationTemplates() : this(ReadTemplates()) { }
+
+    private static NotificationTemplate[] ReadTemplates()
     {
         using var resource = typeof(NotificationTemplates).Assembly.GetManifestResourceStream(
             "Dokoon.Modules.Notifications.Infrastructure.Templates.notification-templates.json")
             ?? throw new InvalidOperationException("Notification templates resource is missing.");
-        var templates = JsonSerializer.Deserialize<NotificationTemplate[]>(resource)
+        return JsonSerializer.Deserialize<NotificationTemplate[]>(resource)
             ?? throw new InvalidOperationException("Notification templates resource is empty.");
+    }
+
+    internal NotificationTemplates(IEnumerable<NotificationTemplate> templates)
+    {
         _templates = templates.ToDictionary(template => template.Kind, StringComparer.Ordinal);
+        foreach (var kind in _templates.Keys)
+        {
+            if (!NotificationKinds.All.Contains(kind, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException($"Unknown notification kind '{kind}'.");
+            }
+        }
+
         foreach (var kind in NotificationKinds.All)
         {
             if (!_templates.TryGetValue(kind, out var template)
                 || string.IsNullOrWhiteSpace(template.Title) || string.IsNullOrWhiteSpace(template.Body))
             {
                 throw new InvalidOperationException($"Missing title or body for notification kind '{kind}'.");
+            }
+
+            ValidatePlaceholders(kind, template.Title);
+            ValidatePlaceholders(kind, template.Body);
+        }
+    }
+
+    private static void ValidatePlaceholders(string kind, string text)
+    {
+        foreach (Match match in Placeholder().Matches(text))
+        {
+            var key = match.Groups[1].Value;
+            if (key is not ("number" or "restaurant" or "amount"))
+            {
+                throw new InvalidOperationException($"Unknown placeholder '{key}' for notification kind '{kind}'.");
             }
         }
     }

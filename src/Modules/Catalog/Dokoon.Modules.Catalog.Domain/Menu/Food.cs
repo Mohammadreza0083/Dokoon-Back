@@ -49,9 +49,15 @@ public sealed class Food : AggregateRoot<Guid>
 
     public void SetRating(double rating, int count)
     {
-        Rating = rating;
-        ReviewCount = count;
+        if (!double.IsFinite(rating) || rating is < 0 or > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rating));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        (Rating, ReviewCount) = (rating, count);
     }
+
     public IReadOnlyList<OptionGroup> Groups => Array.AsReadOnly(_groups);
 
     /// <summary>As stored; may have expired. Use <see cref="DiscountAt"/> for what counts now.</summary>
