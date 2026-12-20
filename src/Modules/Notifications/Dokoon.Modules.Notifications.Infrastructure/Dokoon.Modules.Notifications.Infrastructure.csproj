@@ -5,4 +5,7 @@
     <ProjectReference Include="../Dokoon.Modules.Notifications.Application/Dokoon.Modules.Notifications.Application.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dokoon.Modules.Notifications.Tests" />
+  </ItemGroup>
 </Project>

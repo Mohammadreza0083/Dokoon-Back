@@ -25,6 +25,29 @@ public sealed class NotificationTemplatesTests
     }
 
     [Fact]
+    public void Catalog_rejects_an_unknown_kind_even_when_all_required_kinds_are_present()
+    {
+        var templates = NotificationKinds.All.Select(_templates.Get)
+            .Append(new NotificationTemplate("UNKNOWN_KIND", "Title", "Body"));
+
+        Should.Throw<InvalidOperationException>(() => new NotificationTemplates(templates))
+            .Message.ShouldContain("UNKNOWN_KIND");
+    }
+
+    [Theory]
+    [InlineData("Title {unknown}", "Body")]
+    [InlineData("Title", "Body {unknown}")]
+    public void Catalog_rejects_unknown_placeholders(string title, string body)
+    {
+        var kind = NotificationKinds.All[0];
+        var templates = NotificationKinds.All.Skip(1).Select(_templates.Get)
+            .Prepend(new NotificationTemplate(kind, title, body));
+
+        Should.Throw<InvalidOperationException>(() => new NotificationTemplates(templates))
+            .Message.ShouldContain("unknown");
+    }
+
+    [Fact]
     public void Render_replaces_known_values_and_preserves_unknown_placeholders()
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal) { ["number"] = "9001" };
