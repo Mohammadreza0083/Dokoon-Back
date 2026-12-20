@@ -24,6 +24,9 @@ awk -v FS='=' -v OFS='=' \
     v["Admin__BootstrapPhone"] = ""; v["Admin__BootstrapPassword"] = ""
     # No payment gateway merchants in CI; the gateways report themselves unconfigured.
     v["Payments__Gateways__Zibal__Merchant"] = ""; v["Payments__Gateways__Zarinpal__MerchantId"] = ""
+    # Push providers are disabled in CI; leave their credentials empty.
+    v["Notifications__Fcm__ServiceAccountJson"] = ""
+    v["Notifications__WebPush__PrivateKey"] = ""; v["Notifications__WebPush__PublicKey"] = ""
     v["Storage__PublicEndpoint"] = "https://media.ci.invalid"
     v["Database__ConnectionString"] = db ";Username=dokoon_app;Password=" ap
     v["Database__MigrationConnectionString"] = db ";Username=dokoon_owner;Password=" ow
