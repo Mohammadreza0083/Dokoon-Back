@@ -74,6 +74,28 @@ public sealed class DockerTests
     }
 
     [Fact]
+    public void Every_env_example_placeholder_has_an_explicit_ci_mapping()
+    {
+        var template = RepoFiles.Read(".env.example");
+        var script = RepoFiles.Read("scripts/ci-env.sh");
+        foreach (Match placeholder in Regex.Matches(template, @"(?m)^([A-Za-z][A-Za-z0-9_]*)=CHANGE_ME\r?$"))
+        {
+            var key = placeholder.Groups[1].Value;
+            script.ShouldContain($"v[""{key}""] = ");
+        }
+    }
+
+    [Theory]
+    [InlineData("Notifications__Fcm__ServiceAccountJson")]
+    [InlineData("Notifications__WebPush__PrivateKey")]
+    [InlineData("Notifications__WebPush__PublicKey")]
+    public void Push_credentials_are_placeholders_in_the_template_and_empty_in_ci(string key)
+    {
+        RepoFiles.Read(".env.example").ShouldMatch($@"(?m)^{Regex.Escape(key)}=CHANGE_ME\r?$");
+        RepoFiles.Read("scripts/ci-env.sh").ShouldContain($"v[""{key}""] = """"");
+    }
+
+    [Fact]
     public void The_image_build_runs_the_media_self_test_inside_the_runtime_image()
     {
         // E3 T6: SkiaSharp's native library must load in the chiseled image; only running it there proves it.
