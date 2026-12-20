@@ -17,7 +17,10 @@ public sealed class SubmitReviewCommandValidator : AbstractValidator<SubmitRevie
         RuleFor(command => command.UserId).NotEmpty();
         RuleFor(command => command.FoodId).NotEmpty();
         RuleFor(command => command.Stars).InclusiveBetween(1, 5);
-        RuleFor(command => command.Text == null ? null : command.Text.Trim()).MaximumLength(FoodReview.MaxTextLength)
+        RuleFor(command => command.Text == null ? null : command.Text.Trim())
+            .Must(text => text == null || !text.Contains('\0'))
+            .WithMessage("Review text must not contain a NUL character.")
+            .MaximumLength(FoodReview.MaxTextLength)
             .OverridePropertyName(nameof(SubmitReviewCommand.Text));
     }
 }

@@ -67,6 +67,18 @@ public sealed class SubmitReviewTests(ApiStackFixture fixture) : IClassFixture<A
     }
 
     [Fact]
+    public async Task Rejects_embedded_nul_in_review_text()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var checkout = await new OrderingTestData(fixture).CheckoutAsync(ct);
+        await DeliverAsync(fixture, checkout, ct);
+
+        using var response = await SubmitAsync(checkout.Customer, checkout.FoodId, 5, "Arrived\0hot", ct);
+
+        await OrderingTestData.ErrorAsync(response, HttpStatusCode.BadRequest, "VALIDATION_FAILED", ct);
+    }
+
+    [Fact]
     public async Task Phone_text_is_accepted_but_hidden_from_page_statistics_and_logs()
     {
         var ct = TestContext.Current.CancellationToken;
