@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
@@ -13,21 +14,24 @@ internal static class CampaignEndpoints
 {
     internal static void Map(IEndpointRouteBuilder v1)
     {
-        var campaigns = v1.MapGroup("/campaigns").WithTags("discovery")
-            .AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Public);
-
-        campaigns.MapGet("", async (Guid? cityId, ISender sender, CancellationToken ct)
+        v1.MapGet("/campaigns", async (Guid? cityId, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ListCampaignsQuery(cityId), ct)).ToHttpResult(TypedResults.Ok))
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.Public)
+            .WithTags("discovery")
             .WithSummary("List active campaigns in priority order")
             .WithDescription("Supply a cityId to include nationwide campaigns and campaigns in that city.")
-            .ExemptFromPaging("Returns active campaigns only, as a contract-defined array.")
+            .ExemptFromPaging($"Contract array limited to {PageRequestValidator.MaxLimit} active campaigns.")
             .Produces<IReadOnlyList<CampaignDto>>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
-        campaigns.MapGet("/{id:guid}", async (Guid id, ISender sender, CancellationToken ct)
+        v1.MapGet("/campaigns/{id:guid}", async (Guid id, ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetCampaignQuery(id), ct)).ToHttpResult(TypedResults.Ok))
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.Public)
+            .WithTags("discovery")
             .WithSummary("Read an active campaign")
             .WithDescription("The id is the campaign's UUID from the campaign list or a home banner.")
             .Produces<CampaignDto>()

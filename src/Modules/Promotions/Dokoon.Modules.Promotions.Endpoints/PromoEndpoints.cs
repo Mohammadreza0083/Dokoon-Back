@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
@@ -21,7 +22,7 @@ internal static class PromoEndpoints
             .WithTags("discovery")
             .WithSummary("List available public offers for the signed-in customer")
             .WithDescription("Optionally filter by cityId. Each offer includes a redeemable code such as WELCOME and its expiration.")
-            .ExemptFromPaging("Returns the current public offers only, as a contract-defined array.")
+            .ExemptFromPaging($"Contract array limited to {PageRequestValidator.MaxLimit} eligible public offers.")
             .Produces<IReadOnlyList<PromoDto>>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
