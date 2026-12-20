@@ -88,7 +88,10 @@
     <Project Path="src/Modules/Reviews/Dokoon.Modules.Reviews.Infrastructure/Dokoon.Modules.Reviews.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Support/">
+    <Project Path="src/Modules/Support/Dokoon.Modules.Support.Application/Dokoon.Modules.Support.Application.csproj" />
     <Project Path="src/Modules/Support/Dokoon.Modules.Support.Domain/Dokoon.Modules.Support.Domain.csproj" />
+    <Project Path="src/Modules/Support/Dokoon.Modules.Support.Endpoints/Dokoon.Modules.Support.Endpoints.csproj" />
+    <Project Path="src/Modules/Support/Dokoon.Modules.Support.Infrastructure/Dokoon.Modules.Support.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Dokoon.Api.IntegrationTests/Dokoon.Api.IntegrationTests.csproj" />

@@ -1,3 +1,5 @@
+using Dokoon.SharedKernel;
+
 namespace Dokoon.Modules.Support.Domain;
 
 public enum TicketStatus
@@ -9,6 +11,14 @@ public enum TicketStatus
 
 public sealed class Ticket
 {
+    public Guid Id { get; init; } = Ids.New();
+    public Guid OwnerId { get; init; }
+    public string Role { get; init; } = string.Empty;
+    public string ReasonCode { get; init; } = string.Empty;
+    public bool ActiveOrder { get; init; }
+    public Guid? OrderId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public List<TicketMessage> Messages { get; } = [];
     public TicketStatus Status { get; private set; } = TicketStatus.Submitted;
     public bool IsArchived { get; private set; }
 

@@ -1,0 +1,93 @@
+using Dokoon.Modules.Support.Domain;
+using Dokoon.SharedKernel;
+using FluentValidation;
+using Mediator;
+
+namespace Dokoon.Modules.Support.Application;
+
+public sealed record ConsentCommand(Guid UserId, bool Performance, bool Analytics) : ICommand<Result>;
+public sealed class ConsentValidator : AbstractValidator<ConsentCommand>
+{
+    public ConsentValidator() => RuleFor(x => x.UserId).NotEmpty();
+}
+
+public sealed class ConsentHandler(ISupportStore store, TimeProvider clock) : ICommandHandler<ConsentCommand, Result>
+{
+    public async ValueTask<Result> Handle(ConsentCommand request, CancellationToken cancellationToken)
+    {
+        await store.SetConsentAsync(new(request.UserId, request.Performance, request.Analytics, clock.GetUtcNow()), cancellationToken);
+        return Result.Success();
+    }
+}
+
+public sealed record PartnerExtra(string? Business, string? Address, string? Vehicle, string? Area);
+public sealed record ApplyCommand(string Kind, string Name, string Phone, string CityId, PartnerExtra? Extra) : ICommand<Result>;
+public sealed class ApplyValidator : AbstractValidator<ApplyCommand>
+{
+    public ApplyValidator()
+    {
+        RuleFor(x => x.Kind).Must(x => x is "restaurant" or "courier");
+        RuleFor(x => x.Name).NotEmpty().Length(2, 60);
+        RuleFor(x => x.CityId).NotEmpty().MaximumLength(128);
+        RuleFor(x => x.Phone).NotEmpty().Matches(@"\A09[0-9]{9}\z");
+        RuleFor(x => x.Extra).NotNull();
+        When(x => x.Extra is not null && x.Kind == "restaurant", () =>
+        {
+            RuleFor(x => x.Extra!.Business).NotEmpty().Length(2, 60);
+            RuleFor(x => x.Extra!.Address).NotEmpty().Length(5, 300);
+            RuleFor(x => x.Extra!.Vehicle).Null();
+            RuleFor(x => x.Extra!.Area).Null();
+        });
+        When(x => x.Extra is not null && x.Kind == "courier", () =>
+        {
+            RuleFor(x => x.Extra!.Vehicle).Must(x => x is "\u0645\u0648\u062A\u0648\u0631\u0633\u06CC\u06A9\u0644\u062A" or "\u062E\u0648\u062F\u0631\u0648" or "\u062F\u0648\u0686\u0631\u062E\u0647");
+            RuleFor(x => x.Extra!.Area).NotEmpty().Length(2, 120);
+            RuleFor(x => x.Extra!.Business).Null();
+            RuleFor(x => x.Extra!.Address).Null();
+        });
+    }
+}
+
+public sealed class ApplyHandler(ISupportStore store, TimeProvider clock) : ICommandHandler<ApplyCommand, Result>
+{
+    public async ValueTask<Result> Handle(ApplyCommand request, CancellationToken cancellationToken)
+    {
+        var extra = request.Extra!;
+        var row = new PartnerRequest(Ids.New(), request.Kind, request.Name, request.Phone, request.CityId,
+            extra.Business ?? extra.Vehicle!, extra.Address ?? extra.Area!, clock.GetUtcNow());
+        return await store.ApplyAsync(row, cancellationToken) ? Result.Success() : CommonErrors.RateLimited;
+    }
+}
+
+public sealed record FileRules(int MaxCount, int MaxBytes, IReadOnlyList<string> Types);
+public sealed record SettingsDto(string? Phone, string? WorkingHours, int ActiveOrderGraceMinutes, FileRules Attachments);
+public sealed record SettingsQuery : IQuery<Result<SettingsDto>>;
+public sealed class SettingsHandler : IQueryHandler<SettingsQuery, Result<SettingsDto>>
+{
+    public ValueTask<Result<SettingsDto>> Handle(SettingsQuery request, CancellationToken cancellationToken)
+        => ValueTask.FromResult<Result<SettingsDto>>(new SettingsDto(null, null, 15, new(0, 5242880, [])));
+}
+
+public sealed record ReasonDto(string Code, string Label, bool OrderRequired = false);
+public sealed record ReasonsQuery(string Role) : IQuery<Result<ReasonDto[]>>;
+public sealed class ReasonsValidator : AbstractValidator<ReasonsQuery>
+{
+    public ReasonsValidator() => RuleFor(x => x.Role).Must(x => x is "CUSTOMER" or "RESTAURANT" or "COURIER");
+}
+
+public sealed class ReasonsHandler : IQueryHandler<ReasonsQuery, Result<ReasonDto[]>>
+{
+    public ValueTask<Result<ReasonDto[]>> Handle(ReasonsQuery request, CancellationToken cancellationToken)
+        => ValueTask.FromResult<Result<ReasonDto[]>>(Reasons.For(request.Role));
+}
+
+internal static class Reasons
+{
+    public static ReasonDto[] For(string role) => role switch
+    {
+        "CUSTOMER" => [new("late", "Late order", true), new("missing_or_wrong", "Missing or wrong item", true),
+            new("quality", "Quality", true), new("payment_refund", "Payment or refund"), new("other", "Other")],
+        "RESTAURANT" => [new("order", "Order", true), new("finance", "Finance"), new("menu", "Menu"), new("other", "Other")],
+        _ => [new("order", "Order", true), new("earnings", "Earnings"), new("account", "Account"), new("other", "Other")],
+    };
+}

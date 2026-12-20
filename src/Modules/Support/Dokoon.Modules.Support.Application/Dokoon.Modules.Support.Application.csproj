@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Dokoon.Modules.Support.Domain/Dokoon.Modules.Support.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Application/Dokoon.BuildingBlocks.Application.csproj" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Dispatch\Dokoon.Modules.Dispatch.Contracts\Dokoon.Modules.Dispatch.Contracts.csproj" />
+    <ProjectReference Include="..\..\Ordering\Dokoon.Modules.Ordering.Contracts\Dokoon.Modules.Ordering.Contracts.csproj" />
+    <ProjectReference Include="..\..\Catalog\Dokoon.Modules.Catalog.Contracts\Dokoon.Modules.Catalog.Contracts.csproj" />
+  </ItemGroup>
+</Project>
