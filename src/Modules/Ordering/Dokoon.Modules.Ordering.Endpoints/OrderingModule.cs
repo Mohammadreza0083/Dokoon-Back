@@ -52,6 +52,7 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
         services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
         services.AddScoped<IActiveOrders, ActiveOrders>();
+        services.AddScoped<IRestaurantOrderVolumes, RestaurantOrderVolumes>();
         services.AddScoped<IOrderPaymentView, OrderPaymentViewReader>();
         services.AddScoped<PaymentDeadlineExpirer>();
         services.AddScoped<IIntegrationEventConsumer<PaymentSucceeded>, PaymentEventConsumers>();
