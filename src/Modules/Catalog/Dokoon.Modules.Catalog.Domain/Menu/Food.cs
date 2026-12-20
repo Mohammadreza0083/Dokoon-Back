@@ -45,6 +45,7 @@ public sealed class Food : AggregateRoot<Guid>
     public bool Available { get; private set; }
     public double Rating { get; private set; }
     public int ReviewCount { get; private set; }
+    public long FoodRatingRevision { get; private set; }
 
     public void SetRating(double rating, int count)
     {

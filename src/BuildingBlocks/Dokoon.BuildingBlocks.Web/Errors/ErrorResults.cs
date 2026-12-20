@@ -72,6 +72,12 @@ public static class ResultHttpExtensions
         return result.IsSuccess ? onSuccess(result.Value) : result.Error.ToProblem(statusByCode);
     }
 
+    public static IResult ToHttpResult(this Result result, Func<IResult> onSuccess, IReadOnlyDictionary<string, int> statusByCode)
+    {
+        ArgumentNullException.ThrowIfNull(onSuccess);
+        return result.IsSuccess ? onSuccess() : result.Error.ToProblem(statusByCode);
+    }
+
     public static IResult ToHttpResult(this Result result, Func<IResult> onSuccess)
     {
         ArgumentNullException.ThrowIfNull(onSuccess);

@@ -1,4 +1,3 @@
-// TDD skeleton (E9)
 namespace Dokoon.Modules.Reviews.Domain;
 
 public sealed class BannedTerm
