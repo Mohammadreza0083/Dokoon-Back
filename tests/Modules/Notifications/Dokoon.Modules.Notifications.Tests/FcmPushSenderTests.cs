@@ -89,6 +89,27 @@ public sealed class FcmPushSenderTests
         (await sender.SendAsync("synthetic-device", Message, Ct)).ShouldBe(expected);
     }
 
+    [Fact]
+    public async Task Treats_an_io_failure_while_reading_an_error_response_as_transient()
+    {
+        using var content = new StreamContent(new FailingResponseStream());
+        using var handler = new StubHttpHandler(HttpStatusCode.BadRequest, responseContent: content);
+        using var client = new HttpClient(handler);
+        using var logs = new FakeLogCollector();
+        using var accessToken = new FcmAccessTokenProvider(TimeProvider.System,
+            _ => Task.FromResult(("synthetic-oauth", TimeProvider.System.GetUtcNow().AddHours(1))));
+        var sender = Create(client, accessToken, logs);
+
+        (await sender.SendAsync("synthetic-device", Message, Ct)).ShouldBe(PushOutcome.TransientFailure);
+        logs.AssertRedacted("synthetic-response");
+    }
+
+    private sealed class FailingResponseStream : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => ValueTask.FromException<int>(new IOException("synthetic-response"));
+    }
+
     private static FcmPushSender Create(HttpClient client, FcmAccessTokenProvider accessTokens, FakeLogCollector logs) =>
         new(client, Options.Create(new NotificationsOptions
         {
@@ -96,7 +117,7 @@ public sealed class FcmPushSenderTests
         }), accessTokens, logs.CreateLogger<FcmPushSender>());
 }
 
-internal sealed class StubHttpHandler(HttpStatusCode status, string? responseBody = null) : HttpMessageHandler
+internal sealed class StubHttpHandler(HttpStatusCode status, string? responseBody = null, HttpContent? responseContent = null) : HttpMessageHandler
 {
     public List<HttpCall> Calls { get; } = [];
 
@@ -108,7 +129,11 @@ internal sealed class StubHttpHandler(HttpStatusCode status, string? responseBod
                 StringComparer.OrdinalIgnoreCase), request.Content?.Headers.ContentEncoding.SingleOrDefault(), body));
 
         var response = new HttpResponseMessage(status);
-        if (responseBody is not null)
+        if (responseContent is not null)
+        {
+            response.Content = responseContent;
+        }
+        else if (responseBody is not null)
         {
             response.Content = new StringContent(responseBody, System.Text.Encoding.UTF8, "application/json");
         }

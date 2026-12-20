@@ -13,6 +13,16 @@ internal sealed record WebPushSubscription(Uri Endpoint, byte[] PublicKey, byte[
 
     public override string ToString() => nameof(WebPushSubscription);
 
+    internal string ToCanonicalToken() => JsonSerializer.Serialize(new
+    {
+        endpoint = Endpoint.AbsoluteUri,
+        keys = new
+        {
+            p256dh = Base64Url.EncodeToString(PublicKey),
+            auth = Base64Url.EncodeToString(AuthSecret),
+        },
+    });
+
     internal static WebPushSubscription? Parse(string token, NotificationWebPushOptions options)
     {
         if (token.Length is 0 or > 4096)

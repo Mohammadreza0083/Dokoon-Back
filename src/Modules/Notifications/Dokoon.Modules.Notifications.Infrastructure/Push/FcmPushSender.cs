@@ -53,7 +53,7 @@ public sealed partial class FcmPushSender(HttpClient client, IOptions<Notificati
                 : PushOutcome.TransientFailure;
         }
         catch (Exception error) when (!ct.IsCancellationRequested &&
-            error is HttpRequestException or OperationCanceledException or TokenResponseException or InvalidOperationException)
+            error is HttpRequestException or IOException or OperationCanceledException or TokenResponseException or InvalidOperationException)
         {
             LogTransportFailure(logger);
             return PushOutcome.TransientFailure;

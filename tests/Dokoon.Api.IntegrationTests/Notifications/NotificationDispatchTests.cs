@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Dokoon.Api.IntegrationTests.Ordering;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.Modules.Catalog.Infrastructure.Persistence;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Notifications.Application.Abstractions;
@@ -9,6 +10,7 @@ using Dokoon.Modules.Notifications.Contracts;
 using Dokoon.Modules.Notifications.Domain;
 using Dokoon.Modules.Notifications.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -90,6 +92,37 @@ public sealed class NotificationDispatchTests(ApiStackFixture fx) : IClassFixtur
         await PublishAsync(host, notification);
 
         sender.Tokens.ShouldBe([token]);
+    }
+
+    [Fact]
+    public async Task A_manager_transfer_removes_the_old_subscription_and_sends_only_to_the_current_manager()
+    {
+        var setup = new OrderingTestData(fx);
+        var (client, restaurant) = await setup.Catalog.ManagerAsync(await setup.Catalog.CityAsync(Ct), Ct);
+        using var formerManager = client;
+        var phone = ApiStackFixture.NewPhone();
+        using var currentManager = await fx.SignedInAsync("restaurant", phone);
+        var currentManagerId = await setup.Catalog.UserIdOfAsync(phone, Ct);
+
+        using var oldSubscription = await formerManager.PostAsJsonAsync("/v1/r/push/subscribe",
+            new { provider = "fcm", token = "synthetic-former-manager" }, Ct);
+        oldSubscription.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using var catalog = CatalogDbContext.Create(fx.AppConnection);
+        await catalog.Restaurants.Where(row => row.Id == restaurant.Id)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ManagerUserId, currentManagerId), Ct);
+        using var newSubscription = await currentManager.PostAsJsonAsync("/v1/r/push/subscribe",
+            new { provider = "fcm", token = "synthetic-current-manager" }, Ct);
+        newSubscription.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var sender = new RecordingPush("fcm");
+        await using var host = Host(fx, sender);
+        var notification = await SeedAsync(fx, "restaurant", restaurant.Id, NotificationKinds.RestaurantNewOrder);
+        await PublishAsync(host, notification);
+
+        sender.Tokens.ShouldBe(["synthetic-current-manager"]);
+        await using var db = NotificationsDbContext.Create(fx.AppConnection);
+        var subscriptions = await db.PushSubscriptions.Where(row => row.RestaurantId == restaurant.Id).ToListAsync(Ct);
+        subscriptions.ShouldHaveSingleItem().ManagerUserId.ShouldBe(currentManagerId);
     }
 
     internal static async Task RegisterAsync(HttpClient customer, string token)

@@ -13,6 +13,7 @@ namespace Dokoon.Api.IntegrationTests.Notifications;
 public sealed class RestaurantPushSubscribeTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
 {
     private const string Path = "/v1/r/push/subscribe";
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private readonly CatalogTestData _catalog = new(fx);
 
@@ -40,6 +41,33 @@ public sealed class RestaurantPushSubscribeTests(ApiStackFixture fx) : IClassFix
         subscription.TokenHash.ShouldNotBeNullOrEmpty();
         subscription.TokenHash.ShouldNotBe(token);
         fx.Api.Logs.Events.Select(log => log.ToString() ?? string.Empty).Any(log => log.Contains(endpoint, StringComparison.Ordinal)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Equivalent_web_push_json_refreshes_the_same_subscription()
+    {
+        var (client, restaurant) = await _catalog.ManagerAsync(await _catalog.CityAsync(Ct), Ct);
+        using var manager = client;
+        var token = Subscription("https://fcm.googleapis.com/push/canonical");
+        using var document = JsonDocument.Parse(token);
+        var keys = document.RootElement.GetProperty("keys");
+        var reordered = JsonSerializer.Serialize(new
+        {
+            keys = new { auth = keys.GetProperty("auth").GetString(), p256dh = keys.GetProperty("p256dh").GetString() },
+            endpoint = "https://FCM.GOOGLEAPIS.COM:443/push/canonical",
+            expirationTime = (long?)null,
+        }, IndentedJson);
+
+        await using var db = NotificationsDbContext.Create(fx.AppConnection);
+        using var first = await manager.PostAsJsonAsync(Path, new { provider = "webpush", token }, Ct);
+        first.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var existing = await db.PushSubscriptions.AsNoTracking().SingleAsync(row => row.RestaurantId == restaurant.Id, Ct);
+
+        using var second = await manager.PostAsJsonAsync(Path, new { provider = "webpush", token = reordered }, Ct);
+        second.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var updated = await db.PushSubscriptions.AsNoTracking().SingleAsync(row => row.RestaurantId == restaurant.Id, Ct);
+        updated.Id.ShouldBe(existing.Id);
+        updated.TokenHash.ShouldBe(existing.TokenHash);
     }
 
     [Theory]

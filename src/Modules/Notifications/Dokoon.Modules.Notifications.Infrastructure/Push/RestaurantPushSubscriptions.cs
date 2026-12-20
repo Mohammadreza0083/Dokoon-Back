@@ -45,7 +45,15 @@ public sealed class RestaurantPushSubscriptions(NotificationsDbContext db, Notif
 
     public async Task RegisterAsync(Guid restaurantId, Guid managerId, string provider, string token, CancellationToken ct)
     {
-        var hash = protector.Hash("restaurant", token);
+        var hashTarget = token;
+        if (provider == "webpush")
+        {
+            var subscription = WebPushSubscription.Parse(token, options.Value.WebPush)
+                ?? throw new InvalidOperationException("A valid Web Push subscription is required.");
+            hashTarget = subscription.ToCanonicalToken();
+        }
+
+        var hash = protector.Hash("restaurant", hashTarget);
         var cipher = protector.Protect(token);
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         await db.Database.ExecuteSqlInterpolatedAsync(
