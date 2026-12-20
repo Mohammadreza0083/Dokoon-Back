@@ -9,11 +9,16 @@ using NetTopologySuite.Geometries;
 namespace Dokoon.Modules.Geo.Infrastructure;
 
 /// <summary>PostGIS reads. Also serves other modules through <see cref="IServiceAreaQuery"/>.</summary>
-public sealed class GeoReadStore(GeoDbContext db) : IGeoReadStore, IServiceAreaQuery, ICityDirectory
+public sealed class GeoReadStore(GeoDbContext db) : IGeoReadStore, IServiceAreaQuery, ICityDirectory, IPublicCityNames
 {
     /// <summary>E3 T2: exists and is active.</summary>
     public Task<bool> IsActiveAsync(Guid cityId, CancellationToken ct)
         => db.Cities.AnyAsync(city => city.Id == cityId && city.IsActive, ct);
+
+    public Task<string?> GetNameAsync(Guid cityId, CancellationToken ct)
+        => db.Cities.Where(city => city.Id == cityId && city.IsActive)
+            .Select(city => city.Name)
+            .SingleOrDefaultAsync(ct);
 
     private static readonly GeometryFactory Factory = new(new PrecisionModel(), City.Srid);
 

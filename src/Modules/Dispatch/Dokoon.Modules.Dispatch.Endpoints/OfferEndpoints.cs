@@ -1,5 +1,6 @@
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
+using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Dispatch.Application.Active;
 using Dokoon.Modules.Dispatch.Application.Offers;
@@ -21,7 +22,9 @@ internal static class OfferEndpoints
                 => (await sender.Send(new ListOffersQuery(), ct)).ToHttpResult(TypedResults.Ok))
             .RequireRateLimiting(RateLimitPolicies.General)
             .WithSummary("Pending offers of the courier")
-            .WithDescription("Live offers only, soonest expiry first: restaurant, areas, distances, minutes, earnings. Never customer contact data. Answers a plain array, bounded by the wave size.")
+            .WithDescription("Live offers only, soonest expiry first: restaurant, areas, distances, minutes, earnings. Never customer contact data.")
+            .Produces<IReadOnlyList<OfferDto>>()
+            .ExemptFromPaging("Courier contract array, limited to Dispatch:WaveSize offers per request.")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);

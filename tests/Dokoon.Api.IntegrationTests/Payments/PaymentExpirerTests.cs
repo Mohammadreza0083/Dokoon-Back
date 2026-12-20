@@ -1,11 +1,15 @@
+using System.Globalization;
 using System.Text.Json;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Payments.Contracts;
 using Dokoon.Modules.Payments.Domain.Payments;
+using Dokoon.Modules.Payments.Infrastructure;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
+using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Dokoon.Api.IntegrationTests.Payments;
@@ -127,5 +131,65 @@ public sealed class PaymentExpirerTests(ApiStackFixture fx) : IClassFixture<ApiS
         started.IsSuccess.ShouldBeTrue();
         started.Value.ExpiresAt.ShouldBe(expiresAt, TimeSpan.FromMilliseconds(1));
         return started.Value;
+    }
+}
+
+public sealed class PaymentExpirerRetryWindowTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
+{
+    private readonly PaymentTestData _data = new(fx);
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(99, false)]
+    [InlineData(-1, true)]
+    [InlineData(99, true)]
+    public async Task Inconclusive_inquiry_remains_eligible_until_the_retry_window_ends(int status, bool exhausts)
+    {
+        var expiresAt = TimeProvider.System.GetUtcNow().AddDays(1);
+        const long amountToman = 1_000;
+        var payment = Payment.Initiate(Ids.New(), Ids.New(), amountToman, "zibal", expiresAt, expiresAt.AddMinutes(-1));
+        payment.Attach(PaymentTestData.NewTrackId().ToString(CultureInfo.InvariantCulture));
+        var scopes = fx.Api.Services.GetRequiredService<IServiceScopeFactory>();
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            db.Add(payment);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var clock = new FakeTimeProvider(expiresAt + PaymentAttemptExpirer.InquiryRetryWindow - TimeSpan.FromSeconds(1));
+        using var expirer = new PaymentAttemptExpirer(scopes, clock, NullLogger<PaymentAttemptExpirer>.Instance);
+        var inconclusive = $$"""{"result":100,"status":{{status}}}""";
+        fx.GatewayHandler.Script(PaymentTestData.InquiryPath, inconclusive);
+
+        await expirer.RunOnceAsync(Ct);
+
+        (await ReadStatusAsync(scopes, payment.Id)).ShouldBe(PaymentStatus.Initiated);
+        (await _data.PaymentFailuresAsync(payment.OrderId, Ct)).ShouldBeEmpty();
+
+        if (exhausts)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            fx.GatewayHandler.Script(PaymentTestData.InquiryPath, inconclusive);
+        }
+        else
+        {
+            fx.GatewayHandler.Script(PaymentTestData.InquiryPath, """{"result":100,"status":2}""");
+            _data.ScriptVerify(amountToman * 10);
+        }
+
+        await expirer.RunOnceAsync(Ct);
+
+        (await ReadStatusAsync(scopes, payment.Id)).ShouldBe(exhausts ? PaymentStatus.Expired : PaymentStatus.Succeeded);
+        (await _data.PaymentFailuresAsync(payment.OrderId, Ct)).ShouldBeEmpty();
+    }
+
+    private static async Task<PaymentStatus> ReadStatusAsync(IServiceScopeFactory scopes, Guid paymentId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        return await db.Set<Payment>().Where(payment => payment.Id == paymentId).Select(payment => payment.Status)
+            .SingleAsync(Ct);
     }
 }

@@ -160,16 +160,18 @@ public sealed partial class ZibalGateway(
         }
 
         var status = GatewayHttp.Int32(response.Value, "status");
-        if (status == int.MinValue)
+        if (status is int.MinValue or -2)
         {
             return PaymentErrors.GatewayError;
         }
 
         var state = status switch
         {
+            -1 => GatewayPaymentState.Pending,
             1 => GatewayPaymentState.Verified,
             2 => GatewayPaymentState.PaidUnverified,
-            _ => GatewayPaymentState.Failed,
+            3 => GatewayPaymentState.Failed,
+            _ => GatewayPaymentState.Unknown,
         };
         var amount = GatewayHttp.Int64(response.Value, "amount");
         return state == GatewayPaymentState.Verified && amount is null

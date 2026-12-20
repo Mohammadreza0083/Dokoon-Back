@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IGeoReadStore>(sp => sp.GetRequiredService<GeoReadStore>());
         services.AddScoped<IServiceAreaQuery>(sp => sp.GetRequiredService<GeoReadStore>());
         services.AddScoped<ICityDirectory>(sp => sp.GetRequiredService<GeoReadStore>());
+        services.AddScoped<IPublicCityNames>(sp => sp.GetRequiredService<GeoReadStore>());
 
         // E3 T7: map providers. Keys travel in headers; the clients keep the default HTTP logging off anyway.
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<MapOptions>, MapOptionsValidator>();

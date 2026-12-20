@@ -64,13 +64,15 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
             RuleFor(command => command.Draft.Note).MaximumLength(QuoteCheckoutQueryValidator.MaxNoteLength);
             RuleFor(command => command.Draft.Recipient).Must(recipient =>
                     recipient is null || recipient.Mode is not "other" || recipient.Name is { Length: <= 60 })
+                .When(command => command.Draft.Fulfillment != Order.Pickup)
                 .WithMessage("The recipient name is too long.");
         });
     }
 }
 
 public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPlacementWriter orders,
-    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, IPaymentInitiator? payments = null, IPromoReservations? promoReservations = null)
+    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, ICustomerContactQuery customerContacts,
+    IPaymentInitiator? payments = null, IPromoReservations? promoReservations = null)
     : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
 {
     public async ValueTask<Result<PlacedOrder>> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)
@@ -108,8 +110,7 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
         }
 
         var recipient = command.Draft.Fulfillment == Order.Pickup
-            ? Result<(string Name, string Phone, string Mode)>.Success(
-                (value.Address?.RecipientName ?? string.Empty, value.Address?.RecipientPhone ?? string.Empty, "self"))
+            ? await PickupRecipientAsync(command.UserId, cancellationToken)
             : CheckoutEvaluation.Recipient(command.Draft.Recipient, value.Address!);
         if (recipient.IsFailure)
         {
@@ -167,5 +168,13 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
         return new PlacedOrder(id, number, OrderStatus.PendingPayment.ToContract(), 0, quote.Cart.Discount,
             quote.Cart.Total, now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Online, "pending",
             value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Fulfillment, Payment: payment);
+    }
+
+    private async Task<Result<(string Name, string Phone, string Mode)>> PickupRecipientAsync(Guid userId, CancellationToken ct)
+    {
+        var contact = await customerContacts.GetAsync(userId, ct);
+        return contact.IsSuccess
+            ? (contact.Value.Name ?? string.Empty, contact.Value.Phone, "self")
+            : contact.Error;
     }
 }

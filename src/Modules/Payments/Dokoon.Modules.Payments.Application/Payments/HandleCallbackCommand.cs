@@ -27,10 +27,8 @@ public sealed class HandleCallbackCommandValidator : AbstractValidator<HandleCal
 public sealed class HandleCallbackCommandHandler(
     IPaymentGatewayRegistry gateways,
     IPaymentStore store,
-    IPaymentSettlementStore settlement,
     ISettlePayment settle,
-    IPaymentSettings settings,
-    TimeProvider clock) : ICommandHandler<HandleCallbackCommand, Result<Uri>>
+    IPaymentSettings settings) : ICommandHandler<HandleCallbackCommand, Result<Uri>>
 {
     public async ValueTask<Result<Uri>> Handle(HandleCallbackCommand request, CancellationToken cancellationToken)
     {
@@ -64,11 +62,7 @@ public sealed class HandleCallbackCommandHandler(
         }
         else
         {
-            await settlement.ExecuteLockedAsync(payment.Id, (locked, _) =>
-            {
-                locked?.Fail("canceled_by_user", clock.GetUtcNow());
-                return Task.CompletedTask;
-            }, cancellationToken);
+            await settle.SettleAfterUnsuccessfulCallbackAsync(payment.Id, cancellationToken);
         }
 
         var status = await store.StatusAsync(payment.Id, cancellationToken);

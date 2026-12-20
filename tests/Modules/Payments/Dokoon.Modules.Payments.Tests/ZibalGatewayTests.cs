@@ -78,6 +78,9 @@ public sealed class ZibalGatewayTests
     [Theory]
     [InlineData(1, GatewayPaymentState.Verified)]
     [InlineData(2, GatewayPaymentState.PaidUnverified)]
+    [InlineData(3, GatewayPaymentState.Failed)]
+    [InlineData(-1, GatewayPaymentState.Pending)]
+    [InlineData(99, GatewayPaymentState.Unknown)]
     public async Task Inquiry_posts_merchant_and_track_id_and_reads_state_and_rial_amount(int status, GatewayPaymentState state)
     {
         using var harness = new GatewayTestHarness("zibal", "https://zibal.example.test");
@@ -89,6 +92,19 @@ public sealed class ZibalGatewayTests
         inquiry.IsSuccess.ShouldBeTrue();
         inquiry.Value.ShouldBe(new GatewayInquiry(state, 1_234_560));
         harness.AssertPost(InquiryPath, $$"""{"merchant":"{{harness.Merchant}}","trackId":4180275319}""");
+    }
+
+    [Fact]
+    public async Task Inquiry_with_an_internal_error_returns_gateway_error()
+    {
+        using var harness = new GatewayTestHarness("zibal", "https://zibal.example.test");
+        var gateway = harness.Create<ZibalGateway>();
+        harness.Stub.Script(InquiryPath, """{"result":100,"status":-2}""");
+
+        var inquiry = await gateway.InquireAsync(TrackId, AmountRial, Ct);
+
+        inquiry.IsFailure.ShouldBeTrue();
+        inquiry.Error.Code.ShouldBe("GATEWAY_ERROR");
     }
 
     [Fact]
