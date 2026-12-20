@@ -12,4 +12,7 @@
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Contracts/Dokoon.Modules.Payments.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Onboarding/Dokoon.Modules.Onboarding.Contracts/Dokoon.Modules.Onboarding.Contracts.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dokoon.Modules.Notifications.Tests" />
+  </ItemGroup>
 </Project>

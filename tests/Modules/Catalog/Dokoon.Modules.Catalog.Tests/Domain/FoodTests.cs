@@ -53,6 +53,33 @@ public sealed class FoodTests
         c.Label.ShouldBe("Cold drinks");
     }
 
+    [Theory]
+    [InlineData(double.NaN, 1, "rating")]
+    [InlineData(double.PositiveInfinity, 1, "rating")]
+    [InlineData(double.NegativeInfinity, 1, "rating")]
+    [InlineData(-0.01, 1, "rating")]
+    [InlineData(5.01, 1, "rating")]
+    [InlineData(4, -1, "count")]
+    public void Invalid_rating_updates_leave_both_fields_unchanged(double rating, int count, string parameter)
+    {
+        var food = New();
+        food.SetRating(4.25, 8);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => food.SetRating(rating, count)).ParamName.ShouldBe(parameter);
+        (food.Rating, food.ReviewCount).ShouldBe((4.25, 8));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(5, 1)]
+    public void Rating_bounds_are_inclusive(double rating, int count)
+    {
+        var food = New();
+        food.SetRating(rating, count);
+
+        (food.Rating, food.ReviewCount).ShouldBe((rating, count));
+    }
+
     // ----- food fields
 
     [Fact]
