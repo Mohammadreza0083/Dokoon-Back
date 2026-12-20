@@ -1,0 +1,1269 @@
+openapi: 3.1.0
+info:
+  title: Dokoon Admin API additions
+  version: 0.1.0-draft
+  description: |
+    B-50 owner-review proposal supplementing the frontend admin OpenAPI document.
+    See dokoon-admin-review.md for the baseline revision and integration decisions.
+    Every operation requires an active admin and the capability named in x-permission.
+    Permissions marked proposed require approval and deny access until provisioned.
+    Enforce authorization in both HTTP and Application. Apply any approved city scope
+    in resource lookups, lists and writes before paging or producing output.
+    Validate payloads server-side, rate-limit each operation and audit state changes.
+    Audit records retain actor, target and outcome while excluding passwords, tokens,
+    contact details and private request content.
+    Browser session cookies are Secure, HttpOnly, SameSite=Strict and host-only.
+    For writes send the antiforgery token from dk_csrf as X-CSRF-Token.
+    All monetary amounts are integer toman. Times use UTC.
+servers:
+  - url: /v1
+paths:
+  /admin/customers/{id}/orders:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: listAdminCustomerOrders
+      summary: List a customer's orders newest first
+      x-permission: users.view
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerOrderPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/customers/{id}/deletion-requests:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: requestAdminCustomerDeletion
+      summary: Request customer account deletion for fulfillment under the retention policy
+      x-permission: users.ban
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RiskAction' }
+      responses:
+        '202':
+          description: Request accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeletionRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/restaurants/{id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: archiveAdminRestaurant
+      summary: Soft-delete a restaurant while retaining order and audit records
+      x-permission: partners.review
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RiskAction' }
+      responses:
+        '204': { description: Change applied }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/restaurants/{id}/forced-closure:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: forceCloseAdminRestaurant
+      summary: Close a restaurant for orders until a stated UTC time
+      x-permission: partners.review
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ForcedClosure' }
+      responses:
+        '204': { description: Change applied }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/couriers/document-expirations:
+    get:
+      operationId: listCourierDocumentExpirations
+      summary: List courier documents due to expire within the requested window
+      x-permission: partners.review
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/WithinDays'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentExpirationPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/fleets:
+    get:
+      operationId: listAdminFleets
+      summary: List fleets
+      x-permission: fleets.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      operationId: createAdminFleet
+      summary: Create a fleet and its manager account together
+      x-permission: fleets.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateFleet' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Fleet' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/order-reports:
+    get:
+      operationId: listAdminOrderReports
+      summary: List reports submitted against orders
+      x-permission: orders.reports.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderReportPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/order-reports/{id}/resolution:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: resolveAdminOrderReport
+      summary: Resolve an order report
+      x-permission: orders.reports.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RiskAction' }
+      responses:
+        '204': { description: Change applied }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/reviews:
+    get:
+      operationId: listAdminReviews
+      summary: List reviews filtered by moderation status
+      x-permission: reviews.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/ModerationStatus'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/reviews/{id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: decideAdminReview
+      summary: Approve, reject or remove a review
+      x-permission: reviews.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewDecision' }
+      responses:
+        '204': { description: Change applied }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/settings/review-moderation:
+    get:
+      operationId: getAdminReviewModeration
+      summary: Read the review moderation configuration
+      x-permission: reviews.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewModeration' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      operationId: updateAdminReviewModeration
+      summary: Replace the banned-word list and automatic approval setting
+      x-permission: reviews.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewModeration' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewModeration' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/campaigns:
+    get:
+      operationId: listAdminCampaigns
+      summary: List campaigns
+      x-permission: campaigns.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CampaignPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      operationId: createAdminCampaign
+      summary: Create a campaign
+      x-permission: campaigns.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignWrite' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/campaigns/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      operationId: replaceAdminCampaign
+      summary: Replace editable campaign fields
+      x-permission: campaigns.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignWrite' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/cities:
+    post:
+      operationId: createAdminCity
+      summary: Create a city
+      x-permission: zones.manage
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CityWrite' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/City' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/cities/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      operationId: replaceAdminCity
+      summary: Replace a city's settings
+      x-permission: zones.manage
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CityWrite' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/City' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/cities/{id}/delivery-zones:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: listAdminDeliveryZones
+      summary: List delivery zones and prices for a city
+      x-permission: zones.manage
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryZonePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      operationId: createAdminDeliveryZone
+      summary: Create a priced delivery zone for a city
+      x-permission: zones.manage
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeliveryZoneWrite' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryZone' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/cities/{id}/delivery-zones/{zoneId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ZoneId'
+    put:
+      operationId: replaceAdminDeliveryZone
+      summary: Replace a city's delivery zone boundary and price
+      x-permission: zones.manage
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeliveryZoneWrite' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryZone' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/content/pages/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      operationId: getAdminContentPage
+      summary: Read editable public content
+      x-permission: content.manage
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentPageWrite' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      operationId: replaceAdminContentPage
+      summary: Replace editable public content as plain text
+      x-permission: content.manage
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContentPageWrite' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentPageWrite' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/content/faqs:
+    get:
+      operationId: getAdminFaqs
+      summary: Read the editable FAQ list
+      x-permission: content.manage
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FaqList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      operationId: replaceAdminFaqs
+      summary: Replace the public FAQ list
+      x-permission: content.manage
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FaqList' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FaqList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/config-lists/{key}:
+    parameters:
+      - $ref: '#/components/parameters/ConfigListKey'
+    get:
+      operationId: getAdminConfigList
+      summary: Read one data-driven list
+      x-permission: content.manage
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      operationId: replaceAdminConfigList
+      summary: Replace one data-driven list
+      x-permission: content.manage
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigList' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/app/config:
+    get:
+      operationId: getAdminAppConfig
+      summary: Read editable application configuration
+      x-permission: content.manage
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppConfig' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      operationId: replaceAdminAppConfig
+      summary: Replace editable application configuration
+      x-permission: content.manage
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppConfig' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppConfig' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/payments/reconciliation:
+    get:
+      operationId: listAdminReconciliation
+      summary: List unresolved differences between gateway and Dokoon records
+      x-permission: payments.manage
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconciliationPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/courier-cash-balances:
+    get:
+      operationId: listAdminCourierCashBalances
+      summary: List outstanding cash held by couriers
+      x-permission: payments.manage
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CashBalancePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/partner-applications:
+    get:
+      operationId: listAdminPartnerApplications
+      summary: List requests for partnership
+      x-permission: support.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/partner-applications/{id}/resolution:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: resolveAdminPartnerApplication
+      summary: Record the disposition of a partnership request
+      x-permission: support.manage
+      x-permission-status: proposed
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationResolution' }
+      responses:
+        '204': { description: Change applied }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/notification-broadcasts:
+    post:
+      operationId: createAdminBroadcast
+      summary: Queue a push or SMS broadcast for a server-defined audience
+      x-permission: notifications.broadcast
+      x-permission-status: proposed
+      security:
+        - { adminSession: [], csrf: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Broadcast' }
+      responses:
+        '202':
+          description: Request accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BroadcastJob' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/notification-broadcasts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getAdminBroadcast
+      summary: Get broadcast processing status and aggregate delivery counts
+      x-permission: notifications.broadcast
+      x-permission-status: proposed
+      security:
+        - { adminSession: [] }
+      parameters:
+        - $ref: '#/components/parameters/AdminClient'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BroadcastJob' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+components:
+  securitySchemes:
+    adminSession: { type: apiKey, in: cookie, name: __Host-dokoon_session }
+    csrf: { type: apiKey, in: header, name: X-CSRF-Token }
+  parameters:
+    AdminClient: { name: X-Dokoon-Client, in: header, required: true, schema: { type: string, const: admin-web } }
+    Id: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    ZoneId: { name: zoneId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    Slug: { name: slug, in: path, required: true, schema: { type: string, enum: [about, terms, privacy] } }
+    ConfigListKey:
+      name: key
+      in: path
+      required: true
+      schema: { type: string, enum: [restaurant-document-types, courier-document-types, rejection-reasons] }
+    Cursor: { name: cursor, in: query, schema: { type: string, minLength: 1, maxLength: 128 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    WithinDays: { name: withinDays, in: query, schema: { type: integer, minimum: 1, maximum: 90, default: 30 } }
+    ModerationStatus: { name: status, in: query, schema: { $ref: '#/components/schemas/ReviewStatus' } }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Repeat with the same payload to retrieve the original outcome. A different payload conflicts.
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Malformed request or missing required header
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Unauthorized:
+      description: Active admin session required
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Forbidden:
+      description: Permission or resource scope denied, or antiforgery validation failed
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    NotFound:
+      description: Resource missing
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Conflict:
+      description: Current resource state or previously submitted request conflicts
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Validation:
+      description: Valid JSON or query rejected by field validation
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 0 } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  schemas:
+    Problem:
+      type: object
+      required: [status, code, message]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        message: { type: string }
+        details: { type: object }
+    Id: { type: string, format: uuid }
+    Time: { type: string, format: date-time }
+    Label: { type: string, minLength: 1, maxLength: 120 }
+    Reason: { type: string, minLength: 1, maxLength: 500 }
+    Money: { type: integer, format: int64, minimum: 0 }
+    Mobile: { type: string, pattern: '^09[0-9]{9}$' }
+    RiskAction:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { $ref: '#/components/schemas/Reason' }
+    ForcedClosure:
+      type: object
+      additionalProperties: false
+      required: [reason, until]
+      properties:
+        reason: { $ref: '#/components/schemas/Reason' }
+        until: { $ref: '#/components/schemas/Time' }
+    DeletionRequest:
+      type: object
+      required: [id, requestedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        requestedAt: { $ref: '#/components/schemas/Time' }
+    CustomerOrder:
+      type: object
+      required: [id, openedAt, status, total]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        openedAt: { $ref: '#/components/schemas/Time' }
+        status: { type: string, maxLength: 32 }
+        total: { $ref: '#/components/schemas/Money' }
+    DocumentExpiration:
+      type: object
+      required: [courierId, documentType, expiresAt]
+      properties:
+        courierId: { $ref: '#/components/schemas/Id' }
+        documentType: { $ref: '#/components/schemas/Label' }
+        expiresAt: { $ref: '#/components/schemas/Time' }
+    CreateFleet:
+      type: object
+      additionalProperties: false
+      required: [name, type, cityId, managerPhone, reason]
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+        type: { type: string, enum: [taxi, motor_team] }
+        cityId: { $ref: '#/components/schemas/Id' }
+        managerPhone: { $ref: '#/components/schemas/Mobile' }
+        reason: { $ref: '#/components/schemas/Reason' }
+    Fleet:
+      type: object
+      required: [id, name, type, cityId, managerId, active]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Label' }
+        type: { type: string, enum: [taxi, motor_team] }
+        cityId: { $ref: '#/components/schemas/Id' }
+        managerId: { $ref: '#/components/schemas/Id' }
+        active: { type: boolean }
+    OrderReport:
+      type: object
+      required: [id, orderId, submittedAt, reason, resolved]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orderId: { $ref: '#/components/schemas/Id' }
+        submittedAt: { $ref: '#/components/schemas/Time' }
+        reason: { $ref: '#/components/schemas/Reason' }
+        resolved: { type: boolean }
+    ReviewStatus: { type: string, enum: [pending, approved, rejected, removed] }
+    Review:
+      type: object
+      required: [id, restaurantId, rating, text, submittedAt, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        restaurantId: { $ref: '#/components/schemas/Id' }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        text: { type: string, maxLength: 2000 }
+        submittedAt: { $ref: '#/components/schemas/Time' }
+        status: { $ref: '#/components/schemas/ReviewStatus' }
+    ReviewDecision:
+      type: object
+      additionalProperties: false
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [approve, reject, remove] }
+        reason: { $ref: '#/components/schemas/Reason' }
+    ReviewModeration:
+      type: object
+      additionalProperties: false
+      required: [autoApproveDeliveredOrders, bannedWords]
+      properties:
+        autoApproveDeliveredOrders: { type: boolean }
+        bannedWords: { type: array, maxItems: 1000, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 } }
+    CampaignWrite:
+      type: object
+      additionalProperties: false
+      required: [name, startsAt, endsAt, enabled, reason]
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+        startsAt: { $ref: '#/components/schemas/Time' }
+        endsAt: { $ref: '#/components/schemas/Time' }
+        enabled: { type: boolean }
+        reason: { $ref: '#/components/schemas/Reason' }
+    Campaign:
+      type: object
+      required: [id, name, startsAt, endsAt, enabled]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Label' }
+        startsAt: { $ref: '#/components/schemas/Time' }
+        endsAt: { $ref: '#/components/schemas/Time' }
+        enabled: { type: boolean }
+    CityWrite:
+      type: object
+      additionalProperties: false
+      required: [name, enabled]
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+        enabled: { type: boolean }
+    City:
+      type: object
+      required: [id, name, enabled]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Label' }
+        enabled: { type: boolean }
+    Coordinate:
+      type: array
+      description: Longitude followed by latitude in WGS84.
+      minItems: 2
+      maxItems: 2
+      prefixItems:
+        - { type: number, minimum: -180, maximum: 180 }
+        - { type: number, minimum: -90, maximum: 90 }
+    ZoneBoundary:
+      type: array
+      description: Closed non-self-intersecting exterior ring whose first and last coordinates match.
+      minItems: 4
+      maxItems: 500
+      items: { $ref: '#/components/schemas/Coordinate' }
+    DeliveryZoneWrite:
+      type: object
+      additionalProperties: false
+      required: [name, enabled, boundary, deliveryFee]
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+        enabled: { type: boolean }
+        boundary: { $ref: '#/components/schemas/ZoneBoundary' }
+        deliveryFee: { $ref: '#/components/schemas/Money' }
+    DeliveryZone:
+      type: object
+      required: [id, name, enabled, boundary, deliveryFee]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Label' }
+        enabled: { type: boolean }
+        boundary: { $ref: '#/components/schemas/ZoneBoundary' }
+        deliveryFee: { $ref: '#/components/schemas/Money' }
+    ContentPageWrite:
+      type: object
+      additionalProperties: false
+      required: [title, body, published]
+      properties:
+        title: { $ref: '#/components/schemas/Label' }
+        body: { type: string, maxLength: 25000, description: Plain text }
+        published: { type: boolean }
+    FaqList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 250
+          items:
+            type: object
+            additionalProperties: false
+            required: [question, answer]
+            properties:
+              question: { type: string, minLength: 1, maxLength: 250 }
+              answer: { type: string, minLength: 1, maxLength: 5000 }
+    ConfigItem:
+      type: object
+      additionalProperties: false
+      required: [code, label, enabled]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64, pattern: '^[a-z0-9_-]+$' }
+        label: { $ref: '#/components/schemas/Label' }
+        enabled: { type: boolean }
+    ConfigList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Display order with unique codes.
+          maxItems: 250
+          items: { $ref: '#/components/schemas/ConfigItem' }
+    AppConfig:
+      type: object
+      additionalProperties: false
+      required: [minVersion, maintenance, maps, defaultMap, features]
+      properties:
+        minVersion: { type: string, maxLength: 32, pattern: '^[0-9]+[.][0-9]+[.][0-9]+$' }
+        maintenance: { type: boolean }
+        maps: { type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 32 } }
+        defaultMap: { type: string, minLength: 1, maxLength: 32, description: Must be one of maps. }
+        features:
+          type: object
+          maxProperties: 100
+          propertyNames: { minLength: 1, maxLength: 64, pattern: '^[a-zA-Z0-9_-]+$' }
+          additionalProperties: { type: boolean }
+    Reconciliation:
+      type: object
+      required: [paymentId, expectedAmount, observedAmount, detectedAt]
+      properties:
+        paymentId: { $ref: '#/components/schemas/Id' }
+        expectedAmount: { $ref: '#/components/schemas/Money' }
+        observedAmount:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - { type: 'null' }
+        detectedAt: { $ref: '#/components/schemas/Time' }
+    CashBalance:
+      type: object
+      required: [courierId, amount, asOf]
+      properties:
+        courierId: { $ref: '#/components/schemas/Id' }
+        amount: { $ref: '#/components/schemas/Money' }
+        asOf: { $ref: '#/components/schemas/Time' }
+    Application:
+      type: object
+      required: [id, name, kind, submittedAt, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Label' }
+        kind: { type: string, enum: [restaurant, courier, fleet] }
+        submittedAt: { $ref: '#/components/schemas/Time' }
+        status: { type: string, enum: [submitted, contacted, closed] }
+    ApplicationResolution:
+      type: object
+      additionalProperties: false
+      required: [status, reason]
+      properties:
+        status: { type: string, enum: [contacted, closed] }
+        reason: { $ref: '#/components/schemas/Reason' }
+    Broadcast:
+      type: object
+      additionalProperties: false
+      required: [audience, channel, message, reason]
+      properties:
+        audience: { type: string, enum: [customers, restaurants, couriers] }
+        cityId: { $ref: '#/components/schemas/Id' }
+        channel: { type: string, enum: [push, sms] }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        message: { type: string, minLength: 1, maxLength: 500 }
+        reason: { $ref: '#/components/schemas/Reason' }
+    BroadcastJob:
+      type: object
+      required: [id, status, sent, failed]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [queued, running, completed, failed] }
+        sent: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+    CustomerOrderPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CustomerOrder' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    DocumentExpirationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/DocumentExpiration' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    FleetPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Fleet' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    OrderReportPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/OrderReport' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    ReviewPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Review' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    CampaignPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Campaign' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    DeliveryZonePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/DeliveryZone' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    ReconciliationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Reconciliation' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    CashBalancePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CashBalance' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
+    ApplicationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Application' } }
+        nextCursor: { type: [string, 'null'], maxLength: 128 }
