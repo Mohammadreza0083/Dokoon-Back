@@ -1,3 +1,4 @@
+using Dokoon.Modules.Reviews.Application.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Reviews.Infrastructure;
@@ -6,6 +7,11 @@ public sealed class ReviewsOptions
 {
     public bool AutoApprove { get; set; } = true;
     public int EligibilityDays { get; set; } = 30;
+}
+
+public sealed class ReviewSettings(IOptions<ReviewsOptions> options) : IReviewSettings
+{
+    public bool AutoApprove => options.Value.AutoApprove;
 }
 
 public sealed class ReviewsOptionsValidator : IValidateOptions<ReviewsOptions>

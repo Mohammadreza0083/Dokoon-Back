@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Inbox;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Reviews.Application.Abstractions;
 using Dokoon.Modules.Reviews.Infrastructure;
 using Dokoon.Modules.Reviews.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -31,6 +32,14 @@ public sealed class ReviewsModule : IModule
         services.AddScoped<InboxGuard<ReviewsDbContext>>();
         services.AddOptions<ReviewsOptions>().BindConfiguration(Name).ValidateOnStart();
         services.AddSingleton<IValidateOptions<ReviewsOptions>, ReviewsOptionsValidator>();
+        services.AddSingleton<IReviewSettings, ReviewSettings>();
+        services.AddScoped<IFoodLookup, FoodLookup>();
+        services.AddScoped<IReviewEligibility, DeliveredOrderEligibility>();
+        services.AddScoped<IBannedTerms, BannedTermsCache>();
+        services.AddScoped<ReviewStore>();
+        services.AddScoped<IReviewStore>(sp => sp.GetRequiredService<ReviewStore>());
+        services.AddScoped<IReviewModerationStore>(sp => sp.GetRequiredService<ReviewStore>());
+        services.AddMemoryCache();
     }
 
     /// <inheritdoc />

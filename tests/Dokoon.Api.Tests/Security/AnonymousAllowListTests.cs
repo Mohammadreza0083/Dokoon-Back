@@ -24,6 +24,7 @@ public sealed class AnonymousAllowListTests
         ["GET /v1/restaurants/{id:guid}"] = "public restaurant details before sign-in",
         ["GET /v1/restaurants/{id:guid}/menu"] = "public restaurant menu before sign-in",
         ["GET /v1/foods/{id:guid}"] = "public food details before sign-in",
+        ["GET /v1/foods/{id:guid}/reviews/"] = "public published food reviews before sign-in",
         ["GET /v1/home"] = "public home before sign-in",
         ["GET /v1/campaigns"] = "active campaign discovery before sign-in",
         ["GET /v1/campaigns/{id:guid}"] = "active campaign details before sign-in",
