@@ -4,6 +4,7 @@ using System.Text.Json;
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure;
 using Dokoon.Modules.Identity.Infrastructure.Maintenance;
@@ -38,7 +39,8 @@ public sealed class SmsProviderRegistrationTests
         }
     }
 
-    private static ServiceProvider Build(string environment, Dictionary<string, string?> settings, CapturingLogs? logs = null, HttpMessageHandler? handler = null)
+    private static ServiceProvider Build(string environment, Dictionary<string, string?> settings, CapturingLogs? logs = null,
+        HttpMessageHandler? handler = null, HttpMessageHandler? fallbackHandler = null)
     {
         var all = new Dictionary<string, string?>
         {
@@ -59,6 +61,11 @@ public sealed class SmsProviderRegistrationTests
             var clientName = all["Identity:SmsProvider"] == "SmsIr" ? nameof(SmsIrSmsSender) : nameof(KavenegarSmsSender);
             services.AddHttpClient(clientName).ConfigurePrimaryHttpMessageHandler(() => handler);
         }
+        if (fallbackHandler is not null)
+        {
+            services.AddHttpClient(nameof(SmsIrSmsSender)).ConfigurePrimaryHttpMessageHandler(() => fallbackHandler);
+        }
+
         return services.BuildServiceProvider();
     }
 
@@ -163,14 +170,112 @@ public sealed class SmsProviderRegistrationTests
     [Fact]
     public void Kavenegar_first_and_sms_ir_second_builds_a_fallback_sender()
     {
+        using var sp = Build("Production", TransactionalFallbackSettings());
+
+        Validate(sp).ShouldBeNull();
+        sp.GetRequiredService<ISmsSender>().ShouldBeOfType<FallbackSmsSender>();
+    }
+
+    private static Dictionary<string, string?> TransactionalFallbackSettings()
+    {
         var settings = Kavenegar();
         settings["Identity:SmsFallbackProvider"] = "SmsIr";
         settings["Identity:SmsIr:ApiKey"] = ProviderKey;
         settings["Identity:SmsIr:TemplateId"] = "123456";
-        using var sp = Build("Production", settings);
+        return settings;
+    }
 
-        Validate(sp).ShouldBeNull();
-        sp.GetRequiredService<ISmsSender>().ShouldBeOfType<FallbackSmsSender>();
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Transactional_sms_uses_the_fallback_only_on_primary_failure(bool primarySucceeds, bool fallbackFails)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var primary = new StubHandler(HttpStatusCode.OK, primarySucceeds ? """{"return":{"status":200}}""" : """{"return":{"status":418}}""");
+        var fallback = new StubHandler(HttpStatusCode.OK, fallbackFails ? """{"status":101}""" : """{"status":1}""");
+        await using var sp = Build("Production", TransactionalFallbackSettings(), handler: primary, fallbackHandler: fallback);
+
+        var sender = sp.GetRequiredService<ITransactionalSms>();
+        Task Send() => sender.SendAsync("09121234567", "654321", ["order & total"], ct);
+
+        if (fallbackFails)
+        {
+            var error = await Should.ThrowAsync<SmsDeliveryException>(Send);
+            (error.Provider, error.Status).ShouldBe((SmsIrSmsSender.Name, (int?)101));
+        }
+        else
+        {
+            await Send();
+        }
+
+        primary.Requests.ShouldHaveSingleItem();
+        fallback.Requests.Count.ShouldBe(primarySucceeds ? 0 : 1);
+        if (!primarySucceeds)
+        {
+            using var payload = JsonDocument.Parse(fallback.Requests.Single().Body!);
+            payload.RootElement.GetProperty("templateId").GetInt32().ShouldBe(654321);
+            payload.RootElement.GetProperty("parameters")[0].GetProperty("value").GetString().ShouldBe("order & total");
+        }
+    }
+
+    [Fact]
+    public async Task Transactional_sms_gives_pre_cancelled_callers_cancellation_before_input_validation()
+    {
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cancelled.Cancel();
+        var primary = new StubHandler(HttpStatusCode.OK, """{"return":{"status":200}}""");
+        await using var sp = Build("Production", Kavenegar(), handler: primary);
+
+        var sender = sp.GetRequiredService<ITransactionalSms>();
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            sender.SendAsync("invalid", "654321", ["test"], cancelled.Token));
+
+        primary.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Transactional_sms_does_not_fall_back_when_the_caller_cancels_during_delivery()
+    {
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var primary = new CallbackHandler(ct =>
+        {
+            caller.Cancel();
+            ct.ThrowIfCancellationRequested();
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var fallback = new StubHandler(HttpStatusCode.OK, """{"status":1}""");
+        await using var sp = Build("Production", TransactionalFallbackSettings(), handler: primary, fallbackHandler: fallback);
+
+        var sender = sp.GetRequiredService<ITransactionalSms>();
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            sender.SendAsync("09121234567", "654321", ["test"], caller.Token));
+
+        fallback.Requests.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Transactional_sms_falls_back_on_transport_failure_or_provider_timeout(bool timeout)
+    {
+        Exception failure = timeout
+            ? new TaskCanceledException("Provider timed out.")
+            : new HttpRequestException("Transport failed.");
+        var primary = new CallbackHandler(_ => throw failure);
+        var fallback = new StubHandler(HttpStatusCode.OK, """{"status":1}""");
+        await using var sp = Build("Production", TransactionalFallbackSettings(), handler: primary, fallbackHandler: fallback);
+
+        await sp.GetRequiredService<ITransactionalSms>().SendAsync(
+            "09121234567", "654321", ["test"], TestContext.Current.CancellationToken);
+
+        fallback.Requests.ShouldHaveSingleItem();
+    }
+
+    private sealed class CallbackHandler(Func<CancellationToken, HttpResponseMessage> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(send(cancellationToken));
     }
 
     [Theory]

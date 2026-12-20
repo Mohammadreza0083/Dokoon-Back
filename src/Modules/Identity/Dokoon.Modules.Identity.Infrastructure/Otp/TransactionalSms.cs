@@ -8,6 +8,8 @@ internal sealed class TransactionalSms(IServiceProvider services, IOptions<Ident
 {
     public async Task SendAsync(string phone, string templateId, IReadOnlyList<string> tokens, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+
         var settings = identity.Value;
         try
         {
