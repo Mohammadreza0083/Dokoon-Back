@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Notifications.Application.Inbox;
 using Mediator;
@@ -42,6 +43,7 @@ public static class RestaurantNotificationEndpoints
                     .ToHttpResult(TypedResults.Ok, NotificationHttp.ValidationStatus))
             .WithSummary("List the signed-in manager's restaurant notifications")
             .WithDescription("Returns the restaurant's last 50 notifications, newest first.")
+            .ExemptFromPaging("The restaurant inbox returns at most the 50 newest notifications.")
             .Produces<IReadOnlyList<RestaurantNotificationDto>>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
