@@ -8,8 +8,11 @@ using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 using Dokoon.Modules.Geo.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Dokoon.Modules.Notifications.Infrastructure.Persistence;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
+using Dokoon.Modules.Promotions.Infrastructure.Persistence;
+using Dokoon.Modules.Reviews.Infrastructure.Persistence;
 using Dokoon.Tests.Fixtures;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -92,6 +95,9 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var onboarding = Dokoon.Modules.Onboarding.Infrastructure.Persistence.OnboardingDbContext.Create(owner)) await onboarding.Database.MigrateAsync();
         await using (var ordering = OrderingDbContext.Create(owner)) await ordering.Database.MigrateAsync();
         await using (var dispatch = DispatchDbContext.Create(owner)) await dispatch.Database.MigrateAsync();
+        await using (var promotions = PromotionsDbContext.Create(owner)) await promotions.Database.MigrateAsync();
+        await using (var reviews = ReviewsDbContext.Create(owner)) await reviews.Database.MigrateAsync();
+        await using (var notifications = NotificationsDbContext.Create(owner)) await notifications.Database.MigrateAsync();
         await using (var payments = PaymentsDbContext.Create(owner)) await payments.Database.MigrateAsync();
     }
 
@@ -193,7 +199,7 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
             if (receiveOnly)
             {
                 // The cross-instance receiver must never dispatch the writer's outbox row itself.
-                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>), typeof(OutboxDispatcher<PaymentsDbContext>)];
+                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>), typeof(OutboxDispatcher<PromotionsDbContext>), typeof(OutboxDispatcher<ReviewsDbContext>), typeof(OutboxDispatcher<NotificationsDbContext>), typeof(OutboxDispatcher<PaymentsDbContext>)];
                 foreach (var descriptor in s.Where(service => service.ServiceType == typeof(IHostedService)
                     && (dispatchers.Contains(service.ImplementationType) || dispatchers.Contains(service.ImplementationFactory?.Method.ReturnType))).ToArray())
                     s.Remove(descriptor);

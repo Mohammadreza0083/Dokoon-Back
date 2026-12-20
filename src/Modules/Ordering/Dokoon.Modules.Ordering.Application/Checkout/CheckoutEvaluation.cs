@@ -4,6 +4,7 @@ using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Domain;
 using Dokoon.Modules.Ordering.Domain.Pricing;
+using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Ordering.Application.Checkout;
@@ -19,7 +20,7 @@ public static class CheckoutEvaluation
 {
     public static async Task<Result<EvaluatedCart>> EvaluateAsync(Guid userId, CheckoutDraft? draft,
         IRestaurantCatalog catalog, ICustomerAddressQuery addresses, IServiceAreaQuery areas,
-        IPaymentAvailability payment, IPromotionPricing promotions, CancellationToken ct)
+        IPaymentAvailability payment, IPromoEvaluator promotions, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(addresses);
@@ -96,8 +97,10 @@ public static class CheckoutEvaluation
             payMethods.Add("online");
         }
 
-        var promo = await promotions.QuoteAsync(
-            string.IsNullOrWhiteSpace(draft.PromoCode) ? null : draft.PromoCode, priced.Value.ItemsTotal, ct);
+        var evaluation = await promotions.EvaluateAsync(
+            string.IsNullOrWhiteSpace(draft.PromoCode) ? null : draft.PromoCode,
+            new PromoContext(userId, restaurant.Id, restaurant.CityId, priced.Value.ItemsTotal, HasPriorOrder: false), ct);
+        var promo = new PromotionQuote(evaluation.Status, evaluation.Reason, evaluation.Discount);
         var finalCart = priced.Value;
         if (promo.Discount > 0)
         {

@@ -32,6 +32,9 @@ public sealed class DockerTests
     [InlineData("MediaDbContext", "efbundle-media", "src/Modules/Media/Dokoon.Modules.Media.Infrastructure")]
     [InlineData("CustomersDbContext", "efbundle-customers", "src/Modules/Customers/Dokoon.Modules.Customers.Infrastructure")]
     [InlineData("OnboardingDbContext", "efbundle-onboarding", "src/Modules/Onboarding/Dokoon.Modules.Onboarding.Infrastructure")]
+    [InlineData("PromotionsDbContext", "efbundle-promotions", "src/Modules/Promotions/Dokoon.Modules.Promotions.Infrastructure")]
+    [InlineData("ReviewsDbContext", "efbundle-reviews", "src/Modules/Reviews/Dokoon.Modules.Reviews.Infrastructure")]
+    [InlineData("NotificationsDbContext", "efbundle-notifications", "src/Modules/Notifications/Dokoon.Modules.Notifications.Infrastructure")]
     [InlineData("PaymentsDbContext", "efbundle-payments", "src/Modules/Payments/Dokoon.Modules.Payments.Infrastructure")]
     [InlineData("OrderingDbContext", "efbundle-ordering", "src/Modules/Ordering/Dokoon.Modules.Ordering.Infrastructure")]
     [InlineData("DispatchDbContext", "efbundle-dispatch", "src/Modules/Dispatch/Dokoon.Modules.Dispatch.Infrastructure")]
@@ -68,6 +71,28 @@ public sealed class DockerTests
         RepoFiles.Read("scripts/ci-env.sh").ShouldContain("Identity__TokenHashKey");
         RepoFiles.Read(".github/workflows/ci.yml").ShouldContain("Identity__TokenHashKey=");
         RepoFiles.Read(".env.example").ShouldMatch(@"(?m)^Identity__TokenHashKey=CHANGE_ME\s*$");
+    }
+
+    [Fact]
+    public void Every_env_example_placeholder_has_an_explicit_ci_mapping()
+    {
+        var template = RepoFiles.Read(".env.example");
+        var script = RepoFiles.Read("scripts/ci-env.sh");
+        foreach (Match placeholder in Regex.Matches(template, @"(?m)^([A-Za-z][A-Za-z0-9_]*)=CHANGE_ME\r?$"))
+        {
+            var key = placeholder.Groups[1].Value;
+            script.ShouldContain($@"v[""{key}""] = ");
+        }
+    }
+
+    [Theory]
+    [InlineData("Notifications__Fcm__ServiceAccountJson")]
+    [InlineData("Notifications__WebPush__PrivateKey")]
+    [InlineData("Notifications__WebPush__PublicKey")]
+    public void Push_credentials_are_placeholders_in_the_template_and_empty_in_ci(string key)
+    {
+        RepoFiles.Read(".env.example").ShouldMatch($@"(?m)^{Regex.Escape(key)}=CHANGE_ME\r?$");
+        RepoFiles.Read("scripts/ci-env.sh").ShouldContain($@"v[""{key}""] = """"");
     }
 
     [Fact]

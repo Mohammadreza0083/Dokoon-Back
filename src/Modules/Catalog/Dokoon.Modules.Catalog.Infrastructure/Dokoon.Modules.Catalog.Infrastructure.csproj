@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Contracts/Dokoon.Modules.Reviews.Contracts.csproj" />
     <ProjectReference Include="../Dokoon.Modules.Catalog.Application/Dokoon.Modules.Catalog.Application.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Onboarding/Dokoon.Modules.Onboarding.Contracts/Dokoon.Modules.Onboarding.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />

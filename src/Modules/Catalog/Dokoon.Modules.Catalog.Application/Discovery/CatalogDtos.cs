@@ -58,6 +58,7 @@ internal static partial class CatalogMapper
     [MapProperty(nameof(Domain.Menu.Food.Name), nameof(FoodDto.Title))]
     [MapProperty(nameof(Domain.Menu.Food.Description), nameof(FoodDto.Desc))]
     [MapProperty(nameof(Domain.Menu.Food.PhotoUrl), nameof(FoodDto.ImageUrl))]
+    [MapProperty(nameof(Domain.Menu.Food.ReviewCount), nameof(FoodDto.Reviews))]
     internal static partial FoodDto Food(Food food);
 
     [MapProperty(nameof(OptionItem.Name), nameof(OptionItemDto.Title))]

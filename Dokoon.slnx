@@ -73,6 +73,20 @@
     <Project Path="src/Modules/Payments/Dokoon.Modules.Payments.Endpoints/Dokoon.Modules.Payments.Endpoints.csproj" />
     <Project Path="src/Modules/Payments/Dokoon.Modules.Payments.Infrastructure/Dokoon.Modules.Payments.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Promotions/">
+    <Project Path="src/Modules/Promotions/Dokoon.Modules.Promotions.Application/Dokoon.Modules.Promotions.Application.csproj" />
+    <Project Path="src/Modules/Promotions/Dokoon.Modules.Promotions.Contracts/Dokoon.Modules.Promotions.Contracts.csproj" />
+    <Project Path="src/Modules/Promotions/Dokoon.Modules.Promotions.Domain/Dokoon.Modules.Promotions.Domain.csproj" />
+    <Project Path="src/Modules/Promotions/Dokoon.Modules.Promotions.Endpoints/Dokoon.Modules.Promotions.Endpoints.csproj" />
+    <Project Path="src/Modules/Promotions/Dokoon.Modules.Promotions.Infrastructure/Dokoon.Modules.Promotions.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Reviews/">
+    <Project Path="src/Modules/Reviews/Dokoon.Modules.Reviews.Application/Dokoon.Modules.Reviews.Application.csproj" />
+    <Project Path="src/Modules/Reviews/Dokoon.Modules.Reviews.Contracts/Dokoon.Modules.Reviews.Contracts.csproj" />
+    <Project Path="src/Modules/Reviews/Dokoon.Modules.Reviews.Domain/Dokoon.Modules.Reviews.Domain.csproj" />
+    <Project Path="src/Modules/Reviews/Dokoon.Modules.Reviews.Endpoints/Dokoon.Modules.Reviews.Endpoints.csproj" />
+    <Project Path="src/Modules/Reviews/Dokoon.Modules.Reviews.Infrastructure/Dokoon.Modules.Reviews.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Dokoon.Api.IntegrationTests/Dokoon.Api.IntegrationTests.csproj" />
     <Project Path="tests/Dokoon.Api.Tests/Dokoon.Api.Tests.csproj" />
@@ -85,12 +99,22 @@
     <Project Path="tests/Dokoon.SharedKernel.Tests/Dokoon.SharedKernel.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/" />
+  <Folder Name="/src/Modules/Notifications/">
+    <Project Path="src/Modules/Notifications/Dokoon.Modules.Notifications.Application/Dokoon.Modules.Notifications.Application.csproj" />
+    <Project Path="src/Modules/Notifications/Dokoon.Modules.Notifications.Contracts/Dokoon.Modules.Notifications.Contracts.csproj" />
+    <Project Path="src/Modules/Notifications/Dokoon.Modules.Notifications.Domain/Dokoon.Modules.Notifications.Domain.csproj" />
+    <Project Path="src/Modules/Notifications/Dokoon.Modules.Notifications.Endpoints/Dokoon.Modules.Notifications.Endpoints.csproj" />
+    <Project Path="src/Modules/Notifications/Dokoon.Modules.Notifications.Infrastructure/Dokoon.Modules.Notifications.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Onboarding/">
     <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Application/Dokoon.Modules.Onboarding.Application.csproj" />
     <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Contracts/Dokoon.Modules.Onboarding.Contracts.csproj" />
     <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Domain/Dokoon.Modules.Onboarding.Domain.csproj" />
     <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Endpoints/Dokoon.Modules.Onboarding.Endpoints.csproj" />
     <Project Path="src/Modules/Onboarding/Dokoon.Modules.Onboarding.Infrastructure/Dokoon.Modules.Onboarding.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/Notifications/">
+    <Project Path="tests/Modules/Notifications/Dokoon.Modules.Notifications.Tests/Dokoon.Modules.Notifications.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/Onboarding/">
     <Project Path="tests/Modules/Onboarding/Dokoon.Modules.Onboarding.Tests/Dokoon.Modules.Onboarding.Tests.csproj" />
@@ -136,5 +160,11 @@
   <Folder Name="/tests/Modules/Ordering/">
     <Project Path="tests/Modules/Ordering/Dokoon.Modules.Ordering.IntegrationTests/Dokoon.Modules.Ordering.IntegrationTests.csproj" />
     <Project Path="tests/Modules/Ordering/Dokoon.Modules.Ordering.Tests/Dokoon.Modules.Ordering.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/Promotions/">
+    <Project Path="tests/Modules/Promotions/Dokoon.Modules.Promotions.Tests/Dokoon.Modules.Promotions.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/Reviews/">
+    <Project Path="tests/Modules/Reviews/Dokoon.Modules.Reviews.Tests/Dokoon.Modules.Reviews.Tests.csproj" />
   </Folder>
 </Solution>

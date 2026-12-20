@@ -6,6 +6,7 @@ using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
+using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,7 @@ namespace Dokoon.Modules.Ordering.Infrastructure;
 
 /// <summary>Strict checkout evaluation for placement, reusing the quote rules.</summary>
 public sealed class OrderCheckoutEvaluator(IRestaurantCatalog catalog, ICustomerAddressQuery addresses,
-    IServiceAreaQuery areas, IPaymentAvailability payment, IPromotionPricing promotions) : IOrderCheckoutEvaluator
+    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions) : IOrderCheckoutEvaluator
 {
     public async Task<Result<EvaluatedCheckout>> EvaluateAsync(Guid userId, CheckoutDraft draft, CancellationToken ct)
     {

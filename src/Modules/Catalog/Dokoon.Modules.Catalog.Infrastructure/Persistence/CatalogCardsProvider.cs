@@ -11,6 +11,10 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
     IOptions<CatalogOptions> options, TimeProvider clock)
     : IRestaurantCatalog, IRestaurantCards
 {
+    // TDD skeleton (E9)
+    public Task<FoodReviewTarget?> FoodForReviewAsync(Guid foodId, CancellationToken ct)
+        => throw new NotImplementedException();
+
     public Task<bool> IsVisibleAsync(Guid restaurantId, CancellationToken ct)
         => db.Restaurants.AsNoTracking().Apply(new VisibleRestaurant(restaurantId)).AnyAsync(ct);
 

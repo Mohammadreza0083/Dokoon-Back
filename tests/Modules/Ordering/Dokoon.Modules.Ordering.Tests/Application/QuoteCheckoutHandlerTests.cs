@@ -3,6 +3,7 @@ using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
+using Dokoon.Modules.Promotions.Contracts;
 
 namespace Dokoon.Modules.Ordering.Tests.Application;
 
@@ -12,7 +13,7 @@ public sealed class QuoteCheckoutHandlerTests
     private readonly ICustomerAddressQuery _addresses = Substitute.For<ICustomerAddressQuery>();
     private readonly IServiceAreaQuery _areas = Substitute.For<IServiceAreaQuery>();
     private readonly IPaymentAvailability _payment = Substitute.For<IPaymentAvailability>();
-    private readonly IPromotionPricing _promo = Substitute.For<IPromotionPricing>();
+    private readonly IPromoEvaluator _promo = Substitute.For<IPromoEvaluator>();
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
@@ -33,7 +34,7 @@ public sealed class QuoteCheckoutHandlerTests
             await _addresses.DidNotReceiveWithAnyArgs().GetOwnedAsync(default, default, Ct);
         if (failAt is not "wrong food")
             await _catalog.DidNotReceiveWithAnyArgs().FoodsForCheckoutAsync([], Ct);
-        await _promo.DidNotReceiveWithAnyArgs().QuoteAsync(default, default, Ct);
+        await _promo.DidNotReceiveWithAnyArgs().EvaluateAsync(default, Arg.Any<PromoContext>(), Ct);
     }
 
     [Theory]
@@ -103,7 +104,7 @@ public sealed class QuoteCheckoutHandlerTests
         _catalog.DeliversToAsync(draft.RestaurantId, location, Ct).Returns(failAt != "radius");
         _catalog.FoodsForCheckoutAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(food.Id)), Ct)
             .Returns(new[] { food });
-        _promo.QuoteAsync(null, 100_000, Ct).Returns(new PromotionQuote("none", null, 0));
+        _promo.EvaluateAsync(null, new PromoContext(query.UserId, restaurant.Id, city, 100_000, false), Ct).Returns(new PromoEvaluation("none", null, 0, null));
         return query;
     }
 }

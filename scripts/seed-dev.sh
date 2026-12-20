@@ -392,6 +392,45 @@ CROSS JOIN LATERAL jsonb_array_elements(s.content->'deliveries') AS d(data)
 JOIN identity.users user_row ON user_row.phone = d.data->>'courierPhone'
 WHERE d.data->>'status' = 'delivered'
 ON CONFLICT (id) DO NOTHING;
+SQL
+    cat <<'SQL'
+CREATE TEMP TABLE promotions_seed (content jsonb) ON COMMIT DROP;
+COPY promotions_seed FROM STDIN;
+SQL
+    tr -d '\r\n' < deploy/db/seed/promotions-dev.json
+    printf '\n\\.\n'
+    cat <<'SQL'
+INSERT INTO promotions.promo_codes (
+    id, code, kind, value, max_discount, min_items_total, starts_at, ends_at, per_user_limit,
+    first_order_only, restaurant_ids, city_ids, visibility, title, sub, badge, funded_by, active)
+SELECT (p->>'id')::uuid, p->>'code', p->>'kind', (p->>'value')::bigint, (p->>'maxDiscount')::bigint,
+       (p->>'minItemsTotal')::bigint, (p->>'startsAt')::timestamptz, (p->>'endsAt')::timestamptz,
+       (p->>'perUserLimit')::int, (p->>'firstOrderOnly')::bool,
+       ARRAY(SELECT jsonb_array_elements_text(p->'restaurantIds')::uuid),
+       ARRAY(SELECT jsonb_array_elements_text(p->'cityIds')::uuid),
+       p->>'visibility', p->>'title', p->>'sub', p->>'badge', p->>'fundedBy', (p->>'active')::bool
+FROM promotions_seed s CROSS JOIN LATERAL jsonb_array_elements(s.content->'promoCodes') AS p
+ON CONFLICT DO NOTHING;
+
+INSERT INTO promotions.campaigns (
+    id, title, text, image_url, restaurant_ids, city_ids, starts_at, ends_at, show_on_home, priority, badge_text, badge_tone)
+SELECT (c->>'id')::uuid, c->>'title', c->>'text', c->>'imageUrl',
+       ARRAY(SELECT jsonb_array_elements_text(c->'restaurantIds')::uuid),
+       ARRAY(SELECT jsonb_array_elements_text(c->'cityIds')::uuid),
+       (c->>'startsAt')::timestamptz, (c->>'endsAt')::timestamptz, (c->>'showOnHome')::bool,
+       (c->>'priority')::int, c->>'badgeText', c->>'badgeTone'
+FROM promotions_seed s CROSS JOIN LATERAL jsonb_array_elements(s.content->'campaigns') AS c
+ON CONFLICT DO NOTHING;
+
+CREATE TEMP TABLE reviews_seed (content jsonb) ON COMMIT DROP;
+COPY reviews_seed FROM STDIN;
+SQL
+    tr -d '\r\n' < deploy/db/seed/reviews-dev.json
+    printf '\n\\.\n'
+    cat <<'SQL'
+INSERT INTO reviews.banned_terms (term)
+SELECT jsonb_array_elements_text(content->'bannedTerms') FROM reviews_seed
+ON CONFLICT DO NOTHING;
 COMMIT;
 SQL
 } | docker exec -i "$db_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d dokoon

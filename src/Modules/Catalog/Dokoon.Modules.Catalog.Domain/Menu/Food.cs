@@ -1,5 +1,5 @@
-using Dokoon.Modules.Catalog.Domain.Text;
 using Dokoon.SharedKernel;
+using Dokoon.SharedKernel.Text;
 
 namespace Dokoon.Modules.Catalog.Domain.Menu;
 
@@ -33,7 +33,7 @@ public sealed class Food : AggregateRoot<Guid>
     public Guid CategoryId { get; private set; }
     public string Name { get; private set; } = string.Empty;
 
-    /// <summary><see cref="Text.PersianText.Normalize"/> of the name, for search.</summary>
+    /// <summary><see cref="PersianText.Normalize"/> of the name, for search.</summary>
     public string SearchText { get; private set; } = string.Empty;
 
     public string? Description { get; private set; }
@@ -43,6 +43,20 @@ public sealed class Food : AggregateRoot<Guid>
 
     public string? Art { get; private set; }
     public bool Available { get; private set; }
+    public double Rating { get; private set; }
+    public int ReviewCount { get; private set; }
+
+    public void SetRating(double rating, int count)
+    {
+        if (!double.IsFinite(rating) || rating is < 0 or > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rating));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        (Rating, ReviewCount) = (rating, count);
+    }
+
     public IReadOnlyList<OptionGroup> Groups => Array.AsReadOnly(_groups);
 
     /// <summary>As stored; may have expired. Use <see cref="DiscountAt"/> for what counts now.</summary>

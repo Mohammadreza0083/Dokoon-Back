@@ -39,7 +39,10 @@ public sealed class OrderingModule : IModule
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OrderingDbContext>(sp.GetRequiredService<OrderingDbContext>()));
         services.AddSingleton<IRouteEstimator, RouteEstimator>();
         services.AddScoped<IPaymentAvailability, PaymentAvailability>();
-        services.AddScoped<IPromotionPricing, PromotionPricing>();
+        services.AddScoped<OrderHistoryReader>();
+        services.AddScoped<ICustomerOrderHistory>(sp => sp.GetRequiredService<OrderHistoryReader>());
+        services.AddScoped<ICustomerFoodHistory>(sp => sp.GetRequiredService<OrderHistoryReader>());
+        services.AddScoped<IOrderNotificationInfo>(sp => sp.GetRequiredService<OrderHistoryReader>());
         services.AddOptions<AcceptDeadlineOptions>().BindConfiguration("Ordering").ValidateOnStart();
         services.AddSingleton<IValidateOptions<AcceptDeadlineOptions>, AcceptDeadlineOptionsValidator>();
         services.AddSingleton<AcceptDeadlinePolicy>();

@@ -1,5 +1,5 @@
-using Dokoon.Modules.Catalog.Domain.Text;
 using Dokoon.SharedKernel;
+using Dokoon.SharedKernel.Text;
 
 namespace Dokoon.Modules.Catalog.Domain.Restaurants;
 
@@ -41,7 +41,7 @@ public sealed class Restaurant : AggregateRoot<Guid>
     public Guid ManagerUserId { get; private set; }
     public string Name { get; private set; } = string.Empty;
 
-    /// <summary><see cref="Text.PersianText.Normalize"/> of name and sub, for search.</summary>
+    /// <summary><see cref="PersianText.Normalize"/> of name and sub, for search.</summary>
     public string SearchText { get; private set; } = string.Empty;
 
     public string? Sub { get; private set; }

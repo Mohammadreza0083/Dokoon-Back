@@ -1,0 +1,96 @@
+{
+  "promoCodes": [
+    {
+      "id": "019b0000-0000-7000-8000-000000009001",
+      "restaurantIds": [],
+      "cityIds": [],
+      "visibility": "public",
+      "sub": "",
+      "badge": "",
+      "fundedBy": "platform",
+      "active": true,
+      "perUserLimit": 1,
+      "startsAt": "2020-01-01T00:00:00Z",
+      "endsAt": "2100-01-01T00:00:00Z",
+      "code": "WELCOME",
+      "kind": "percent",
+      "value": 20,
+      "maxDiscount": 50000,
+      "minItemsTotal": 0,
+      "firstOrderOnly": true,
+      "title": "Welcome discount"
+    },
+    {
+      "id": "019b0000-0000-7000-8000-000000009002",
+      "restaurantIds": [],
+      "cityIds": [],
+      "visibility": "public",
+      "sub": "",
+      "badge": "",
+      "fundedBy": "platform",
+      "active": true,
+      "perUserLimit": 1,
+      "startsAt": "2020-01-01T00:00:00Z",
+      "endsAt": "2100-01-01T00:00:00Z",
+      "code": "FIX30",
+      "kind": "fixed",
+      "value": 30000,
+      "minItemsTotal": 150000,
+      "firstOrderOnly": false,
+      "title": "30,000 toman off"
+    },
+    {
+      "id": "019b0000-0000-7000-8000-000000009003",
+      "restaurantIds": [
+        "019b0000-0000-7000-8000-000000002001"
+      ],
+      "cityIds": [],
+      "visibility": "public",
+      "sub": "",
+      "badge": "",
+      "fundedBy": "platform",
+      "active": true,
+      "perUserLimit": 1,
+      "startsAt": "2020-01-01T00:00:00Z",
+      "endsAt": "2100-01-01T00:00:00Z",
+      "code": "REST1",
+      "kind": "percent",
+      "value": 10,
+      "minItemsTotal": 0,
+      "firstOrderOnly": false,
+      "title": "Restaurant special"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "019b0000-0000-7000-8000-000000009011",
+      "title": "Welcome to Dokoon",
+      "text": "Try a local favorite.",
+      "imageUrl": "https://example.test/campaigns/welcome.webp",
+      "restaurantIds": [
+        "019b0000-0000-7000-8000-000000002001"
+      ],
+      "cityIds": [],
+      "startsAt": "2020-01-01T00:00:00Z",
+      "endsAt": "2100-01-01T00:00:00Z",
+      "showOnHome": true,
+      "priority": 1,
+      "badgeText": "Special",
+      "badgeTone": "amber"
+    },
+    {
+      "id": "019b0000-0000-7000-8000-000000009012",
+      "title": "Lunch picks",
+      "text": "Explore the menu.",
+      "imageUrl": "https://example.test/campaigns/lunch.webp",
+      "restaurantIds": [
+        "019b0000-0000-7000-8000-000000002001"
+      ],
+      "cityIds": [],
+      "startsAt": "2020-01-01T00:00:00Z",
+      "endsAt": "2100-01-01T00:00:00Z",
+      "showOnHome": false,
+      "priority": 2
+    }
+  ]
+}

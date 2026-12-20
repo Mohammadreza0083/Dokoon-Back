@@ -3,6 +3,7 @@ using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Domain.Pricing;
+using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -54,7 +55,7 @@ public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckou
 }
 
 public sealed class QuoteCheckoutHandler(IRestaurantCatalog catalog, ICustomerAddressQuery addresses,
-    IServiceAreaQuery areas, IPaymentAvailability payment, IPromotionPricing promotions)
+    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions)
     : IQueryHandler<QuoteCheckoutQuery, Result<CheckoutQuote>>
 {
     public async ValueTask<Result<CheckoutQuote>> Handle(QuoteCheckoutQuery query, CancellationToken cancellationToken)

@@ -9,6 +9,8 @@ public interface IRestaurantCatalog
 
     Task<Guid?> RestaurantOfManagerAsync(Guid managerUserId, CancellationToken ct);
 
+    Task<FoodReviewTarget?> FoodForReviewAsync(Guid foodId, CancellationToken ct);
+
     Task<RestaurantOrderInfo?> OrderInfoAsync(Guid restaurantId, CancellationToken ct);
 
     /// <summary>Active and not deleted: what customers may see.</summary>

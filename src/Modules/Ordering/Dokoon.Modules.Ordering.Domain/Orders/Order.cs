@@ -45,7 +45,8 @@ public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid Res
     GeoPoint RestaurantLocation, decimal CommissionPercent, OrderAddress Address, string RecipientName, string RecipientPhone,
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
     int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline,
-    string PayMethod = Order.Cash, string Fulfillment = Order.Delivery, DateTimeOffset? PaymentDeadline = null);
+    string PayMethod = Order.Cash, string Fulfillment = Order.Delivery, DateTimeOffset? PaymentDeadline = null,
+    Guid? PromoId = null, string? PromoCode = null);
 
 /// <summary>
 /// B-33. The state machine lives here: only these methods change a status, and each legal transition
@@ -131,6 +132,8 @@ public sealed class Order : AggregateRoot<Guid>
     public long ItemsTotal { get; private set; }
     public long DeliveryFee { get; private set; }
     public long Discount { get; private set; }
+    public Guid? PromoId { get; private set; }
+    public string? PromoCode { get; private set; }
     public long Total { get; private set; }
     public int EtaMin { get; private set; }
     public int EtaMax { get; private set; }
@@ -183,6 +186,8 @@ public sealed class Order : AggregateRoot<Guid>
             ItemsTotal = placement.ItemsTotal,
             DeliveryFee = placement.DeliveryFee,
             Discount = placement.Discount,
+            PromoId = placement.PromoId,
+            PromoCode = placement.PromoCode,
             Total = placement.Total,
             EtaMin = placement.EtaMin,
             EtaMax = placement.EtaMax,
