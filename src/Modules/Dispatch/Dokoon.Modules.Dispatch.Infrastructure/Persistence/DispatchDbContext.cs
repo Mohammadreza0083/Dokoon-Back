@@ -1,5 +1,6 @@
 // TDD skeleton (E7)
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.Modules.Dispatch.Domain.Finance;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Dokoon.Modules.Dispatch.Domain.Presence;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,9 @@ public sealed class DispatchDbContext(DbContextOptions<DispatchDbContext> option
     public DbSet<DeliveryOffer> DeliveryOffers => Set<DeliveryOffer>();
     public DbSet<DeliveryIssue> DeliveryIssues => Set<DeliveryIssue>();
     public DbSet<CourierPresence> CourierPresence => Set<CourierPresence>();
+
+    public DbSet<CourierSettlement> CourierSettlements => Set<CourierSettlement>();
+    public DbSet<CourierSettlementDelivery> CourierSettlementDeliveries => Set<CourierSettlementDelivery>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

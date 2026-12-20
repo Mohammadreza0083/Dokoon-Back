@@ -13,6 +13,42 @@ info:
     (camelCase), matching the rest of the courier contract.
 
 paths:
+  /c/earnings:
+    get:
+      tags: [courier-finance]
+      summary: Earnings and outstanding cash of the signed-in courier
+      security: [{ courierSession: [] }]
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [today, week, month], default: week }
+      responses:
+        '200':
+          description: Period totals and the current unsettled balance.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Earnings' }
+        '401': { description: No session. }
+        '403': { description: Session belongs to another audience. }
+        '422': { description: Unsupported period. }
+        '429': { description: Too many requests. }
+  /c/settlements:
+    get:
+      tags: [courier-finance]
+      summary: Latest recorded weekly payouts of the signed-in courier
+      security: [{ courierSession: [] }]
+      responses:
+        '200':
+          description: Up to 52 recent settlements, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 52
+                items: { $ref: '#/components/schemas/Settlement' }
+        '401': { description: No session. }
+        '403': { description: Session belongs to another audience. }
+        '429': { description: Too many requests. }
   /c/stream/ticket:
     post:
       tags: [courier-stream]
@@ -118,65 +154,58 @@ components:
           format: date-time
     Earnings:
       type: object
-      description: E10/B-48 earnings summary; amounts are Toman.
+      description: Period statistics use Tehran time and money is in integer Toman.
       additionalProperties: false
-      required: [total, trips, hours, avg, balance, cashHeld, chart]
+      required: [period, total, trips, hours, avg, balance, cashHeld, dokoonOwes, chart]
       properties:
-        total:
-          type: integer
-          format: int64
-        trips:
-          type: integer
+        period: { type: string, enum: [today, week, month] }
+        total: { type: integer, format: int64 }
+        trips: { type: integer }
         hours:
-          type: integer
-        avg:
-          type: integer
-          format: int64
-          description: Average earnings per trip.
+          type: number
+          description: Time between assignment and completion, summed over the period.
+        avg: { type: integer, format: int64 }
         balance:
           type: integer
           format: int64
+          description: Unsettled independent earnings less cash collected on those trips. May be negative.
         cashHeld:
           type: integer
           format: int64
-          description: Cash the courier still holds from cash orders.
+          description: Actual cash collected on unsettled deliveries, including fleet trips.
+        dokoonOwes:
+          type: integer
+          format: int64
+          description: Unsettled independent earnings before cash offset.
         chart:
           type: array
-          items:
-            $ref: '#/components/schemas/EarningsChartPoint'
+          maxItems: 31
+          items: { $ref: '#/components/schemas/EarningsChartPoint' }
     EarningsChartPoint:
       type: object
       additionalProperties: false
-      required: [day, amount]
+      required: [label, amount]
       properties:
-        day:
+        label:
           type: string
-          format: date
-        amount:
-          type: integer
-          format: int64
+          description: Local hour for today, Gregorian date for week or month.
+        amount: { type: integer, format: int64 }
     Settlement:
       type: object
-      description: E10/B-48 payout to the courier.
+      description: Recorded weekly independent courier payout.
       additionalProperties: false
-      required: [id, period, amount, status]
+      required: [id, periodStart, periodEnd, amount, status, paidAt, shebaMasked]
       properties:
-        id:
+        id: { type: string, format: uuid }
+        periodStart: { type: string, format: date }
+        periodEnd:
           type: string
-          format: uuid
-        period:
-          type: string
-          description: The settlement window, e.g. 2026-12-06..2026-12-12.
-        amount:
-          type: integer
-          format: int64
-        status:
-          type: string
-          enum: [pending, paid]
-        paidAt:
-          type: string
-          format: date-time
-          nullable: true
+          format: date
+          description: Inclusive last date of the settlement period.
+        amount: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, paid] }
+        paidAt: { type: [string, 'null'], format: date-time }
+        shebaMasked: { type: string, maxLength: 8 }
 
   # Error codes on /c/* (E7 plan section 1). The courier contract has no error-code schema yet.
   x-error-codes:
