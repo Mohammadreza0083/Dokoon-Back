@@ -1,9 +1,9 @@
 using System.Net;
 using Dokoon.Api.IntegrationTests.Ordering;
 using Dokoon.BuildingBlocks.Application.Events;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
-using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.Modules.Promotions.Infrastructure;
 using Dokoon.SharedKernel;
