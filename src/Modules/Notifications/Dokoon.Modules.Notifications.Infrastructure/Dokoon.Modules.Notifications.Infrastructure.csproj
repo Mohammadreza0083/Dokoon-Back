@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Google.Apis.Auth" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Customers/Dokoon.Modules.Customers.Contracts/Dokoon.Modules.Customers.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Identity/Dokoon.Modules.Identity.Contracts/Dokoon.Modules.Identity.Contracts.csproj" />
     <EmbeddedResource Include="Templates/notification-templates.json" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <ProjectReference Include="../Dokoon.Modules.Notifications.Application/Dokoon.Modules.Notifications.Application.csproj" />

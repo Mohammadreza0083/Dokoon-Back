@@ -26,7 +26,7 @@ public sealed class NotificationDispatchTests(ApiStackFixture fx) : IClassFixtur
         var phone = ApiStackFixture.NewPhone();
         using var customer = await fx.SignedInAsync(phone: phone);
         var user = await new OrderingTestData(fx).Catalog.UserIdOfAsync(phone, Ct);
-        using var settings = await customer.PutAsJsonAsync("/v1/me/settings", new { notifyOrders = enabled }, Ct);
+        using var settings = await customer.PutAsJsonAsync("/v1/me/settings", new { notifyOrders = enabled, notifyPromos = false, notifyNews = false }, Ct);
         settings.EnsureSuccessStatusCode();
         await RegisterAsync(customer, "synthetic-first-device");
         await RegisterAsync(customer, "synthetic-second-device");

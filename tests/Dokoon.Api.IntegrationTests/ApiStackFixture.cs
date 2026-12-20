@@ -64,6 +64,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
             ["Redis:ConnectionString"] = _redis.GetConnectionString(),
             ["Identity:SmsProvider"] = "Fake",
             ["Identity:FixedOtpCode"] = Code,
+            ["Customers:PushTokenHashKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             ["Storage:Endpoint"] = _storage.Endpoint,
             ["Storage:PublicEndpoint"] = _storage.Endpoint,
             ["Storage:AccessKey"] = Dokoon.Modules.Media.IntegrationTests.SeaweedFixture.AccessKey,

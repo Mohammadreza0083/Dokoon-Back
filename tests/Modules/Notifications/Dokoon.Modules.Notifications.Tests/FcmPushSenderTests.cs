@@ -73,6 +73,22 @@ public sealed class FcmPushSenderTests
         logs.AssertRedacted(oauth);
     }
 
+    [Theory]
+    [InlineData("""{"error":{"details":[null,{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}""", PushOutcome.TokenGone)]
+    [InlineData("""{"error":{"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"INVALID_ARGUMENT"}]}}""", PushOutcome.TokenGone)]
+    [InlineData("""{"error":{"status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.BadRequest"}]}}""", PushOutcome.TransientFailure)]
+    public async Task Only_removes_tokens_when_fcm_identifies_a_token_error(string body, PushOutcome expected)
+    {
+        using var handler = new StubHttpHandler(HttpStatusCode.BadRequest, body);
+        using var client = new HttpClient(handler);
+        using var logs = new FakeLogCollector();
+        using var accessToken = new FcmAccessTokenProvider(TimeProvider.System,
+            _ => Task.FromResult(("synthetic-oauth", TimeProvider.System.GetUtcNow().AddHours(1))));
+        var sender = Create(client, accessToken, logs);
+
+        (await sender.SendAsync("synthetic-device", Message, Ct)).ShouldBe(expected);
+    }
+
     private static FcmPushSender Create(HttpClient client, FcmAccessTokenProvider accessTokens, FakeLogCollector logs) =>
         new(client, Options.Create(new NotificationsOptions
         {

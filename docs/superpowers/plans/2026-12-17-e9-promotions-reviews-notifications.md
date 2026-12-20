@@ -407,6 +407,8 @@ public sealed class VapidSigner { public string AuthorizationHeader(Uri endpoint
 
 - قرارداد پین‌شدهٔ مشتری برای `/me/devices` فقط `POST` ثبت دارد. تست حذف توکن مرده باید نبود آن را از طریق `IPushDeviceDirectory` بررسی کند و تحویل به دستگاه دیگر را هم بسنجد.
 
+- توکن نشست رستوران شناسهٔ مدیر دارد؛ ثبت پوش مانند صندوق اعلان با قرارداد Catalog شناسهٔ رستوران را resolve می‌کند. مقدار بازپرداخت به‌صورت عدد nullable در اعلان ذخیره می‌شود تا پیامک آن را از متن ترجمه‌شده استخراج نکند.
+
 ## چک‌لیست پایان هر برانچ
 - `bash scripts/pre-pr.sh` سبز (برای T1 با `--image`)؛ build بدون هشدار؛ `scripts/verify-repo.sh` بدون حرف فارسی خارج از `.md`.
 - تست‌های guard-rail: هر request validator دارد؛ هر endpoint تازه policy و rate-limit صریح دارد؛ تست معماری endpoint لاغر و مرز ماژول سبز است.

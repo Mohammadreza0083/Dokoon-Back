@@ -45,7 +45,7 @@ public sealed class SmsIrOptions
 /// A provider refused or failed to send. The message names the provider and status only: never the phone,
 /// the code or the key. Thrown so the outbox counts an attempt and retries later.
 /// </summary>
-public sealed class SmsDeliveryException : Exception
+public sealed class SmsDeliveryException : TransactionalSmsException
 {
     public SmsDeliveryException() { }
 

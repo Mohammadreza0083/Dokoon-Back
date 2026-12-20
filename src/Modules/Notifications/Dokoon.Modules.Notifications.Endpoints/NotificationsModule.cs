@@ -8,6 +8,8 @@ using Dokoon.Modules.Notifications.Application.Abstractions;
 using Dokoon.Modules.Notifications.Application.Inbox;
 using Dokoon.Modules.Notifications.Infrastructure;
 using Dokoon.Modules.Notifications.Infrastructure.Persistence;
+using Dokoon.Modules.Notifications.Infrastructure.Push;
+using Dokoon.Modules.Notifications.Domain;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Payments.Contracts;
@@ -46,6 +48,8 @@ public sealed class NotificationsModule : IModule
         services.AddScoped<IIntegrationEventConsumer<PaymentRefunded>, PaymentNotificationConsumers>();
         services.AddScoped<IIntegrationEventConsumer<CourierDocumentExpiring>, CourierDocumentNotificationConsumer>();
         services.AddHostedService<NotificationRetentionJob>();
+        services.AddNotificationDelivery();
+        services.AddScoped<IIntegrationEventConsumer<NotificationCreated>, NotificationDispatcher>();
         services.AddOptions<NotificationsOptions>().BindConfiguration(Name).ValidateOnStart();
         services.AddSingleton<IValidateOptions<NotificationsOptions>, NotificationsOptionsValidator>();
         var templates = new NotificationTemplates();

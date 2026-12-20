@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using Dokoon.Api.IntegrationTests.Ordering;
 using Dokoon.Api.IntegrationTests.Payments;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.Modules.Notifications.Contracts;
 using Dokoon.Modules.Notifications.Domain;
+using Dokoon.Modules.Notifications.Infrastructure;
 using Dokoon.Modules.Notifications.Infrastructure.Persistence;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Ordering.Contracts;
@@ -83,6 +85,12 @@ public sealed class OrderNotificationTests(ApiStackFixture fx) : IClassFixture<A
             "document" => new CourierDocumentExpiring(source, now, courierId, Ids.New(), DateOnly.FromDateTime(now.UtcDateTime), "soon"),
             _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
         };
+        if (message is PaymentRefunded refund)
+        {
+            // Exercise concurrent notification delivery without racing the order payment consumer.
+            await Task.WhenAll(PublishRefundNotificationAsync(refund), PublishRefundNotificationAsync(refund));
+        }
+
         if (message is CourierDocumentExpiring)
         {
             await Task.WhenAll(Publisher.PublishAsync(message, Ct), Publisher.PublishAsync(message, Ct));
@@ -137,6 +145,14 @@ public sealed class OrderNotificationTests(ApiStackFixture fx) : IClassFixture<A
         placed.StatusCode.ShouldBe(HttpStatusCode.Created);
         var orderId = (await OrderingTestData.JsonAsync(placed, Ct)).GetProperty("order").GetProperty("id").GetGuid();
         return (data, orderId);
+    }
+
+    private async Task PublishRefundNotificationAsync(PaymentRefunded refund)
+    {
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var consumer = scope.ServiceProvider.GetServices<IIntegrationEventConsumer<PaymentRefunded>>()
+            .OfType<PaymentNotificationConsumers>().Single();
+        await consumer.HandleAsync(refund, Ct);
     }
 
     private IOutboxPublisher Publisher => fx.Api.Services.GetRequiredService<IOutboxPublisher>();

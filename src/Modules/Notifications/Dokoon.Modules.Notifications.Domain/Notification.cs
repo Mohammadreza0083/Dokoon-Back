@@ -11,6 +11,7 @@ public sealed class Notification : AggregateRoot<Guid>
     public string Body { get; private set; } = string.Empty;
     public string? TargetScreen { get; private set; }
     public Guid? TargetId { get; private set; }
+    public long? RefundAmountToman { get; private set; }
     public Guid SourceEventId { get; private set; }
     public DateTimeOffset? ReadAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -38,6 +39,8 @@ public sealed class Notification : AggregateRoot<Guid>
         notification.Raise(new NotificationCreated(Ids.New(), now, notification.Id));
         return notification;
     }
+
+    public void RecordRefundAmount(long amount) => RefundAmountToman = amount;
 
     public void MarkRead(DateTimeOffset now) => ReadAt ??= now;
 }
