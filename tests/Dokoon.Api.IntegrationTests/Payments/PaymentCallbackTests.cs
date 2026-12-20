@@ -5,6 +5,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Contracts;
 using Dokoon.Modules.Payments.Domain.Gateways;
+using Dokoon.Modules.Payments.Domain.Payments;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -63,6 +64,87 @@ public sealed class PaymentCallbackTests(ApiStackFixture fx) : IClassFixture<Api
         var detail = await PaymentTestData.ReadOrderAsync(order, Ct);
         detail.GetProperty("status").GetString().ShouldBe("PENDING_PAYMENT");
         (await _data.PaymentSuccessesAsync(order.Id, Ct)).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(1, false)]
+    public async Task Reported_failure_for_a_paid_payment_uses_verify_and_its_amount(int status, bool amountMatches)
+    {
+        await _data.EnableAsync("zibal", 0, Ct);
+        var order = await _data.PlaceZibalAsync(Ct);
+        var amountRial = order.AmountToman * 10;
+        fx.GatewayHandler.Script(PaymentTestData.InquiryPath, $$"""{"result":100,"status":{{status}},"amount":{{amountRial}}}""");
+        _data.ScriptVerify(amountMatches ? amountRial : amountRial - 10);
+        var before = fx.GatewayHandler.Calls.Count;
+        using var browser = fx.Api.Client();
+
+        using var callback = await browser.GetAsync(PaymentTestData.CallbackPath(order.TrackId, success: false), Ct);
+        using var duplicate = await browser.GetAsync(PaymentTestData.CallbackPath(order.TrackId, success: false), Ct);
+
+        var expectedResult = amountMatches ? "ok" : "fail";
+        _data.AssertRedirect(callback, expectedResult, order.Id);
+        _data.AssertRedirect(duplicate, expectedResult, order.Id);
+        fx.GatewayHandler.Calls.Skip(before).Select(call => call.Path)
+            .ShouldBe([PaymentTestData.InquiryPath, PaymentTestData.VerifyPath]);
+        var attempt = await _data.ReadAttemptAsync(order, Ct);
+        attempt.Status.ShouldBe(amountMatches ? PaymentStatus.Succeeded : PaymentStatus.Failed);
+        if (amountMatches)
+        {
+            attempt.RefNumber.ShouldBe("test-ref");
+            (await _data.PaymentSuccessesAsync(order.Id, Ct)).ShouldHaveSingleItem();
+        }
+        else
+        {
+            (await _data.PaymentSuccessesAsync(order.Id, Ct)).ShouldBeEmpty();
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"result":100,"status":-1}""")]
+    [InlineData("""{"result":100,"status":-2}""")]
+    [InlineData("""{"result":100,"status":99}""")]
+    [InlineData("""{"result":102}""")]
+    public async Task Inconclusive_inquiry_leaves_the_attempt_open_for_a_later_verified_callback(string inquiry)
+    {
+        await _data.EnableAsync("zibal", 0, Ct);
+        var order = await _data.PlaceZibalAsync(Ct);
+        fx.GatewayHandler.Script(PaymentTestData.InquiryPath, inquiry);
+        var before = fx.GatewayHandler.Calls.Count;
+        using var browser = fx.Api.Client();
+
+        using var callback = await browser.GetAsync(PaymentTestData.CallbackPath(order.TrackId, success: false), Ct);
+
+        _data.AssertRedirect(callback, "fail", order.Id);
+        fx.GatewayHandler.Calls.Skip(before).Select(call => call.Path).ShouldBe([PaymentTestData.InquiryPath]);
+        (await _data.ReadAttemptAsync(order, Ct)).Status.ShouldBe(PaymentStatus.Initiated);
+        (await _data.PaymentFailuresAsync(order.Id, Ct)).ShouldBeEmpty();
+
+        _data.ScriptVerify(order.AmountToman * 10);
+        using var later = await browser.GetAsync(PaymentTestData.CallbackPath(order.TrackId), Ct);
+
+        _data.AssertRedirect(later, "ok", order.Id);
+        (await _data.PaymentSuccessesAsync(order.Id, Ct)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Confirmed_cancellation_fails_the_attempt_once_without_verify()
+    {
+        await _data.EnableAsync("zibal", 0, Ct);
+        var order = await _data.PlaceZibalAsync(Ct);
+        fx.GatewayHandler.Script(PaymentTestData.InquiryPath, """{"result":100,"status":3}""");
+        var before = fx.GatewayHandler.Calls.Count;
+        using var browser = fx.Api.Client();
+
+        using var callback = await browser.GetAsync(PaymentTestData.CallbackPath(order.TrackId, success: false), Ct);
+        using var duplicate = await browser.GetAsync(PaymentTestData.CallbackPath(order.TrackId, success: false), Ct);
+
+        _data.AssertRedirect(callback, "fail", order.Id);
+        _data.AssertRedirect(duplicate, "fail", order.Id);
+        fx.GatewayHandler.Calls.Skip(before).Select(call => call.Path).ShouldBe([PaymentTestData.InquiryPath]);
+        (await _data.ReadAttemptAsync(order, Ct)).Status.ShouldBe(PaymentStatus.Failed);
+        (await _data.PaymentFailuresAsync(order.Id, Ct)).ShouldHaveSingleItem().ShouldContain("canceled_by_user");
     }
 
     [Fact]
@@ -251,11 +333,24 @@ internal sealed class PaymentTestData(ApiStackFixture fx)
         return await OrderingTestData.JsonAsync(response, ct);
     }
 
-    public async Task<string[]> PaymentSuccessesAsync(Guid orderId, CancellationToken ct)
+    public async Task<Payment> ReadAttemptAsync(OnlineOrder order, CancellationToken ct)
     {
         await using var scope = fx.Api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
-        return await OutboxAsync<PaymentSucceeded>(db, orderId, ct);
+        var providerRef = order.TrackId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await db.Set<Payment>().AsNoTracking()
+            .SingleAsync(payment => payment.OrderId == order.Id && payment.ProviderRef == providerRef, ct);
+    }
+
+    public Task<string[]> PaymentSuccessesAsync(Guid orderId, CancellationToken ct) => PaymentOutboxAsync<PaymentSucceeded>(orderId, ct);
+
+    public Task<string[]> PaymentFailuresAsync(Guid orderId, CancellationToken ct) => PaymentOutboxAsync<PaymentFailed>(orderId, ct);
+
+    private async Task<string[]> PaymentOutboxAsync<T>(Guid orderId, CancellationToken ct) where T : IDomainEvent
+    {
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        return await OutboxAsync<T>(db, orderId, ct);
     }
 
     public async Task<string[]> OrderingOutboxAsync<T>(Guid orderId, CancellationToken ct) where T : IDomainEvent

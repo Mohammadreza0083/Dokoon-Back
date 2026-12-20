@@ -7,7 +7,8 @@ namespace Dokoon.Api.IntegrationTests.Ordering;
 public static class PersistedOrderTestData
 {
     public static async Task<Order> SeedAsync(ApiStackFixture fx, CheckoutFixture fixture, OrderStatus status, DateTimeOffset placedAt,
-        CancellationToken ct, DateTimeOffset? deadline = null, IReadOnlyList<OrderOption>? options = null, int prepMinutes = 15)
+        CancellationToken ct, DateTimeOffset? deadline = null, IReadOnlyList<OrderOption>? options = null, int prepMinutes = 15,
+        string addressText = OrderingTestData.AddressText, bool publishEvents = true)
     {
         await using var db = OrderingDbContext.Create(fx.AppConnection);
         var number = await db.Database.SqlQuery<long>($"SELECT nextval('ordering.order_number_seq') AS \"Value\"").SingleAsync(ct);
@@ -18,7 +19,7 @@ public static class PersistedOrderTestData
         var itemsTotal = unitPrice * 2;
         var order = Order.Place(new OrderPlacement(number.ToString(System.Globalization.CultureInfo.InvariantCulture),
             fixture.CustomerId, fixture.Restaurant.Id, fixture.Restaurant.Name, fixture.Restaurant.Location, 0,
-            new OrderAddress(fixture.AddressId, "Home", OrderingTestData.AddressText, null, null, point, fixture.City.CityId),
+            new OrderAddress(fixture.AddressId, "Home", addressText, null, null, point, fixture.City.CityId),
             "Sara", OrderingTestData.RecipientPhone, "self",
             [new(fixture.FoodId, "Pizza", 2, unitPrice, itemsTotal, snapshotOptions)], itemsTotal, 20_000L, 0, itemsTotal + 20_000L,
             20, 30, null, placedAt, acceptDeadline));
@@ -45,6 +46,8 @@ public static class PersistedOrderTestData
         if (status == OrderStatus.CanceledByCustomer)
             order.CancelByCustomer("mistake", null, now).IsSuccess.ShouldBeTrue();
         order.Status.ShouldBe(status);
+        if (!publishEvents)
+            order.ClearDomainEvents();
         db.Set<Order>().Add(order);
         await db.SaveChangesAsync(ct);
         return order;

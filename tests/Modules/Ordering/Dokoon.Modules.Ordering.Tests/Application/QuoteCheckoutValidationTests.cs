@@ -30,6 +30,14 @@ public sealed class QuoteCheckoutValidationTests
         => IsValid(ValidDraft() with { Recipient = new RecipientDraft("other", new string('x', length), "09121234567") })
             .ShouldBe(valid);
 
+    [Fact]
+    public void Pickup_ignores_invalid_recipient_fields()
+        => IsValid(ValidDraft() with
+        {
+            Fulfillment = "pickup",
+            Recipient = new RecipientDraft("other", new string('x', 61), "invalid"),
+        }).ShouldBeTrue();
+
     private static CheckoutDraft ValidDraft()
         => new(Ids.New(), Ids.New(), [new CheckoutLine(Ids.New(), 1, [])], "cash");
 
