@@ -72,6 +72,24 @@ public sealed class QuoteCheckoutHandlerTests
         quote.Cart.Total.ShouldBe(120_000L);
     }
 
+    [Fact]
+    public async Task Quote_omits_the_discount_if_its_state_cannot_be_saved()
+    {
+        var query = Arrange();
+        query = query with { Draft = query.Draft with { PromoCode = "VALID" } };
+        _promo.EvaluateAsync("VALID", Arg.Any<PromoContext>(), Ct)
+            .Returns(new PromoEvaluation("ok", null, 30_000, Ids.New()));
+        var promoQuotes = Substitute.For<IPromoQuoteState>();
+        promoQuotes.TryRememberAsync(query.UserId, query.Draft.RestaurantId, "VALID", 30_000, Ct).Returns(false);
+        var handler = new QuoteCheckoutHandler(_catalog, _addresses, _areas, _payment, _promo, promoQuotes: promoQuotes);
+
+        var quote = (await handler.Handle(query, Ct)).Value;
+
+        quote.Promo.ShouldBe(new PromotionQuote("err", "PROMO_INVALID", 0));
+        quote.Cart.Discount.ShouldBe(0);
+        quote.Cart.Total.ShouldBe(120_000);
+    }
+
     [Theory]
     [InlineData(300, true)]
     [InlineData(301, false)]

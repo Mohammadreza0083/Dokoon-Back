@@ -2,6 +2,7 @@ using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain.Pricing;
 using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
@@ -55,14 +56,36 @@ public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckou
 }
 
 public sealed class QuoteCheckoutHandler(IRestaurantCatalog catalog, ICustomerAddressQuery addresses,
-    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions)
+    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions,
+    ICustomerOrderHistory? history = null, IPromoQuoteState? promoQuotes = null)
     : IQueryHandler<QuoteCheckoutQuery, Result<CheckoutQuote>>
 {
     public async ValueTask<Result<CheckoutQuote>> Handle(QuoteCheckoutQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var evaluated = await CheckoutEvaluation.EvaluateAsync(query.UserId, query.Draft, catalog, addresses, areas,
-            payment, promotions, cancellationToken);
-        return evaluated.IsSuccess ? evaluated.Value.Quote : evaluated.Error;
+            payment, promotions, cancellationToken, history);
+        if (evaluated.IsFailure)
+        {
+            return evaluated.Error;
+        }
+
+        var quote = evaluated.Value.Quote;
+        if (promoQuotes is not null && !string.IsNullOrWhiteSpace(query.Draft.PromoCode))
+        {
+            var discount = quote.Promo.Status == "ok" ? (long?)quote.Promo.Discount : null;
+            var remembered = await promoQuotes.TryRememberAsync(query.UserId, query.Draft.RestaurantId,
+                query.Draft.PromoCode, discount, cancellationToken);
+            if (!remembered && discount is not null)
+            {
+                return quote with
+                {
+                    Cart = quote.Cart with { Discount = 0, Total = quote.Cart.Total + quote.Cart.Discount },
+                    Promo = new PromotionQuote("err", "PROMO_INVALID", 0),
+                };
+            }
+        }
+
+        return quote;
     }
 }

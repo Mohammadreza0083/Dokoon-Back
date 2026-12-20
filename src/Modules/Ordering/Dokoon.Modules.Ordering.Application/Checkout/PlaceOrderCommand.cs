@@ -3,6 +3,7 @@ using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.CustomerOrders;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Payments.Contracts;
@@ -19,7 +20,7 @@ public sealed record PlacedOrder(Guid Id, string Number, string Status, int Step
     string? Fulfillment = null, string? CourierMode = null, PaymentInitDto? Payment = null);
 
 public sealed record EvaluatedCheckout(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant,
-    RestaurantOrderInfo RestaurantDetails, CustomerAddressSnapshot? Address);
+    RestaurantOrderInfo RestaurantDetails, CustomerAddressSnapshot? Address, PromoContext? Promotion = null);
 
 public interface IOrderCheckoutEvaluator
 {
@@ -28,6 +29,8 @@ public interface IOrderCheckoutEvaluator
 
 public interface IOrderPlacementWriter
 {
+    Task<IAsyncDisposable> LockCustomerAsync(Guid customerId, CancellationToken ct);
+
     Task<string> NextNumberAsync(CancellationToken ct);
 
     Task<Guid> AddAsync(OrderPlacement placement, CancellationToken ct);
@@ -72,7 +75,8 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
 
 public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPlacementWriter orders,
     IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, ICustomerContactQuery customerContacts,
-    IPaymentInitiator? payments = null, IPromoReservations? promoReservations = null)
+    IPaymentInitiator? payments = null, IPromoReservations? promoReservations = null,
+    IPromoQuoteState? promoQuotes = null, ICustomerOrderHistory? history = null)
     : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
 {
     public async ValueTask<Result<PlacedOrder>> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)
@@ -117,11 +121,39 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
             return recipient.Error;
         }
 
-        // TDD skeleton (E9): only the next task can place an order with an accepted promotion.
-        if (quote.Promo.Status == "ok")
+        // Serialize placements through the order commit so a competing placement can see the new order.
+        await using var customerLock = await orders.LockCustomerAsync(command.UserId, cancellationToken);
+        var orderId = Ids.New();
+        var code = command.Draft.PromoCode;
+        PromoEvaluation? reservedPromo = null;
+        if (!string.IsNullOrWhiteSpace(code))
         {
-            ArgumentNullException.ThrowIfNull(promoReservations);
-            throw new NotImplementedException();
+            var expectedDiscount = quote.Promo.Status == "ok" ? (long?)quote.Promo.Discount : null;
+            if (promoQuotes is not null && await promoQuotes.HasDiscountChangedAsync(command.UserId, value.Restaurant.Id,
+                code, expectedDiscount, cancellationToken))
+            {
+                return OrderingErrors.PriceChanged([]);
+            }
+
+            if (expectedDiscount is not null)
+            {
+                if (promoReservations is null || value.Promotion is not { } context)
+                {
+                    return OrderingErrors.PriceChanged([]);
+                }
+
+                var hasPriorOrder = history is null
+                    ? context.HasPriorOrder
+                    : await history.HasPriorOrderAsync(command.UserId, cancellationToken);
+                var reserved = await promoReservations.ReserveAsync(code, orderId,
+                    context with { HasPriorOrder = hasPriorOrder, ExpectedDiscount = expectedDiscount }, cancellationToken);
+                if (reserved.IsFailure || reserved.Value.Discount != expectedDiscount)
+                {
+                    return OrderingErrors.PriceChanged([]);
+                }
+
+                reservedPromo = reserved.Value;
+            }
         }
 
         var now = clock.GetUtcNow();
@@ -143,7 +175,8 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
                 (line.Options ?? []).Select(option => new OrderOption(option.Id, option.Title, option.PriceDelta)).ToArray())).ToArray(),
             quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, quote.Cart.Discount, quote.Cart.Total,
             value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline, command.Draft.PayMethod,
-            Fulfillment: command.Draft.Fulfillment, PaymentDeadline: paymentDeadline);
+            Fulfillment: command.Draft.Fulfillment, PaymentDeadline: paymentDeadline,
+            PromoId: reservedPromo?.PromoId, PromoCode: reservedPromo?.NormalizedCode, OrderId: orderId);
         var id = await orders.AddAsync(placement, cancellationToken);
         await orders.SaveAsync(cancellationToken);
         if (!online)
