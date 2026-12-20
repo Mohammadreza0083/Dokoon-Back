@@ -2,8 +2,12 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text.Json;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.Modules.Notifications.Contracts;
+using Dokoon.Modules.Notifications.Domain;
+using Dokoon.Modules.Notifications.Infrastructure.Persistence;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -107,11 +111,31 @@ public sealed class RestaurantStreamTests(ApiStackFixture fx) : IClassFixture<Ap
         using var own = await OrderingTestData.PlaceAsync(other.Customer, other.Draft(), Ct);
         own.StatusCode.ShouldBe(HttpStatusCode.Created);
         var expectedId = (await OrderingTestData.JsonAsync(own, Ct)).GetProperty("order").GetProperty("id").GetGuid();
-        var frame = await ReadFrameAsync(socket, TimeSpan.FromSeconds(15));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        var frames = new[]
+        {
+            await ReadFrameAsync(socket, deadline.Token),
+            await ReadFrameAsync(socket, deadline.Token),
+        };
 
-        frame.GetProperty("event").GetString().ShouldBe("order.created");
-        frame.GetProperty("data").GetProperty("id").GetGuid().ShouldBe(expectedId);
+        var order = frames.Where(frame => frame.GetProperty("event").GetString() == "order.created").ShouldHaveSingleItem();
+        order.GetProperty("data").GetProperty("id").GetGuid().ShouldBe(expectedId);
+        var notification = frames.Where(frame => frame.GetProperty("event").GetString() == "notification.created")
+            .ShouldHaveSingleItem().GetProperty("data");
+
+        await using var db = NotificationsDbContext.Create(fx.AppConnection);
+        var expectedNotification = await db.Notifications.SingleAsync(row =>
+            row.Audience == NotificationAudience.Restaurant && row.RecipientId == other.Restaurant.Id
+            && row.Kind == NotificationKinds.RestaurantNewOrder && row.TargetId == expectedId, Ct);
+        notification.GetProperty("id").GetGuid().ShouldBe(expectedNotification.Id);
+        notification.GetProperty("title").GetString().ShouldBe(expectedNotification.Title);
+        notification.GetProperty("text").GetString().ShouldBe(expectedNotification.Body);
+        notification.GetProperty("createdAt").GetDateTimeOffset().ShouldBe(expectedNotification.CreatedAt);
+        notification.GetProperty("unread").GetBoolean().ShouldBeTrue();
+
         await Should.ThrowAsync<OperationCanceledException>(() => ReadFrameAsync(socket, TimeSpan.FromSeconds(2)));
+        Ct.ThrowIfCancellationRequested();
     }
 
     private static async Task<(string Value, int ExpiresInSec)> TicketAsync(HttpClient manager)
@@ -162,17 +186,22 @@ public sealed class RestaurantStreamTests(ApiStackFixture fx) : IClassFixture<Ap
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         deadline.CancelAfter(timeout);
+        return await ReadFrameAsync(socket, deadline.Token);
+    }
+
+    private static async Task<JsonElement> ReadFrameAsync(WebSocket socket, CancellationToken ct)
+    {
         using var frame = new MemoryStream();
         var buffer = new byte[4096];
         WebSocketReceiveResult result;
         do
         {
-            result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), deadline.Token);
+            result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
             result.MessageType.ShouldBe(WebSocketMessageType.Text);
             frame.Write(buffer, 0, result.Count);
         } while (!result.EndOfMessage);
         frame.Position = 0;
-        using var json = await JsonDocument.ParseAsync(frame, cancellationToken: deadline.Token);
+        using var json = await JsonDocument.ParseAsync(frame, cancellationToken: ct);
         return json.RootElement.Clone();
     }
 }
