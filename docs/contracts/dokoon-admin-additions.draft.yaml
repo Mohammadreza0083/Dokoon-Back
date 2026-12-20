@@ -3,10 +3,11 @@ info:
   title: Dokoon Admin API additions
   version: 0.1.0-draft
   description: |
-    B-50 owner-review proposal supplementing the frontend admin OpenAPI document.
+    B-50 approved route additions supplementing the frontend admin OpenAPI document.
     See dokoon-admin-review.md for the baseline revision and integration decisions.
     Every operation requires an active admin and the capability named in x-permission.
-    Permissions marked proposed require approval and deny access until provisioned.
+    Every endpoint denies access until the role, any required city, and the permission are explicitly provisioned.
+    Permissions marked proposed require control-plane registration before use.
     Enforce authorization in both HTTP and Application. Apply any approved city scope
     in resource lookups, lists and writes before paging or producing output.
     Validate payloads server-side, rate-limit each operation and audit state changes.
@@ -883,7 +884,7 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
 components:
   securitySchemes:
-    adminSession: { type: apiKey, in: cookie, name: __Host-dokoon_session }
+    adminSession: { type: apiKey, in: cookie, name: __Host-dokoon_admin_session }
     csrf: { type: apiKey, in: header, name: X-CSRF-Token }
   parameters:
     AdminClient: { name: X-Dokoon-Client, in: header, required: true, schema: { type: string, const: admin-web } }
@@ -949,9 +950,10 @@ components:
     RiskAction:
       type: object
       additionalProperties: false
-      required: [reason]
+      required: [reason, password]
       properties:
         reason: { $ref: '#/components/schemas/Reason' }
+        password: { type: string, format: password, minLength: 1, maxLength: 128, writeOnly: true }
     ForcedClosure:
       type: object
       additionalProperties: false
