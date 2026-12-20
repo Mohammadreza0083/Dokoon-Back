@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using Dokoon.Modules.Notifications.Infrastructure.Push;
 using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Notifications.Infrastructure;
@@ -21,6 +23,7 @@ public sealed class NotificationFcmOptions
 public sealed class NotificationWebPushOptions
 {
     public string? Subject { get; set; }
+    public List<string> AllowedHosts { get; set; } = [];
     public string? PrivateKey { get; set; }
     public string? PublicKey { get; set; }
 }
@@ -46,7 +49,8 @@ public sealed class NotificationsOptionsValidator : IValidateOptions<Notificatio
             failures.Add("Notifications:MaxPushSubscriptionsPerRestaurant must be between 1 and 50.");
         }
 
-        if (!Uri.TryCreate(options.Fcm.BaseUrl, UriKind.Absolute, out var fcm) || fcm.Scheme != Uri.UriSchemeHttps)
+        if (!Uri.TryCreate(options.Fcm.BaseUrl, UriKind.Absolute, out var fcm) || fcm.Scheme != Uri.UriSchemeHttps
+            || fcm.UserInfo.Length > 0 || fcm.Query.Length > 0 || fcm.Fragment.Length > 0)
         {
             failures.Add("Notifications:Fcm:BaseUrl must be an absolute HTTPS URL.");
         }
@@ -58,6 +62,61 @@ public sealed class NotificationsOptionsValidator : IValidateOptions<Notificatio
             failures.Add("Notifications:WebPush:Subject must be a mailto or HTTPS URL.");
         }
 
+        if (options.WebPush.AllowedHosts.Exists(host => !WebPushSubscription.ValidHostPattern(host)))
+        {
+            failures.Add("Notifications:WebPush:AllowedHosts must contain DNS host patterns.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.WebPush.Subject) && !HasValidVapidKey(options.WebPush))
+        {
+            failures.Add("Notifications:WebPush requires a valid P-256 key pair.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.Fcm.ProjectId) && !HasValidFcmCredential(options.Fcm))
+        {
+            failures.Add("Notifications:Fcm requires a valid service account.");
+        }
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static bool HasValidVapidKey(NotificationWebPushOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(options.PrivateKey) || string.IsNullOrWhiteSpace(options.PublicKey))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var key = VapidSigner.CreateKey(options);
+            using var verifier = ECDsa.Create(PushKeyEncoding.DecodePublic(System.Buffers.Text.Base64Url.DecodeFromChars(options.PublicKey)));
+            var signature = key.SignData("VAPID key check"u8, HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            return verifier.VerifyData("VAPID key check"u8, signature, HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        }
+        catch (Exception error) when (error is FormatException or ArgumentException or CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasValidFcmCredential(NotificationFcmOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(options.ServiceAccountJson))
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = FcmAccessTokenProvider.CreateCredential(options);
+            return true;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return false;
+        }
     }
 }

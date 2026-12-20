@@ -1,4 +1,3 @@
-// TDD skeleton (E9)
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Notifications.Domain;
@@ -13,5 +12,23 @@ public sealed class PushSubscription : AggregateRoot<Guid>
     public DateTimeOffset CreatedAt { get; private set; }
 
     public static PushSubscription Register(Guid restaurantId, Guid managerUserId, string channel, string tokenHash,
-        string protectedToken, DateTimeOffset now) => throw new NotImplementedException();
+        string protectedToken, DateTimeOffset now)
+        => new()
+        {
+            Id = Ids.New(),
+            RestaurantId = restaurantId,
+            ManagerUserId = managerUserId,
+            Channel = channel,
+            TokenHash = tokenHash,
+            ProtectedToken = protectedToken,
+            CreatedAt = now,
+        };
+
+    public void Refresh(Guid managerUserId, string channel, string protectedToken, DateTimeOffset now)
+    {
+        ManagerUserId = managerUserId;
+        Channel = channel;
+        ProtectedToken = protectedToken;
+        CreatedAt = now;
+    }
 }

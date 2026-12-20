@@ -49,7 +49,7 @@ public sealed partial class NotificationConsumption(NotificationsDbContext db, I
         }
 
         var recipient = audience == NotificationAudience.Restaurant ? order.RestaurantId : order.CustomerUserId;
-        return factory.CreateAsync(kind, audience, recipient, values, target, order.OrderId, eventId, ct);
+        return factory.CreateAsync(kind, audience, recipient, values, target, order.OrderId, eventId, ct, amount);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Order {OrderId} could not be found for notification source event {EventId}")]
