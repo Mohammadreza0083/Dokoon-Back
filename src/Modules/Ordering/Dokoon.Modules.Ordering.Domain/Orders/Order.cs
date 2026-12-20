@@ -243,7 +243,7 @@ public sealed class Order : AggregateRoot<Guid>
         EtaMin = prepMinutes + routeMinutes;
         EtaMax = EtaMin + 10;
         Step = 2;
-        RaiseStatus(now);
+        RaiseStatus(now, acceptanceStarted: true);
         return Result.Success();
     }
 
@@ -603,8 +603,11 @@ public sealed class Order : AggregateRoot<Guid>
     private void Record(OrderStatus? from, OrderStatus to, string actor, DateTimeOffset now, string? data = null)
         => _events.Add(new OrderEvent(Ids.New(), Id, from, to, actor, null, now, data));
 
-    private void RaiseStatus(DateTimeOffset now)
-        => Raise(new OrderStatusChanged(Ids.New(), now, Id, RestaurantId, CustomerUserId, Status.ToContract(), EtaMin, EtaMax));
+    private void RaiseStatus(DateTimeOffset now, bool acceptanceStarted = false)
+        => Raise(new OrderStatusChanged(Ids.New(), now, Id, RestaurantId, CustomerUserId, Status.ToContract(), EtaMin, EtaMax)
+        {
+            AcceptanceStarted = acceptanceStarted,
+        });
 
     public override string ToString()
         => string.Create(CultureInfo.InvariantCulture, $"{Number} ({Status})");

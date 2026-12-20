@@ -1,4 +1,3 @@
-// TDD skeleton (E9)
 namespace Dokoon.Modules.Notifications.Application.Abstractions;
 
 public interface INotificationFactory
