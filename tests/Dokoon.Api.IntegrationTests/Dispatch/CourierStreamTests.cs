@@ -51,6 +51,21 @@ public sealed class CourierStreamTests(ApiStackFixture fx) : IClassFixture<ApiSt
     }
 
     [Fact]
+    public async Task The_courier_session_issues_a_ticket_and_the_ticket_is_consumed_once()
+    {
+        using var order = await _data.PlaceAsync();
+        using var courier = await _data.OnlineCourierAsync(order);
+        using var withoutTicket = await courier.Client.GetAsync("/v1/c/stream", Ct);
+        withoutTicket.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var ticket = await TicketAsync(courier.Client);
+        using var socket = await ConnectAsync(ticket);
+        socket.State.ShouldBe(WebSocketState.Open);
+
+        await AssertUpgradeRejectedAsync(ticket, HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task A_restaurant_ticket_cannot_upgrade_on_the_courier_stream()
     {
         using var order = await _data.PlaceAsync();

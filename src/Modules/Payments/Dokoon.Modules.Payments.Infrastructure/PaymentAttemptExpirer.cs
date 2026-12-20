@@ -13,8 +13,8 @@ namespace Dokoon.Modules.Payments.Infrastructure;
 /// <summary>
 /// Sweeps abandoned attempts: a payment that never got its callback is asked about at the gateway
 /// two minutes after it expires. A paid-but-unverified answer is verified, a verified one is
-/// accepted with the inquired amount, a failed one expires. An unreachable gateway is retried each
-/// round for at most a day, then the attempt expires with an alert.
+/// accepted with a confirmed amount, and a failed or reversed one expires. Inconclusive inquiries
+/// are retried each round for at most a day, then the attempt expires with an alert.
 /// </summary>
 public sealed partial class PaymentAttemptExpirer(
     IServiceScopeFactory scopes, TimeProvider clock, ILogger<PaymentAttemptExpirer> logger) : BackgroundService
@@ -67,18 +67,8 @@ public sealed partial class PaymentAttemptExpirer(
             }
 
             var inquiry = await gateway.InquireAsync(providerRef, payment.AmountToman * 10, token);
-            if (inquiry.IsFailure)
-            {
-                if (now >= payment.ExpiresAt + InquiryRetryWindow)
-                {
-                    payment.Expire(now);
-                    alerts.Raise("inquiry_exhausted", payment.Id);
-                }
-
-                return;
-            }
-
-            switch (inquiry.Value.State)
+            var state = inquiry.IsSuccess ? inquiry.Value.State : GatewayPaymentState.Unknown;
+            switch (state)
             {
                 case GatewayPaymentState.PaidUnverified:
                 case GatewayPaymentState.Verified when !gateway.InquiryConfirmsAmount:
@@ -91,8 +81,16 @@ public sealed partial class PaymentAttemptExpirer(
                         alerts.Raise("verify_mismatch", payment.Id);
                     }
                     break;
-                default:
+                case GatewayPaymentState.Failed:
+                case GatewayPaymentState.Reversed:
                     payment.Expire(clock.GetUtcNow());
+                    break;
+                default:
+                    if (now >= payment.ExpiresAt + InquiryRetryWindow)
+                    {
+                        payment.Expire(now);
+                        alerts.Raise("inquiry_exhausted", payment.Id);
+                    }
                     break;
             }
         }, ct);

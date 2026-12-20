@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Dokoon.Api.IntegrationTests.Payments;
+using Dokoon.Modules.Customers.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Api.IntegrationTests.Ordering;
 
@@ -9,6 +12,88 @@ public sealed class PickupOrderTests(ApiStackFixture fx) : IClassFixture<ApiStac
 {
     private readonly OrderingTestData _data = new(fx);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Cash_pickup_without_an_address_snapshots_the_customer_profile()
+    {
+        var data = await _data.CheckoutAsync(Ct);
+        using var updated = await data.Customer.PatchAsJsonAsync("/v1/me", new { name = "  Alex  " }, Ct);
+        updated.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var response = await OrderingTestData.PlaceAsync(data.Customer,
+            FulfillmentOrderTestData.Draft(data, "pickup"), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var id = (await OrderingTestData.JsonAsync(response, Ct)).GetProperty("order").GetProperty("id").GetGuid();
+        using var renamed = await data.Customer.PatchAsJsonAsync("/v1/me", new { name = "New name" }, Ct);
+        renamed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await AssertRecipientAsync(data, id, "Alex");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Pickup_ignores_the_supplied_recipient_and_address(bool ownedAddress)
+    {
+        var data = await _data.CheckoutAsync(Ct);
+        using var updated = await data.Customer.PatchAsJsonAsync("/v1/me", new { name = "Alex" }, Ct);
+        updated.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var addressId = data.AddressId;
+        if (!ownedAddress)
+        {
+            using var otherCustomer = await fx.SignedInAsync();
+            addressId = await OrderingTestData.AddressAsync(otherCustomer, data.City.Center, Ct);
+        }
+
+        var draft = FulfillmentOrderTestData.Draft(data, "pickup", addressId);
+        draft["recipient"] = new { mode = "other", name = new string('x', 61), phone = OrderingTestData.RecipientPhone };
+        using var quote = await data.Customer.PostAsJsonAsync(OrderingTestData.QuotePath, draft, Ct);
+        quote.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var placed = await OrderingTestData.PlaceAsync(data.Customer, draft, Ct);
+
+        placed.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var id = (await OrderingTestData.JsonAsync(placed, Ct)).GetProperty("order").GetProperty("id").GetGuid();
+        await AssertRecipientAsync(data, id, "Alex");
+    }
+
+    [Fact]
+    public async Task Pickup_returns_account_deleted_while_the_login_session_is_still_active()
+    {
+        var data = await _data.CheckoutAsync(Ct);
+        using var updated = await data.Customer.PatchAsJsonAsync("/v1/me", new { name = "Alex" }, Ct);
+        updated.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using var customers = CustomersDbContext.Create(fx.AppConnection);
+        var deletedAt = TimeProvider.System.GetUtcNow();
+        await customers.Profiles.Where(profile => profile.Id == data.CustomerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(profile => profile.DeletedAt, deletedAt), Ct);
+
+        using var response = await OrderingTestData.PlaceAsync(data.Customer,
+            FulfillmentOrderTestData.Draft(data, "pickup"), Ct);
+
+        await OrderingTestData.ErrorAsync(response, HttpStatusCode.Unauthorized, "ACCOUNT_DELETED", Ct);
+    }
+
+    [Fact]
+    public async Task Online_pickup_without_a_profile_name_sends_the_login_phone_to_the_gateway()
+    {
+        var data = await _data.CheckoutAsync(Ct);
+        var payments = new PaymentTestData(fx);
+        await payments.EnableAsync("zibal", priority: 1, Ct);
+        var trackId = PaymentTestData.NewTrackId();
+        payments.ScriptStart(trackId);
+        var draft = FulfillmentOrderTestData.Draft(data, "pickup");
+        draft["payMethod"] = "online";
+
+        using var response = await OrderingTestData.PlaceAsync(data.Customer, draft, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var placed = await OrderingTestData.JsonAsync(response, Ct);
+        PaymentTestData.AssertPaymentInit(placed.GetProperty("payment"), "zibal", payments.ZibalRedirect(trackId));
+        var call = fx.GatewayHandler.Calls.Single(call => call.Path == PaymentTestData.RequestPath);
+        using var request = JsonDocument.Parse(call.Body);
+        request.RootElement.GetProperty("mobile").GetString().ShouldBe(data.Phone);
+        await AssertRecipientAsync(data, placed.GetProperty("order").GetProperty("id").GetGuid(), string.Empty);
+    }
 
     [Fact]
     public async Task Pickup_quote_without_address_has_zero_delivery_fee_and_allows_cash()
@@ -101,6 +186,16 @@ public sealed class PickupOrderTests(ApiStackFixture fx) : IClassFixture<ApiStac
         order.GetProperty("status").GetString().ShouldBe("READY");
     }
 
+    private static async Task AssertRecipientAsync(CheckoutFixture data, Guid id, string name)
+    {
+        var detail = await FulfillmentOrderTestData.CustomerDetailAsync(data.Customer, id, Ct);
+        detail.GetProperty("address").ValueKind.ShouldBe(JsonValueKind.Null);
+        var recipient = detail.GetProperty("recipient");
+        recipient.GetProperty("mode").GetString().ShouldBe("self");
+        recipient.GetProperty("name").GetString().ShouldBe(name);
+        recipient.GetProperty("phone").GetString().ShouldBe(data.Phone);
+    }
+
     private static async Task<string?> ReadEventForStatusAsync(StreamReader reader, string status, CancellationToken ct)
     {
         string? eventName = null;
@@ -135,7 +230,7 @@ public sealed class PickupOrderTests(ApiStackFixture fx) : IClassFixture<ApiStac
 
 internal static class FulfillmentOrderTestData
 {
-    internal static object Draft(CheckoutFixture data, string fulfillment, Guid? address = null)
+    internal static Dictionary<string, object> Draft(CheckoutFixture data, string fulfillment, Guid? address = null)
     {
         var draft = new Dictionary<string, object>
         {
