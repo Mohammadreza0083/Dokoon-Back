@@ -39,8 +39,9 @@ public sealed class QuotePromoTests(ApiStackFixture fx) : IClassFixture<ApiStack
         await data.PromoAsync("FIX30", Ct);
         await data.PromoAsync("REST1", Ct, restaurants: [Ids.New()]);
         AssertError(await QuoteAsync(draft, "REST1"), "PROMO_NOT_APPLICABLE");
-        for (var i = 0; i < 11; i++)
+        for (var i = 0; i < 10; i++)
         {
+            (await QuoteAsync(draft, "FIX30")).GetProperty("promo").GetProperty("status").GetString().ShouldBe("ok");
             AssertError(await QuoteAsync(draft, $"UNKNOWN-{i}"), "PROMO_INVALID");
         }
         AssertError(await QuoteAsync(draft, "FIX30"), "PROMO_INVALID");

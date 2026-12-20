@@ -3,6 +3,7 @@ using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.CustomerOrders;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Payments.Contracts;
@@ -28,6 +29,8 @@ public interface IOrderCheckoutEvaluator
 
 public interface IOrderPlacementWriter
 {
+    Task<IAsyncDisposable> LockCustomerAsync(Guid customerId, CancellationToken ct);
+
     Task<string> NextNumberAsync(CancellationToken ct);
 
     Task<Guid> AddAsync(OrderPlacement placement, CancellationToken ct);
@@ -71,7 +74,7 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
 
 public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPlacementWriter orders,
     IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, IPaymentInitiator? payments = null,
-    IPromoReservations? promoReservations = null, IPromoQuoteState? promoQuotes = null)
+    IPromoReservations? promoReservations = null, IPromoQuoteState? promoQuotes = null, ICustomerOrderHistory? history = null)
     : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
 {
     public async ValueTask<Result<PlacedOrder>> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)
@@ -117,6 +120,8 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
             return recipient.Error;
         }
 
+        // Serialize placements through the order commit so a competing placement can see the new order.
+        await using var customerLock = await orders.LockCustomerAsync(command.UserId, cancellationToken);
         var orderId = Ids.New();
         var code = command.Draft.PromoCode;
         PromoEvaluation? reservedPromo = null;
@@ -136,8 +141,11 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
                     return OrderingErrors.PriceChanged([]);
                 }
 
+                var hasPriorOrder = history is null
+                    ? context.HasPriorOrder
+                    : await history.HasPriorOrderAsync(command.UserId, cancellationToken);
                 var reserved = await promoReservations.ReserveAsync(code, orderId,
-                    context with { ExpectedDiscount = expectedDiscount }, cancellationToken);
+                    context with { HasPriorOrder = hasPriorOrder, ExpectedDiscount = expectedDiscount }, cancellationToken);
                 if (reserved.IsFailure || reserved.Value.Discount != expectedDiscount)
                 {
                     return OrderingErrors.PriceChanged([]);

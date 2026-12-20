@@ -1,5 +1,6 @@
 using System.Net;
 using Dokoon.Api.IntegrationTests.Ordering;
+using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,6 +38,43 @@ public sealed class PromoReservationConcurrencyTests(ApiStackFixture fx) : IClas
         undiscounted.StatusCode.ShouldBe(HttpStatusCode.Created);
         var order = (await OrderingTestData.JsonAsync(undiscounted, Ct)).GetProperty("order");
         order.GetProperty("totals").GetProperty("discount").GetInt64().ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("cash")]
+    [InlineData("online")]
+    public async Task Different_first_order_codes_can_only_discount_one_concurrent_placement(string payMethod)
+    {
+        if (payMethod == "online")
+        {
+            var payments = new PaymentTestData(fx);
+            await payments.EnableAsync("zibal", 1, Ct);
+            payments.ScriptStart(PaymentTestData.NewTrackId());
+        }
+
+        var draft = await new OrderingTestData(fx).CheckoutAsync(Ct);
+        var codes = Enumerable.Range(0, 5).Select(i => $"FIRST-{payMethod.ToUpperInvariant()}-{i}").ToArray();
+        foreach (var code in codes)
+        {
+            await new PromotionTestData(fx).PromoAsync(code, Ct, first: true);
+            (await QuotePromoTests.QuoteAsync(draft, code)).GetProperty("promo").GetProperty("status").GetString().ShouldBe("ok");
+        }
+
+        var replies = await Task.WhenAll(codes.Select(code =>
+            OrderingTestData.PlaceAsync(draft.Customer, draft.Draft(payMethod: payMethod, promoCode: code), Ct)));
+        try
+        {
+            foreach (var reply in replies.Where(reply => reply.StatusCode != HttpStatusCode.Created))
+            {
+                await OrderingTestData.ErrorAsync(reply, HttpStatusCode.Conflict, "PRICE_CHANGED", Ct);
+            }
+
+            replies.Count(reply => reply.StatusCode == HttpStatusCode.Created).ShouldBe(1);
+        }
+        finally
+        {
+            foreach (var reply in replies) reply.Dispose();
+        }
     }
 
     [Fact]

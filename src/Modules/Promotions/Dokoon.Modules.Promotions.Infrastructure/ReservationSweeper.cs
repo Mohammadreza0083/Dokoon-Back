@@ -30,6 +30,13 @@ public sealed class ReservationSweeper(
 
             var ids = batch.Select(r => r.OrderId).ToArray();
             var existing = (await orders.GetAsync(ids, ct)).ToDictionary(order => order.OrderId);
+            var delivered = existing.Values.Where(order => order.Status == "DELIVERED").Select(order => order.OrderId).ToArray();
+            if (delivered.Length > 0)
+            {
+                await db.PromoReservations.Where(r => delivered.Contains(r.OrderId) && r.Status == PromoReservation.Reserved)
+                    .ExecuteUpdateAsync(row => row.SetProperty(r => r.Status, PromoReservation.Consumed), ct);
+            }
+
             var abandoned = ids.Where(id => !existing.TryGetValue(id, out var order) || IsFailed(order.Status)).ToArray();
             if (abandoned.Length > 0)
             {

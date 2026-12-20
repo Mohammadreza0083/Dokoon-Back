@@ -72,8 +72,17 @@ public sealed class QuoteCheckoutHandler(IRestaurantCatalog catalog, ICustomerAd
         var quote = evaluated.Value.Quote;
         if (promoQuotes is not null && !string.IsNullOrWhiteSpace(query.Draft.PromoCode))
         {
-            await promoQuotes.RememberAsync(query.UserId, query.Draft.RestaurantId, query.Draft.PromoCode,
-                quote.Promo.Status == "ok" ? quote.Promo.Discount : null, cancellationToken);
+            var discount = quote.Promo.Status == "ok" ? (long?)quote.Promo.Discount : null;
+            var remembered = await promoQuotes.TryRememberAsync(query.UserId, query.Draft.RestaurantId,
+                query.Draft.PromoCode, discount, cancellationToken);
+            if (!remembered && discount is not null)
+            {
+                return quote with
+                {
+                    Cart = quote.Cart with { Discount = 0, Total = quote.Cart.Total + quote.Cart.Discount },
+                    Promo = new PromotionQuote("err", "PROMO_INVALID", 0),
+                };
+            }
         }
 
         return quote;

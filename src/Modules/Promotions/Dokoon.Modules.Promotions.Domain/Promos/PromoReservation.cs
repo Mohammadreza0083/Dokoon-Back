@@ -5,6 +5,7 @@ namespace Dokoon.Modules.Promotions.Domain.Promos;
 public sealed class PromoReservation : AggregateRoot<Guid>
 {
     public const string Reserved = "reserved";
+    public const string Consumed = "consumed";
     public const string Released = "released";
 
     public Guid PromoId { get; private set; }

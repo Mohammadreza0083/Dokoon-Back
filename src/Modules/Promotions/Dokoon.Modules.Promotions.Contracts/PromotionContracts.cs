@@ -18,7 +18,7 @@ public interface IPromoReservations
 
 public interface IPromoQuoteState
 {
-    Task RememberAsync(Guid customerId, Guid restaurantId, string code, long? discount, CancellationToken ct);
+    Task<bool> TryRememberAsync(Guid customerId, Guid restaurantId, string code, long? discount, CancellationToken ct);
     Task<bool> HasDiscountChangedAsync(Guid customerId, Guid restaurantId, string code, long? discount, CancellationToken ct);
 }
 

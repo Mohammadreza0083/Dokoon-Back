@@ -36,6 +36,22 @@ public sealed class OrderCheckoutEvaluator(IRestaurantCatalog catalog, ICustomer
 /// <summary>Allocates the next order number and stages the aggregate; the unit of work commits it.</summary>
 public sealed class OrderPlacementWriter(OrderingDbContext db) : IOrderPlacementWriter
 {
+    public async Task<IAsyncDisposable> LockCustomerAsync(Guid customerId, CancellationToken ct)
+    {
+        var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var key = $"ordering:place:{customerId:N}";
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
     public async Task<string> NextNumberAsync(CancellationToken ct)
     {
         var number = await db.Database
@@ -51,5 +67,12 @@ public sealed class OrderPlacementWriter(OrderingDbContext db) : IOrderPlacement
         return order.Id;
     }
 
-    public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+    public async Task SaveAsync(CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        if (db.Database.CurrentTransaction is { } transaction)
+        {
+            await transaction.CommitAsync(ct);
+        }
+    }
 }

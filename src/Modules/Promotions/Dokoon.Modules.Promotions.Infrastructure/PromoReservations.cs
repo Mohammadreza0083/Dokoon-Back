@@ -18,6 +18,8 @@ public sealed class PromoReservations(PromotionsDbContext db, TimeProvider clock
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var customerKey = $"promotions:reserve:{context.CustomerUserId:N}";
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({customerKey}, 0))", ct);
         var principals = await db.PromoCodes
             .FromSqlInterpolated($"SELECT * FROM promotions.promo_codes WHERE code = {normalized} FOR UPDATE")
             .AsNoTracking().ToListAsync(ct);
@@ -31,7 +33,7 @@ public sealed class PromoReservations(PromotionsDbContext db, TimeProvider clock
         if (existing is not null)
         {
             return existing.PromoId == promo.Id && existing.UserId == context.CustomerUserId
-                && existing.Status == PromoReservation.Reserved
+                && existing.Status is PromoReservation.Reserved or PromoReservation.Consumed
                 ? Applied(promo, existing.Discount)
                 : PromoErrors.NotReservable;
         }

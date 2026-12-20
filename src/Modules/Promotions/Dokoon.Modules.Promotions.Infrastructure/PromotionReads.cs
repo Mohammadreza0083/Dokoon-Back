@@ -11,7 +11,8 @@ public sealed class PromotionReads(PromotionsDbContext db, TimeProvider clock) :
 {
     public async Task<IReadOnlyList<PromoDto>> PromosAsync(Guid userId, Guid? cityId, bool hasPriorOrder, CancellationToken ct)
     {
-        var activeReservations = db.PromoReservations.Where(reservation => reservation.Status == PromoReservation.Reserved);
+        var activeReservations = db.PromoReservations.Where(reservation => reservation.Status == PromoReservation.Reserved
+            || reservation.Status == PromoReservation.Consumed);
         var query = db.PublicPromosAt(clock.GetUtcNow())
             .Where(promo => (!promo.FirstOrderOnly || !hasPriorOrder)
                 && activeReservations.Count(r => r.PromoId == promo.Id && r.UserId == userId) < promo.PerUserLimit

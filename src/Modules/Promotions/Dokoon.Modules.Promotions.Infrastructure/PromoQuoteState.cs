@@ -10,21 +10,27 @@ public sealed class PromoQuoteState(IConnectionMultiplexer redis) : IPromoQuoteS
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
 
-    public async Task RememberAsync(Guid customerId, Guid restaurantId, string code, long? discount, CancellationToken ct)
+    public async Task<bool> TryRememberAsync(Guid customerId, Guid restaurantId, string code, long? discount, CancellationToken ct)
     {
         if (Key(customerId, restaurantId, code) is not { } key)
         {
-            return;
+            return discount is null;
         }
 
-        var database = redis.GetDatabase();
-        if (discount is { } accepted)
+        try
         {
-            await database.StringSetAsync(key, accepted, Lifetime).WaitAsync(ct);
-        }
-        else
-        {
+            var database = redis.GetDatabase();
+            if (discount is { } accepted)
+            {
+                return await database.StringSetAsync(key, accepted, Lifetime).WaitAsync(ct);
+            }
+
             await database.KeyDeleteAsync(key).WaitAsync(ct);
+            return true;
+        }
+        catch (RedisException)
+        {
+            return false;
         }
     }
 
@@ -35,8 +41,15 @@ public sealed class PromoQuoteState(IConnectionMultiplexer redis) : IPromoQuoteS
             return false;
         }
 
-        var quote = await redis.GetDatabase().StringGetAsync(key).WaitAsync(ct);
-        return !quote.IsNull && (discount is null || (long)quote != discount);
+        try
+        {
+            var quote = await redis.GetDatabase().StringGetAsync(key).WaitAsync(ct);
+            return !quote.IsNull && (discount is null || !quote.TryParse(out long remembered) || remembered != discount);
+        }
+        catch (RedisException)
+        {
+            return true;
+        }
     }
 
     private static RedisKey? Key(Guid customerId, Guid restaurantId, string code)

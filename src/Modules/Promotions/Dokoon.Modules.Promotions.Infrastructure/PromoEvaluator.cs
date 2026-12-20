@@ -15,7 +15,8 @@ public sealed class PromoEvaluator(PromotionsDbContext db, FailedLookupCounter f
             return new PromoEvaluation("none", null, 0, null);
         }
 
-        if (await failures.IsBlockedAsync(context.CustomerUserId, ct))
+        var attempt = await failures.TryAcquireAsync(context.CustomerUserId, ct);
+        if (attempt is null)
         {
             return Invalid();
         }
@@ -24,9 +25,8 @@ public sealed class PromoEvaluator(PromotionsDbContext db, FailedLookupCounter f
         var promo = PromoCode.HasValidFormat(normalized)
             ? await db.PromoCodes.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Code == normalized, ct)
             : null;
-        if (promo is null)
+        if (promo is not { Active: true } || !await failures.ReturnAsync(context.CustomerUserId, attempt, ct))
         {
-            await failures.RecordAsync(context.CustomerUserId, ct);
             return Invalid();
         }
 
@@ -39,7 +39,20 @@ public sealed class PromoEvaluator(PromotionsDbContext db, FailedLookupCounter f
     internal static async Task<Dokoon.SharedKernel.Result<long>> EligibilityAsync(PromotionsDbContext db, PromoCode promo,
         PromoContext context, DateTimeOffset now, CancellationToken ct)
     {
-        var counts = await db.PromoReservations.Where(r => r.PromoId == promo.Id && r.Status == PromoReservation.Reserved)
+        // A pending payment is outside order history but already holds a first-order discount.
+        if (promo.FirstOrderOnly && !context.HasPriorOrder)
+        {
+            var hasFirstOrderReservation = await (
+                from reservation in db.PromoReservations
+                join reservedPromo in db.PromoCodes on reservation.PromoId equals reservedPromo.Id
+                where reservation.UserId == context.CustomerUserId && reservation.Status == PromoReservation.Reserved
+                    && reservedPromo.FirstOrderOnly
+                select reservation.Id).AnyAsync(ct);
+            context = context with { HasPriorOrder = hasFirstOrderReservation };
+        }
+
+        var counts = await db.PromoReservations.Where(r => r.PromoId == promo.Id
+            && (r.Status == PromoReservation.Reserved || r.Status == PromoReservation.Consumed))
             .GroupBy(r => r.PromoId)
             .Select(group => new { Total = group.Count(), Customer = group.Count(r => r.UserId == context.CustomerUserId) })
             .SingleOrDefaultAsync(ct);
