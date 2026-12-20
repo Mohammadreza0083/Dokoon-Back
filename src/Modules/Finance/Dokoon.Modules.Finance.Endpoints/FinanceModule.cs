@@ -1,0 +1,70 @@
+using System.Security.Claims;
+using Dokoon.BuildingBlocks.Web;
+using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Security;
+using Dokoon.Modules.Finance.Application;
+using Dokoon.Modules.Finance.Infrastructure;
+using Mediator;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Dokoon.Modules.Finance.Endpoints;
+
+/// <summary>Composition and restaurant-facing endpoints for Finance.</summary>
+public sealed class FinanceModule : IModule
+{
+    /// <inheritdoc />
+    public string Name => "Finance";
+
+    /// <inheritdoc />
+    public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    {
+        services.AddScoped<RestaurantSettlementReader>();
+        services.AddSingleton<IRestaurantInvoiceWriter, RestaurantInvoicePdf>();
+    }
+
+    /// <inheritdoc />
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        var restaurant = v1.MapGroup("/r")
+            .RequireAuthorization(AuthorizationPolicies.Restaurant)
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithTags("reports")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        restaurant.MapGet("/reports", async (string? period, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetRestaurantReportQuery(AccessClaims.UserIdOf(user), period), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .WithSummary("Report on the restaurant's delivered orders")
+            .Produces<RestaurantReportDto>()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        restaurant.MapGet("/settlements", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new ListRestaurantSettlementsQuery(AccessClaims.UserIdOf(user)), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .WithSummary("List the restaurant's settlements")
+            .Produces<RestaurantSettlementDto[]>();
+
+        restaurant.MapGet("/settlements/{id}", async (string id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetRestaurantSettlementQuery(AccessClaims.UserIdOf(user), id), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .WithSummary("Read a restaurant settlement")
+            .Produces<RestaurantSettlementDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        restaurant.MapGet("/settlements/{id}/invoice", async (string id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetRestaurantInvoiceQuery(AccessClaims.UserIdOf(user), id), ct))
+                    .ToHttpResult(invoice => TypedResults.File(invoice.Bytes, "application/pdf", invoice.FileName)))
+            .WithSummary("Download the restaurant settlement PDF")
+            .Produces(StatusCodes.Status200OK, contentType: "application/pdf")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+    }
+}

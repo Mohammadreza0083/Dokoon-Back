@@ -1,0 +1,14 @@
+namespace Dokoon.Modules.Ordering.Contracts;
+
+public sealed record FinanceOrderLine(string Name, int Quantity);
+
+public sealed record FinanceOrder(DateTimeOffset DeliveredAt, DateTimeOffset? AcceptedAt, DateTimeOffset? ReadyAt,
+    long ItemsTotal, long DeliveryFee, long CustomerPays, decimal CommissionRate, bool IsCash, long CashHeldByRestaurant,
+    bool DokoonCourier, IReadOnlyList<FinanceOrderLine> Lines);
+
+/// <summary>Delivered orders within an owned restaurant and UTC range, without customer data.</summary>
+public interface IRestaurantFinanceOrders
+{
+    IAsyncEnumerable<FinanceOrder> StreamAsync(Guid restaurantId, DateTimeOffset? from, DateTimeOffset until,
+        bool includeLines, CancellationToken ct);
+}

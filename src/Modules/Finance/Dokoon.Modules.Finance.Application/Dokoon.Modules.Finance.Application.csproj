@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Dokoon.Modules.Finance.Domain/Dokoon.Modules.Finance.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Application/Dokoon.BuildingBlocks.Application.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Catalog/Dokoon.Modules.Catalog.Contracts/Dokoon.Modules.Catalog.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Onboarding/Dokoon.Modules.Onboarding.Contracts/Dokoon.Modules.Onboarding.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Ordering/Dokoon.Modules.Ordering.Contracts/Dokoon.Modules.Ordering.Contracts.csproj" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+</Project>
