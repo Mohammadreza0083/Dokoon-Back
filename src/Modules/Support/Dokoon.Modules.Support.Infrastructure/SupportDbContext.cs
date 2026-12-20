@@ -16,6 +16,8 @@ public sealed class SupportDbContext(DbContextOptions<SupportDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<Ticket>().Ignore(x => x.PublicMessages);
+        modelBuilder.Entity<Ticket>().HasIndex(x => new { x.CityId, x.IsArchived, x.ActiveOrder });
         modelBuilder.Entity<Ticket>().HasIndex(x => new { x.Role, x.OwnerId, x.Id });
         modelBuilder.Entity<Ticket>().HasMany(x => x.Messages).WithOne().HasForeignKey(x => x.TicketId);
         modelBuilder.Entity<TicketMessage>().Property(x => x.Id).ValueGeneratedNever();

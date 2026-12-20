@@ -81,7 +81,7 @@ internal static class TicketMapping
 {
     public static TicketDto Map(Ticket row) => new(row.Id, row.Id.ToString("N"), row.Role, row.OrderId, row.ReasonCode,
         row.Status switch { TicketStatus.Submitted => "SUBMITTED", TicketStatus.Answered => "ANSWERED", _ => "IN_REVIEW" },
-        row.ActiveOrder ? "ACTIVE_ORDER" : "NORMAL", row.CreatedAt, row.Messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
+        row.ActiveOrder ? "ACTIVE_ORDER" : "NORMAL", row.CreatedAt, row.PublicMessages.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
             .Select(m => new MessageDto(m.Id, m.Author, m.Text, m.CreatedAt)).ToArray());
 }
 
@@ -121,6 +121,8 @@ public sealed class CreateTicketHandler(ISupportStore store, TimeProvider clock,
 {
     public async ValueTask<Result<TicketDto>> Handle(CreateTicketCommand request, CancellationToken cancellationToken)
     {
+        Guid? cityId = null;
+        string? number = null;
         var active = false;
         if (request.OrderId is { } orderId)
         {
@@ -135,9 +137,11 @@ public sealed class CreateTicketHandler(ISupportStore store, TimeProvider clock,
                 _ => false,
             };
             if (!owned) return CommonErrors.NotFound;
+            cityId = order.CityId;
+            number = order.Number;
             active = order.Status is not ("DELIVERED" or "CANCELED_BY_CUSTOMER" or "PAYMENT_FAILED" or "REJECTED" or "EXPIRED");
         }
-        var ticket = new Ticket { ActiveOrder = active, OrderId = request.OrderId, OwnerId = request.Owner.UserId, Role = request.Owner.Role, ReasonCode = request.ReasonCode, CreatedAt = clock.GetUtcNow() };
+        var ticket = new Ticket { CityId = cityId, OrderNumber = number, ActiveOrder = active, OrderId = request.OrderId, OwnerId = request.Owner.UserId, Role = request.Owner.Role, ReasonCode = request.ReasonCode, CreatedAt = clock.GetUtcNow() };
         ticket.Messages.Add(new(Ids.New(), ticket.Id, "me", request.Text, ticket.CreatedAt));
         await store.SaveAsync(ticket, true, cancellationToken);
         return TicketMapping.Map(ticket);
