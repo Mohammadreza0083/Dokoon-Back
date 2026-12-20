@@ -31,6 +31,7 @@ public sealed class OrderNotificationTests(ApiStackFixture fx) : IClassFixture<A
 
         using var accepted = await data.Manager.PostAsJsonAsync($"/v1/r/orders/{orderId}/accept", new { prepMinutes = 20 }, Ct);
         accepted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var acceptedEta = (await OrderingTestData.JsonAsync(accepted, Ct)).GetProperty("etaMin").GetInt32();
         var notification = await WaitAsync(data.CustomerId, NotificationKinds.OrderAccepted);
         notification.TargetScreen.ShouldBe("order");
         notification.TargetId.ShouldBe(orderId);
@@ -38,11 +39,14 @@ public sealed class OrderNotificationTests(ApiStackFixture fx) : IClassFixture<A
 
         using var extended = await data.Manager.PostAsJsonAsync($"/v1/r/orders/{orderId}/extend", new { addMinutes = 5 }, Ct);
         extended.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var now = TimeProvider.System.GetUtcNow();
-        await Publisher.PublishAsync(new OrderStatusChanged(Ids.New(), now, orderId, data.Restaurant.Id, data.CustomerId,
-            "PREPARING", 30, 40), Ct);
+        var extendedEta = (await OrderingTestData.JsonAsync(extended, Ct)).GetProperty("etaMin").GetInt32();
+        extendedEta.ShouldBe(acceptedEta + 5);
+        await new RefundTestData(fx).WaitForOrderEventAsync<OrderStatusChanged>(orderId, Ct,
+            value => value.Status == "PREPARING" && value.EtaMin == extendedEta);
+
         await using var db = NotificationsDbContext.Create(fx.AppConnection);
-        (await db.Notifications.CountAsync(x => x.RecipientId == data.CustomerId && x.Kind == NotificationKinds.OrderAccepted, Ct)).ShouldBe(1);
+        (await db.Notifications.CountAsync(x => x.RecipientId == data.CustomerId && x.TargetId == orderId
+            && x.Kind == NotificationKinds.OrderAccepted, Ct)).ShouldBe(1);
     }
 
     [Theory]

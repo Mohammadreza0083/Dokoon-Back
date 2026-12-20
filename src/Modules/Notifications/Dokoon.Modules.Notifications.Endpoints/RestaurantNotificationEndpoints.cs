@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Notifications.Application.Inbox;
@@ -9,7 +10,21 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Dokoon.Modules.Notifications.Endpoints;
 
-internal sealed record ReadRestaurantNotificationsInput(IReadOnlyList<Guid>? Ids);
+internal sealed class ReadRestaurantNotificationsInput
+{
+    [JsonIgnore]
+    public bool IdsSpecified { get; private set; }
+
+    public IReadOnlyList<Guid>? Ids
+    {
+        get;
+        init
+        {
+            field = value;
+            IdsSpecified = true;
+        }
+    }
+}
 
 /// <summary>The restaurant manager's notification inbox.</summary>
 public static class RestaurantNotificationEndpoints
@@ -35,7 +50,8 @@ public static class RestaurantNotificationEndpoints
 
         inbox.MapPost("/read", async (ReadRestaurantNotificationsInput? body, ClaimsPrincipal user, ISender sender,
                     CancellationToken ct)
-                => (await sender.Send(new MarkRestaurantNotificationsReadCommand(AccessClaims.UserIdOf(user), body?.Ids), ct))
+                => (await sender.Send(new MarkRestaurantNotificationsReadCommand(AccessClaims.UserIdOf(user), body?.Ids,
+                        body?.IdsSpecified ?? false), ct))
                     .ToHttpResult(TypedResults.NoContent, NotificationHttp.ValidationStatus))
             .WithSummary("Mark restaurant notifications as read")
             .WithDescription("Send up to 100 ids, or send {} to mark all of the restaurant's notifications as read.")

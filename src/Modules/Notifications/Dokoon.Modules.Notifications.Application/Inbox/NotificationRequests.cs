@@ -87,13 +87,15 @@ public sealed class ListRestaurantNotificationsQueryHandler(INotificationInbox i
     }
 }
 
-public sealed record MarkRestaurantNotificationsReadCommand(Guid ManagerUserId, IReadOnlyList<Guid>? Ids) : ICommand<Result>;
+public sealed record MarkRestaurantNotificationsReadCommand(Guid ManagerUserId, IReadOnlyList<Guid>? Ids, bool IdsSpecified)
+    : ICommand<Result>;
 
 public sealed class MarkRestaurantNotificationsReadCommandValidator : AbstractValidator<MarkRestaurantNotificationsReadCommand>
 {
     public MarkRestaurantNotificationsReadCommandValidator()
     {
         RuleFor(x => x.ManagerUserId).NotEmpty();
+        RuleFor(x => x.Ids).NotNull().When(x => x.IdsSpecified).WithMessage("Omit ids to mark all notifications as read.");
         RuleFor(x => x.Ids).Must(ids => ids is null or { Count: <= 100 }).WithMessage("At most 100 ids may be supplied.");
     }
 }

@@ -37,6 +37,14 @@ public sealed class RestaurantNotificationEndpointTests(ApiStackFixture fx) : IC
 
         (await manager.PostAsJsonAsync(Path + "/read", new { ids = new[] { foreign.Id } }, Ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await manager.GetFromJsonAsync<JsonElement[]>(Path, Ct)).ShouldHaveSingleItem().GetProperty("unread").GetBoolean().ShouldBeTrue();
+        (await other.GetFromJsonAsync<JsonElement[]>(Path, Ct)).ShouldHaveSingleItem().GetProperty("unread").GetBoolean().ShouldBeTrue();
+
+        using var invalidBody = new StringContent("""{"ids":null}""", System.Text.Encoding.UTF8, "application/json");
+        using var invalid = await manager.PostAsync(Path + "/read", invalidBody, Ct);
+        invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await manager.GetFromJsonAsync<JsonElement[]>(Path, Ct)).ShouldHaveSingleItem().GetProperty("unread").GetBoolean().ShouldBeTrue();
+
         (await manager.PostAsJsonAsync(Path + "/read", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await manager.GetFromJsonAsync<JsonElement[]>(Path, Ct)).ShouldHaveSingleItem().GetProperty("unread").GetBoolean().ShouldBeFalse();
         (await other.GetFromJsonAsync<JsonElement[]>(Path, Ct)).ShouldHaveSingleItem().GetProperty("unread").GetBoolean().ShouldBeTrue();
