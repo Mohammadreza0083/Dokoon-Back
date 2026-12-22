@@ -95,6 +95,10 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("CityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("city_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -158,6 +162,9 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_couriers");
 
+                    b.HasIndex("CityId")
+                        .HasDatabaseName("ix_couriers_city_id");
+
                     b.HasIndex("FleetId")
                         .HasDatabaseName("ix_couriers_fleet_id");
 
@@ -173,6 +180,10 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("CityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("city_id");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -213,6 +224,9 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_fleets");
+
+                    b.HasIndex("CityId")
+                        .HasDatabaseName("ix_fleets_city_id");
 
                     b.HasIndex("ManagerUserId")
                         .IsUnique()
@@ -353,6 +367,9 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_restaurant_applications");
+
+                    b.HasIndex("CityId")
+                        .HasDatabaseName("ix_restaurant_applications_city_id");
 
                     b.HasIndex("ManagerUserId")
                         .IsUnique()

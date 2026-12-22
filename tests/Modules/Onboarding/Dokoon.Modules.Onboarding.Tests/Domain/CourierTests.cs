@@ -57,4 +57,29 @@ public sealed class CourierTests
     public void Name_and_plate_length_limits_are_inclusive(int name, int plate, bool valid)
         => Courier.RegisterIndependent(Ids.New(), Registration() with { Name = new string('N', name), Plate = new string('P', plate) }, Now)
             .IsSuccess.ShouldBe(valid);
+    [Fact]
+    public void Suspending_an_approved_courier_revokes_access_once()
+    {
+        var courier = Courier.RegisterIndependent(Ids.New(), Registration(), Now).Value;
+        courier.Approve(Now).IsSuccess.ShouldBeTrue();
+
+        courier.Suspend(Now).IsSuccess.ShouldBeTrue();
+        courier.Suspend(Now).IsSuccess.ShouldBeTrue();
+
+        courier.Status.ShouldBe(CourierStatus.Suspended);
+        courier.DomainEvents.OfType<Dokoon.Modules.Onboarding.Contracts.CourierAccessRevoked>()
+            .Single().UserId.ShouldBe(courier.UserId);
+    }
+
+    [Fact]
+    public void A_pending_courier_cannot_be_promoted_by_suspension_or_reinstatement()
+    {
+        var courier = Courier.RegisterIndependent(Ids.New(), Registration(), Now).Value;
+
+        courier.Suspend(Now).IsFailure.ShouldBeTrue();
+        courier.Reinstate();
+
+        courier.Status.ShouldBe(CourierStatus.Pending);
+    }
+
 }

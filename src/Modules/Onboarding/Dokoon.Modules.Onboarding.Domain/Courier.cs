@@ -27,6 +27,8 @@ public sealed class Courier : AggregateRoot<Guid>
     /// <summary>Null for an independent courier; set for a driver of one fleet.</summary>
     public Guid? FleetId { get; private set; }
 
+    public Guid? CityId { get; private set; }
+
     public string Name { get; private set; } = string.Empty;
 
     /// <summary>The full id for identity checks; fleet drivers have none. Never logged, masked on the wire.</summary>
@@ -164,6 +166,7 @@ public sealed class Courier : AggregateRoot<Guid>
     public void JoinFleet(Guid fleetId, string name, VehicleType vehicleType)
     {
         FleetId = fleetId;
+        CityId = null;
         Name = name.Trim();
         VehicleType = vehicleType;
         NationalId = null;
@@ -219,7 +222,28 @@ public sealed class Courier : AggregateRoot<Guid>
         return Result.Success();
     }
 
-    public void Suspend() => Status = CourierStatus.Suspended;
+    public void AssignCity(Guid cityId)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(cityId, Guid.Empty);
+        CityId = cityId;
+    }
+
+    public Result Suspend(DateTimeOffset now)
+    {
+        if (Status == CourierStatus.Suspended)
+        {
+            return Result.Success();
+        }
+
+        if (Status != CourierStatus.Approved)
+        {
+            return OnboardingErrors.CourierNotActive;
+        }
+
+        Status = CourierStatus.Suspended;
+        Raise(new Contracts.CourierAccessRevoked(Ids.New(), now, UserId));
+        return Result.Success();
+    }
 
     public void Reinstate() => Status = Status == CourierStatus.Suspended ? CourierStatus.Approved : Status;
 
