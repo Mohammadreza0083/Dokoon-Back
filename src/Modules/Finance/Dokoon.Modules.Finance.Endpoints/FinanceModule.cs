@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Finance.Application;
 using Dokoon.Modules.Finance.Infrastructure;
@@ -49,7 +50,8 @@ public sealed class FinanceModule : IModule
                 => (await sender.Send(new ListRestaurantSettlementsQuery(AccessClaims.UserIdOf(user)), ct))
                     .ToHttpResult(TypedResults.Ok))
             .WithSummary("List the restaurant's settlements")
-            .Produces<RestaurantSettlementDto[]>();
+            .Produces<RestaurantSettlementDto[]>()
+            .ExemptFromPaging("There is at most one open settlement per restaurant.");
 
         restaurant.MapGet("/settlements/{id}", async (string id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetRestaurantSettlementQuery(AccessClaims.UserIdOf(user), id), ct))
