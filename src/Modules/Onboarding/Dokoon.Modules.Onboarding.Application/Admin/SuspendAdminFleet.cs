@@ -8,7 +8,7 @@ namespace Dokoon.Modules.Onboarding.Application.Admin;
 
 public sealed record SuspendAdminFleet(Guid ActorUserId, Guid Id, CourierSuspensionInput Input) : ICommand<Result>, IAdminRequest
 {
-    public string Permission => AdminCourierPermissions.Review;
+    public string Permission => AdminCourierPermissions.ManageFleets;
 }
 
 public sealed class SuspendAdminFleetValidator : AbstractValidator<SuspendAdminFleet>

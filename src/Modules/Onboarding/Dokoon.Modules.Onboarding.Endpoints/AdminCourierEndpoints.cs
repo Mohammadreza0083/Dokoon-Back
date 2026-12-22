@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Security;
@@ -15,7 +16,7 @@ internal static class AdminCourierEndpoints
     public static void Map(IEndpointRouteBuilder v1)
     {
         var group = v1.MapGroup("/admin/couriers")
-            .RequireAuthorization(PermissionPolicies.For(AdminCourierPermissions.Review))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminCourierPermissions.Review))
             .RequireRateLimiting(RateLimitPolicies.General)
             .WithTags("admin-couriers")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -36,6 +37,14 @@ internal static class AdminCourierEndpoints
                     cityId, page ?? 1, pageSize ?? 20), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("List city-scoped courier applications awaiting review")
             .Produces<PendingCourierPage>()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapGet("/document-expirations", async (string? cursor, int? limit, int? withinDays,
+                ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new ListCourierDocumentExpirations(AccessClaims.UserIdOf(user),
+                    cursor, limit ?? 20, withinDays ?? 30), ct)).ToHttpResult(TypedResults.Ok))
+            .WithSummary("List city-scoped courier documents approaching expiry")
+            .Produces<CursorPage<DocumentExpiration>>()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
@@ -76,10 +85,23 @@ internal static class AdminCourierEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        v1.MapGet("/admin/fleets", async (string? cursor, int? limit, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new ListAdminFleets(AccessClaims.UserIdOf(user),
+                    cursor, limit ?? 20), ct)).ToHttpResult(TypedResults.Ok))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminCourierPermissions.ManageFleets))
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithTags("admin-couriers")
+            .WithSummary("List city-scoped fleets")
+            .Produces<CursorPage<AdminFleetDto>>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         v1.MapPost("/admin/fleets", async (AdminFleetInput input, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new CreateAdminFleet(AccessClaims.UserIdOf(user), input), ct))
                     .ToHttpResult(result => TypedResults.Created((string?)null, result)))
-            .RequireAuthorization(PermissionPolicies.For(AdminCourierPermissions.Review))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminCourierPermissions.ManageFleets))
             .RequireIdempotencyKey()
             .RequireRateLimiting(RateLimitPolicies.General)
             .WithTags("admin-couriers")
@@ -95,7 +117,7 @@ internal static class AdminCourierEndpoints
                 ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new SuspendAdminFleet(AccessClaims.UserIdOf(user), id, input), ct))
                     .ToHttpResult(TypedResults.NoContent))
-            .RequireAuthorization(PermissionPolicies.For(AdminCourierPermissions.Review))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminCourierPermissions.ManageFleets))
             .RequireIdempotencyKey()
             .RequireRateLimiting(RateLimitPolicies.General)
             .WithTags("admin-couriers")

@@ -15,7 +15,12 @@ public sealed record AdminFleetInput(Guid CityId, string? Name, string? Type, st
 {
     public override string ToString() => nameof(AdminFleetInput);
 }
-public sealed record AdminFleetDto(Guid Id, string Name, string Type, Guid CityId);
+public sealed record AdminFleetDto(Guid Id, string Name, string Type, Guid CityId, Guid ManagerId, bool Active)
+{
+    public static AdminFleetDto From(Fleet fleet) => new(fleet.Id, fleet.Name,
+        fleet.Type == FleetType.Taxi ? "taxi" : "motor_team", fleet.CityId!.Value,
+        fleet.ManagerUserId, fleet.Status == FleetStatus.Active);
+}
 public sealed record ReviewIndependentCourier(Guid ActorUserId, Guid Id, CourierReviewInput Input) : ICommand<Result>, IAdminRequest
 {
     public string Permission => AdminCourierPermissions.Review;
@@ -27,7 +32,7 @@ public sealed record ReviewCourierDocument(Guid ActorUserId, Guid Id, Guid Docum
 }
 public sealed record CreateAdminFleet(Guid ActorUserId, AdminFleetInput Input) : ICommand<Result<AdminFleetDto>>, IAdminRequest
 {
-    public string Permission => AdminCourierPermissions.Review;
+    public string Permission => AdminCourierPermissions.ManageFleets;
 }
 
 public sealed class ReviewIndependentCourierValidator : AbstractValidator<ReviewIndependentCourier>
@@ -214,6 +219,6 @@ public sealed class AdminCourierReviewHandler(IAdminCityScope scopes, IAdminCour
         fleet.Value.AssignCity(input.CityId);
         reviews.AddFleet(fleet.Value);
         await audit.WriteAsync(request.ActorUserId, "fleet.created", fleet.Value.Id.ToString(), cancellationToken);
-        return new AdminFleetDto(fleet.Value.Id, fleet.Value.Name, input.Type!, input.CityId);
+        return AdminFleetDto.From(fleet.Value);
     }
 }

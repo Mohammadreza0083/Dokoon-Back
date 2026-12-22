@@ -12,6 +12,7 @@ namespace Dokoon.Modules.Onboarding.Application.Admin;
 public static class AdminCourierPermissions
 {
     public const string Review = "partners.review";
+    public const string ManageFleets = "fleets.manage";
 }
 
 public sealed record AdminCourierRow(Guid Id, string Name, string Phone, decimal? Rating, int DeliveriesToday,

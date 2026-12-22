@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.Modules.Onboarding.Application.Admin;
 using Dokoon.Modules.Onboarding.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -65,6 +66,40 @@ public sealed class AdminCourierStore(OnboardingDbContext db) : IAdminCourierSto
 
     public Task<Fleet?> FindFleetAsync(Guid id, Guid? cityId, CancellationToken ct)
         => db.Fleets.SingleOrDefaultAsync(fleet => fleet.Id == id && (cityId == null || fleet.CityId == cityId), ct);
+
+    public async Task<IReadOnlyList<Fleet>> FleetPageAsync(Guid? cityId, CursorPosition? cursor, int take, CancellationToken ct)
+    {
+        var query = db.Fleets.AsNoTracking()
+            .Where(fleet => fleet.CityId != null && (cityId == null || fleet.CityId == cityId));
+        if (cursor is { } position)
+        {
+            query = query.Where(fleet => fleet.CreatedAt > position.SortKey
+                || (fleet.CreatedAt == position.SortKey && fleet.Id.CompareTo(position.Id) > 0));
+        }
+
+        return await query.OrderBy(fleet => fleet.CreatedAt).ThenBy(fleet => fleet.Id).Take(take).ToArrayAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<ExpiringCourierDocumentRow>> DocumentExpirationPageAsync(Guid? cityId, DateOnly today,
+        DateOnly through, CursorPosition? cursor, int take, CancellationToken ct)
+    {
+        var query = from document in db.PartnerDocuments.AsNoTracking()
+                    join courier in db.Couriers.AsNoTracking() on document.OwnerUserId equals courier.UserId
+                    where document.Kind == DocumentOwner.Courier && document.Status == PartnerDocumentStatus.Approved
+                        && courier.FleetId == null && courier.CityId != null && (cityId == null || courier.CityId == cityId)
+                        && document.ExpiresAt >= today && document.ExpiresAt <= through
+                    select new { Document = document, CourierId = courier.Id };
+        if (cursor is { } position)
+        {
+            var date = DateOnly.FromDateTime(position.SortKey.UtcDateTime);
+            query = query.Where(row => row.Document.ExpiresAt > date
+                || (row.Document.ExpiresAt == date && row.Document.Id.CompareTo(position.Id) > 0));
+        }
+
+        return await query.OrderBy(row => row.Document.ExpiresAt).ThenBy(row => row.Document.Id).Take(take)
+            .Select(row => new ExpiringCourierDocumentRow(row.Document.Id, row.CourierId, row.Document.DocTypeId,
+                row.Document.ExpiresAt!.Value)).ToArrayAsync(ct);
+    }
 
     public void AddFleet(Fleet fleet) => db.Fleets.Add(fleet);
 

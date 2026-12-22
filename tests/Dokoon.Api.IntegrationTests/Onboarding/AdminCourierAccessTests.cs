@@ -44,14 +44,52 @@ public sealed class AdminCourierAccessTests(ApiStackFixture fx) : IClassFixture<
     }
 
     [Fact]
-    public async Task Admin_courier_reads_refuse_anonymous_and_courier_sessions()
+    public async Task Operational_reads_limit_fleets_and_expiring_documents_to_the_assigned_city()
+    {
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OnboardingDbContext>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var city = Ids.New();
+        var otherCity = Ids.New();
+        var withinFleet = Fleet.Create("Local fleet", FleetType.Taxi, Ids.New(), now).Value;
+        var outsideFleet = Fleet.Create("Outside fleet", FleetType.Taxi, Ids.New(), now).Value;
+        withinFleet.AssignCity(city);
+        outsideFleet.AssignCity(otherCity);
+        var within = Independent("Local courier", now);
+        var outside = Independent("Outside courier", now);
+        within.AssignCity(city);
+        outside.AssignCity(otherCity);
+        var document = PartnerDocument.Submit(within.UserId, DocumentOwner.Courier, Ids.New(), Ids.New(), now);
+        var outsideDocument = PartnerDocument.Submit(outside.UserId, DocumentOwner.Courier, Ids.New(), Ids.New(), now);
+        var expired = PartnerDocument.Submit(within.UserId, DocumentOwner.Courier, Ids.New(), Ids.New(), now);
+        document.Approve(today.AddDays(1));
+        outsideDocument.Approve(today.AddDays(1));
+        expired.Approve(today.AddDays(-1));
+        db.Fleets.AddRange(withinFleet, outsideFleet);
+        db.Couriers.AddRange(within, outside);
+        db.PartnerDocuments.AddRange(document, outsideDocument, expired);
+        await db.SaveChangesAsync(Ct);
+
+        var store = scope.ServiceProvider.GetRequiredService<IAdminCourierReviewStore>();
+        var fleets = await store.FleetPageAsync(city, null, 20, Ct);
+        fleets.ShouldHaveSingleItem().Id.ShouldBe(withinFleet.Id);
+        var documents = await store.DocumentExpirationPageAsync(city, today, today.AddDays(7), null, 20, Ct);
+        documents.ShouldHaveSingleItem().CourierId.ShouldBe(within.Id);
+    }
+
+    [Theory]
+    [InlineData("/v1/admin/couriers")]
+    [InlineData("/v1/admin/couriers/document-expirations")]
+    [InlineData("/v1/admin/fleets")]
+    public async Task Admin_courier_reads_refuse_anonymous_and_courier_sessions(string route)
     {
         using var anonymous = fx.Api.CreateClient();
-        using var noSession = await anonymous.GetAsync("/v1/admin/couriers", Ct);
+        using var noSession = await anonymous.GetAsync(route, Ct);
         noSession.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
         using var courier = await fx.CourierSignedInAsync();
-        using var wrongAudience = await courier.GetAsync("/v1/admin/couriers", Ct);
+        using var wrongAudience = await courier.GetAsync(route, Ct);
         wrongAudience.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
