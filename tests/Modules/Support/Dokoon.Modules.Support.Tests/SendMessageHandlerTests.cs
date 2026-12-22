@@ -12,7 +12,8 @@ public sealed class SendMessageHandlerTests
     {
         var store = Substitute.For<ISupportStore>();
         var request = new SendMessageCommand(new(Ids.New(), "CUSTOMER"), Ids.New(), "Hello");
-        var result = await new SendMessageHandler(store, TimeProvider.System).Handle(request, TestContext.Current.CancellationToken);
+        var result = await new SendMessageHandler(store, TimeProvider.System,
+            new(Substitute.For<Dokoon.Modules.Media.Contracts.IUploadQuery>(), Substitute.For<ISupportSettings>())).Handle(request, TestContext.Current.CancellationToken);
         result.Error.ShouldBe(CommonErrors.NotFound);
         await store.DidNotReceiveWithAnyArgs().SaveAsync(null!, false, default);
     }
@@ -27,7 +28,8 @@ public sealed class SendMessageHandlerTests
         ticket.SetArchived(true);
         var ct = TestContext.Current.CancellationToken;
         store.FindAsync(owner, ticket.Id, ct).Returns(ticket);
-        var result = await new SendMessageHandler(store, TimeProvider.System).Handle(new(owner, ticket.Id, "Follow up"), ct);
+        var result = await new SendMessageHandler(store, TimeProvider.System,
+            new(Substitute.For<Dokoon.Modules.Media.Contracts.IUploadQuery>(), Substitute.For<ISupportSettings>())).Handle(new(owner, ticket.Id, "Follow up"), ct);
         result.Value.Status.ShouldBe("IN_REVIEW");
         result.Value.Messages.Single().Text.ShouldBe("Follow up");
         ticket.IsArchived.ShouldBeFalse();

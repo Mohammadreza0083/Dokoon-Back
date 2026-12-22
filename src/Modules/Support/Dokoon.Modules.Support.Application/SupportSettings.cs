@@ -16,7 +16,7 @@ public sealed record SupportOptions(string? Phone, string? RestaurantPriorityPho
 {
     private static readonly string[] Roles = ["CUSTOMER", "RESTAURANT", "COURIER"];
 
-    public static SupportOptions Defaults() => new(null, null, null, 15, new(0, 5242880, []),
+    public static SupportOptions Defaults() => new(null, null, null, 15, new(3, 5242880, ["image/jpeg", "image/png", "image/webp"]),
         Roles.ToDictionary(r => r, r => global::Dokoon.Modules.Support.Application.Reasons.For(r), StringComparer.Ordinal));
 }
 
@@ -55,7 +55,8 @@ public sealed class SaveSettingsValidator : AbstractValidator<SaveSettingsComman
             RuleFor(x => x.Settings.Phone).Matches(@"\A0[0-9]{2,10}\z");
             RuleFor(x => x.Settings.RestaurantPriorityPhone).Matches(@"\A0[0-9]{2,10}\z");
             RuleFor(x => x.Settings.ActiveOrderGraceMinutes).InclusiveBetween(0, 240);
-            RuleFor(x => x.Settings.Attachments).Must(x => x is { MaxCount: 0, MaxBytes: > 0 and <= 5242880, Types: not null });
+            RuleFor(x => x.Settings.Attachments).Must(x => x is { MaxCount: >= 0 and <= 10, MaxBytes: > 0 and <= 5242880, Types.Count: <= 3 }
+                && x.Types.All(type => type is "image/jpeg" or "image/png" or "image/webp"));
             RuleFor(x => x.Settings.Reasons).Must(ValidReasons);
             RuleFor(x => x.Settings.RestaurantFaq).Must(list => list is null || (list.Length <= 100 &&
                 list.All(x => x is { Q.Length: > 0 and <= 200, A.Length: > 0 and <= 2000 })));

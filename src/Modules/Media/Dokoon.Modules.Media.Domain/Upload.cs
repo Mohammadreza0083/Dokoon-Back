@@ -8,6 +8,7 @@ public sealed class Upload : AggregateRoot<Guid>
 {
     private Upload() { }
 
+    public bool ForTicket { get; private set; }
     public Guid OwnerId { get; private set; }
     public ImageFormat Format { get; private set; }
 
@@ -21,7 +22,7 @@ public sealed class Upload : AggregateRoot<Guid>
     public DateTimeOffset CreatedAt { get; private set; }
 
     /// <summary>Throws for an empty owner, a non-positive size or non-positive dimensions.</summary>
-    public static Upload Create(Guid ownerId, ImageFormat format, long sizeBytes, int width, int height, DateTimeOffset now)
+    public static Upload Create(Guid ownerId, ImageFormat format, long sizeBytes, int width, int height, DateTimeOffset now, bool forTicket = false)
     {
         if (ownerId == Guid.Empty)
         {
@@ -38,6 +39,7 @@ public sealed class Upload : AggregateRoot<Guid>
         {
             Id = id,
             OwnerId = ownerId,
+            ForTicket = forTicket,
             Format = format,
             StorageKey = string.Create(CultureInfo.InvariantCulture, $"uploads/{utc.Year:D4}/{utc.Month:D2}/{id}.{format.Extension()}"),
             SizeBytes = sizeBytes,

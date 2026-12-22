@@ -18,7 +18,7 @@ public static class ImageIngestion
         IObjectStorage storage,
         IUploadRepository uploads,
         TimeProvider clock,
-        CancellationToken ct)
+        CancellationToken ct, bool forTicket = false)
     {
         // The declared length is checked first, but never trusted: the read below is capped too.
         if (declaredLength > MediaPolicy.MaxBytes)
@@ -45,7 +45,7 @@ public static class ImageIngestion
         }
 
         var image = processed.Value;
-        var upload = Upload.Create(ownerId, image.Format, image.Bytes.LongLength, image.Width, image.Height, clock.GetUtcNow());
+        var upload = Upload.Create(ownerId, image.Format, image.Bytes.LongLength, image.Width, image.Height, clock.GetUtcNow(), forTicket);
 
         // Stored first, recorded second (one atomic insert, no open transaction during the slow work above): a failed
         // save leaves an unreferenced object (cleanup job), never a row that points at nothing.

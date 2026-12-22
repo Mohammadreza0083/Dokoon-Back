@@ -48,7 +48,7 @@ public sealed class ThreadValidator : AbstractValidator<ThreadCommand>
         RuleFor(x => x.Text).NotEmpty().MaximumLength(2000).When(x => x.Action == TicketAction.Reply);
         RuleFor(x => x.Text).NotEmpty().MaximumLength(1000).When(x => x.Action == TicketAction.Note);
         RuleFor(x => x.Archived).NotNull().When(x => x.Action == TicketAction.Archive);
-        RuleFor(x => x.AttachmentIds).Empty();
+        RuleFor(x => x.AttachmentIds).Must(TicketAttachments.Distinct);
     }
 }
 
@@ -80,7 +80,7 @@ public sealed class InboxHandler(IAdminCityScope scope, IAdminInbox inbox) : IQu
     }
 }
 
-public sealed class ThreadHandler(IAdminCityScope scope, IAdminInbox inbox, ISupportStore store, TimeProvider clock)
+public sealed class ThreadHandler(IAdminCityScope scope, IAdminInbox inbox, ISupportStore store, TimeProvider clock, TicketAttachments files)
     : ICommandHandler<ThreadCommand, Result<AdminTicketDto>>
 {
     public async ValueTask<Result<AdminTicketDto>> Handle(ThreadCommand request, CancellationToken cancellationToken)
@@ -99,7 +99,13 @@ public sealed class ThreadHandler(IAdminCityScope scope, IAdminInbox inbox, ISup
                 break;
             default: return CommonErrors.BadRequest;
         }
+        if (request.Action == TicketAction.Reply)
+        {
+            var bound = await files.BindAsync(ticket.Messages[^1], request.ActorUserId, request.AttachmentIds, cancellationToken);
+            if (bound.IsFailure) return bound.Error;
+        }
         await store.SaveAsync(ticket, false, cancellationToken);
-        return AdminMapping.Map(ticket);
+        var dto = AdminMapping.Map(ticket);
+        return dto with { Messages = await files.PopulateAsync(ticket, dto.Messages, cancellationToken) };
     }
 }

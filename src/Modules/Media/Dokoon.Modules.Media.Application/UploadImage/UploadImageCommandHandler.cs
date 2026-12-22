@@ -13,7 +13,7 @@ public sealed class UploadImageCommandHandler(
     public async ValueTask<Result<UploadedImage>> Handle(UploadImageCommand command, CancellationToken cancellationToken)
     {
         var upload = await ImageIngestion.IngestAsync(
-            command.Content, command.DeclaredLength, command.OwnerId, images, storage, uploads, clock, cancellationToken);
+            command.Content, command.DeclaredLength, command.OwnerId, images, storage, uploads, clock, cancellationToken, command.Purpose == "ticket");
         if (upload.IsFailure)
         {
             return upload.Error;

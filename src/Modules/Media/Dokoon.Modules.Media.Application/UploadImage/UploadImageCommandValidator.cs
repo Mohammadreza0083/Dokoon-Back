@@ -6,6 +6,7 @@ public sealed class UploadImageCommandValidator : AbstractValidator<UploadImageC
 {
     public UploadImageCommandValidator()
     {
+        RuleFor(x => x.Purpose).MaximumLength(40);
         RuleFor(x => x.OwnerId).NotEmpty();
         RuleFor(x => x.Content).NotNull();
         RuleFor(x => x.DeclaredLength).GreaterThanOrEqualTo(0);
