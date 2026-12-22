@@ -96,7 +96,7 @@ public sealed class RestaurantSettlementQueries(RestaurantSettlementReader reade
 }
 
 public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRestaurantFinanceOrders orders,
-    IRestaurantPayoutInfo payout, TimeProvider clock)
+    IRestaurantPayoutInfo payout, IFrozenStatementStore frozen, TimeProvider clock)
 {
     public async ValueTask<Result<RestaurantSettlementDto?>> ReadOpenAsync(Guid managerId, CancellationToken ct, string? id = null)
     {
@@ -115,9 +115,15 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
         long online = 0, cash = 0, commission = 0, gross = 0, courierFees = 0, cashHeld = 0;
         decimal weightedRate = 0;
         var hasOrders = false;
+        var finalizedOrderIds = await frozen.FinalizedOrdersAsync(restaurantId.Value, ct);
         await foreach (var order in orders.StreamAsync(restaurantId.Value, null, clock.GetUtcNow(), includeLines: false, ct)
             .WithCancellation(ct))
         {
+            if (finalizedOrderIds.Contains(order.OrderId))
+            {
+                continue;
+            }
+
             hasOrders = true;
             var amounts = RestaurantAmounts.Calculate(order.ItemsTotal, order.DeliveryFee, order.CustomerPays,
                 order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier);

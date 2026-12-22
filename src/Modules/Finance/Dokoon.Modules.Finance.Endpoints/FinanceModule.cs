@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Paging;
@@ -24,6 +26,11 @@ public sealed class FinanceModule : IModule
     /// <inheritdoc />
     public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
+        services.AddDbContext<FinanceDbContext>((_, builder) => builder.UseDokoonPostgres(
+            configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
+            FinanceDbContext.Schema, typeof(FinanceDbContext).Assembly));
+        services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<FinanceDbContext>(sp.GetRequiredService<FinanceDbContext>()));
+        services.AddScoped<IFrozenStatementStore, FrozenStatementStore>();
         services.AddScoped<RestaurantSettlementReader>();
         services.AddSingleton<IRestaurantInvoiceWriter, RestaurantInvoicePdf>();
     }
@@ -31,6 +38,7 @@ public sealed class FinanceModule : IModule
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
+        AdminStatementEndpoints.Map(v1);
         v1.MapGet("/admin/dashboard", async (Guid? cityId, ClaimsPrincipal user, ISender sender, CancellationToken ct)
             => (await sender.Send(new GetAdminDashboardQuery(AccessClaims.UserIdOf(user), cityId), ct))
                 .ToHttpResult(TypedResults.Ok))

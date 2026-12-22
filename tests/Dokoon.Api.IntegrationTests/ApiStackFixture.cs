@@ -100,6 +100,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var reviews = ReviewsDbContext.Create(owner)) await reviews.Database.MigrateAsync();
         await using (var notifications = NotificationsDbContext.Create(owner)) await notifications.Database.MigrateAsync();
         await using (var payments = PaymentsDbContext.Create(owner)) await payments.Database.MigrateAsync();
+        await using (var finance = Dokoon.Modules.Finance.Infrastructure.FinanceDbContext.Create(owner)) await finance.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()

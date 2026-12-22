@@ -1,0 +1,77 @@
+using Dokoon.SharedKernel;
+
+namespace Dokoon.Modules.Finance.Domain;
+
+public sealed record FrozenOrder(Guid OrderId, long Gross, long Commission, long OnlineSales, long CashSales,
+    long DokoonCourierFees, long RestaurantCash);
+
+/// <summary>The identifier identifies a single immutable set of orders and its exact amounts.</summary>
+public sealed class FrozenRestaurantStatement
+{
+    private FrozenRestaurantStatement() { }
+
+    public Guid Id { get; private set; }
+    public Guid RestaurantId { get; private set; }
+    public Guid CityId { get; private set; }
+    public string Name { get; private set; } = string.Empty;
+    public DateTimeOffset FrozenAt { get; private set; }
+    public Guid FrozenBy { get; private set; }
+    public string FreezeReason { get; private set; } = string.Empty;
+    public long GrossTotal { get; private set; }
+    public long Commission { get; private set; }
+    public long OnlineSales { get; private set; }
+    public long CashSales { get; private set; }
+    public long CourierFees { get; private set; }
+    public long RestaurantCash { get; private set; }
+    public long DebtCarriedIn { get; private set; }
+    public long Net { get; private set; }
+    public DateTimeOffset? PaidAt { get; private set; }
+    public Guid? PaidBy { get; private set; }
+    public string? PayoutReason { get; private set; }
+
+    public static FrozenRestaurantStatement Freeze(Guid restaurantId, Guid cityId, string name, Guid actorId, DateTimeOffset at, string reason,
+        IReadOnlyList<FrozenOrder> orders, long debtCarriedIn)
+    {
+        ArgumentNullException.ThrowIfNull(orders);
+        var gross = orders.Sum(order => order.Gross);
+        var commission = orders.Sum(order => order.Commission);
+        var courierFees = orders.Sum(order => order.DokoonCourierFees);
+        var paidToRestaurant = orders.Sum(order => order.RestaurantCash);
+        return new FrozenRestaurantStatement
+        {
+            Id = Ids.New(),
+            RestaurantId = restaurantId,
+            CityId = cityId,
+            Name = name,
+            FrozenAt = at,
+            FrozenBy = actorId,
+            FreezeReason = reason,
+            GrossTotal = gross,
+            Commission = commission,
+            OnlineSales = orders.Sum(order => order.OnlineSales),
+            CashSales = orders.Sum(order => order.CashSales),
+            CourierFees = courierFees,
+            RestaurantCash = paidToRestaurant,
+            DebtCarriedIn = debtCarriedIn,
+            Net = gross - commission - courierFees - paidToRestaurant - debtCarriedIn,
+        };
+    }
+
+    public Result ConfirmPaid(Guid actorId, string reason, DateTimeOffset at)
+    {
+        if (PaidAt is not null)
+        {
+            return new Error("ALREADY_RECORDED", "Payment was already recorded for this statement.", ErrorKind.Conflict);
+        }
+
+        if (Net <= 0)
+        {
+            return new Error("NOT_PAYABLE", "The frozen statement has no payable amount.", ErrorKind.Conflict);
+        }
+
+        PaidAt = at;
+        PaidBy = actorId;
+        PayoutReason = reason;
+        return Result.Success();
+    }
+}

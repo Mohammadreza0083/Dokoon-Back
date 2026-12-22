@@ -22,7 +22,7 @@ public sealed class RestaurantFinanceOrders(OrderingDbContext db) : IRestaurantF
             order.PaymentStatus == Order.CashCollected && (order.Fulfillment == Order.Pickup || order.CourierMode == Order.CourierOwn)
                 ? order.RestaurantCashCollected ?? order.Total : 0,
             order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon,
-            includeLines ? order.Lines.Select(line => new FinanceOrderLine(line.Title, line.Qty)).ToList() : new List<FinanceOrderLine>()))
+            includeLines ? order.Lines.Select(line => new FinanceOrderLine(line.Title, line.Qty)).ToList() : new List<FinanceOrderLine>(), order.Id, order.Address.CityId, order.RestaurantName))
             .AsAsyncEnumerable();
     }
 }

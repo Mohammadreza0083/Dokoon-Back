@@ -10,7 +10,7 @@ using Mediator;
 namespace Dokoon.Modules.Finance.Application;
 
 public sealed record DashboardTiles(int OrdersToday, long RevenueToday, int RestaurantsOnline, int RestaurantsTotal,
-    int CouriersOnline, int CouriersTotal);
+    int CouriersOnline, int CouriersTotal, bool CourierCountsIncomplete);
 public sealed record DashboardHour(int Hour, int Orders);
 public sealed record DashboardRestaurant(Guid Id, string Name, int Orders);
 public sealed record DashboardAlert(string Code, string Title, string Text, string Tone, string Screen);
@@ -48,12 +48,8 @@ public sealed class GetAdminDashboardHandler(IAdminCityScope scopes, IRestaurant
         }
 
         var cityId = scope.CityId ?? query.CityId;
-        var approved = await roster.ApprovedUserIdsAsync(cityId, cancellationToken);
-        // Do not return global or invented totals when the requested city has no roster source.
-        if (approved is null)
-        {
-            return CommonErrors.Forbidden;
-        }
+        // Without a city roster no explicit assignments can be verified. Never substitute a nationwide count.
+        var approved = await roster.ApprovedUserIdsAsync(cityId, cancellationToken) ?? [];
 
         var now = clock.GetUtcNow();
         var localNow = TimeZoneInfo.ConvertTime(now, Tehran);
@@ -78,7 +74,7 @@ public sealed class GetAdminDashboardHandler(IAdminCityScope scopes, IRestaurant
 
         var counts = await restaurants.CountsAsync(cityId, now, cancellationToken);
         var online = approved.Count == 0 ? 0 : await presence.OnlineAmongAsync(approved, cancellationToken);
-        return new DashboardDto(now, new DashboardTiles(count, revenue, counts.Online, counts.Total, online, approved.Count),
+        return new DashboardDto(now, new DashboardTiles(count, revenue, counts.Online, counts.Total, online, approved.Count, cityId is not null),
             hourly, top, []);
     }
 }
