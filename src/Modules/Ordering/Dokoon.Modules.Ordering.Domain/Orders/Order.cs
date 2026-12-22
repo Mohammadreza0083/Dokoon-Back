@@ -8,7 +8,7 @@ namespace Dokoon.Modules.Ordering.Domain.Orders;
 public enum OrderStatus
 {
     PendingPayment, Placed, Accepted, Preparing, Ready, OnTheWay, Delivered,
-    CanceledByCustomer, Rejected, Expired, PaymentFailed,
+    CanceledByCustomer, Rejected, Expired, PaymentFailed, CanceledByAdmin,
 }
 
 public static class OrderStatusText
@@ -24,6 +24,7 @@ public static class OrderStatusText
         OrderStatus.OnTheWay => "ON_THE_WAY",
         OrderStatus.Delivered => "DELIVERED",
         OrderStatus.CanceledByCustomer => "CANCELED_BY_CUSTOMER",
+        OrderStatus.CanceledByAdmin => "REJECTED",
         OrderStatus.Rejected => "REJECTED",
         OrderStatus.Expired => "EXPIRED",
         OrderStatus.PaymentFailed => "PAYMENT_FAILED",
@@ -33,7 +34,7 @@ public static class OrderStatusText
     /// <summary>Terminal states: nothing follows them.</summary>
     public static bool IsTerminal(this OrderStatus status)
         => status is OrderStatus.Delivered or OrderStatus.Rejected or OrderStatus.Expired
-            or OrderStatus.CanceledByCustomer or OrderStatus.PaymentFailed;
+            or OrderStatus.CanceledByCustomer or OrderStatus.PaymentFailed or OrderStatus.CanceledByAdmin;
 }
 
 public sealed record OrderEvent(Guid Id, Guid OrderId, OrderStatus? From, OrderStatus To, string Actor,
@@ -58,6 +59,7 @@ public sealed class Order : AggregateRoot<Guid>
     public const string ActorRestaurant = "restaurant";
     public const string ActorSystem = "system";
     public const string ActorCourier = "courier";
+    public const string ActorAdmin = "admin";
 
     // TDD skeleton (E7)
     public const string Delivery = "delivery";
@@ -479,6 +481,26 @@ public sealed class Order : AggregateRoot<Guid>
         HandedOverAt = now;
         Step = 3;
         RaiseStatus(now);
+        return Result.Success();
+    }
+
+    public bool CanCancelByAdmin()
+        => !Status.IsTerminal() && PaymentStatus != CashCollected;
+
+    public Result CancelByAdmin(Guid actorId, string reason, DateTimeOffset now)
+    {
+        if (!CanCancelByAdmin())
+        {
+            return OrderingErrors.CancelNotAllowed;
+        }
+
+        const string reasonId = "admin-cancelled";
+        _events.Add(new OrderEvent(Ids.New(), Id, Status, OrderStatus.CanceledByAdmin,
+            ActorAdmin, actorId, now, JsonSerializer.Serialize(new { reason })));
+        Status = OrderStatus.CanceledByAdmin;
+        CancelReasonId = reasonId;
+        ClosedAt = now;
+        Raise(new OrderCanceled(Ids.New(), now, Id, RestaurantId, CustomerUserId, ActorAdmin, reasonId));
         return Result.Success();
     }
 

@@ -61,6 +61,8 @@ public sealed class DispatchModule : IModule
         services.AddScoped<ICourierEarningPolicy, DefaultEarningPolicy>();
         services.AddScoped<ICourierHistoryStore, CourierHistoryStore>();
         services.AddScoped<OfferWaves>();
+        services.AddScoped<IOrderDispatchAdminView, OrderDispatchAdminView>();
+        services.AddScoped<IOrderManualDispatch, OrderManualDispatch>();
 
         services.AddScoped<OrderEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>>(sp => sp.GetRequiredService<OrderEventConsumers>());

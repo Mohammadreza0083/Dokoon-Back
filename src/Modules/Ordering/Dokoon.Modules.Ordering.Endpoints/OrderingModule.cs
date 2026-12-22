@@ -1,3 +1,4 @@
+using Dokoon.Modules.Ordering.Application.Admin;
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
@@ -40,6 +41,9 @@ public sealed class OrderingModule : IModule
         services.AddSingleton<IRouteEstimator, RouteEstimator>();
         services.AddScoped<IPaymentAvailability, PaymentAvailability>();
         services.AddScoped<OrderHistoryReader>();
+        services.AddScoped<IAdminOrderStore, AdminOrderStore>();
+        services.AddScoped<IAdminOrderReportStore, AdminOrderReportStore>();
+        services.AddScoped<AdminOrderPresentation>();
         services.AddScoped<ICustomerOrderHistory>(sp => sp.GetRequiredService<OrderHistoryReader>());
         services.AddScoped<ICustomerFoodHistory>(sp => sp.GetRequiredService<OrderHistoryReader>());
         services.AddScoped<IOrderNotificationInfo>(sp => sp.GetRequiredService<OrderHistoryReader>());
@@ -82,6 +86,7 @@ public sealed class OrderingModule : IModule
         CheckoutEndpoints.Map(v1);
         OrderEndpoints.Map(v1);
         CustomerOrderEndpoints.Map(v1);
+        AdminOrderEndpoints.Map(v1);
         RestaurantOrderEndpoints.Map(v1);
         OrderStreamEndpoints.Map(v1);
     }

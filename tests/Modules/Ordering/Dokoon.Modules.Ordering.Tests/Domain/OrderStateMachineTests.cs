@@ -22,6 +22,23 @@ public sealed class OrderStateMachineTests
     private static readonly DateTimeOffset PlacedAt = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Deadline = PlacedAt.AddMinutes(10);
 
+    [Fact]
+    public void Admin_cancellation_is_terminal_auditable_and_raises_the_shared_refund_trigger_once()
+    {
+        var order = OrderAt(OrderStatus.Ready);
+        var actor = Ids.New();
+        order.ClearDomainEvents();
+
+        order.CancelByAdmin(actor, "Confirmed cancellation by support", PlacedAt.AddMinutes(2)).IsSuccess.ShouldBeTrue();
+
+        order.Status.ShouldBe(OrderStatus.CanceledByAdmin);
+        order.Status.IsTerminal().ShouldBeTrue();
+        order.Events[^1].ActorUserId.ShouldBe(actor);
+        order.DomainEvents.OfType<OrderCanceled>().Single().By.ShouldBe("admin");
+        order.CancelByAdmin(actor, "Repeated cancellation request", PlacedAt.AddMinutes(3)).IsFailure.ShouldBeTrue();
+        order.DomainEvents.OfType<OrderCanceled>().Count().ShouldBe(1);
+    }
+
     [Theory]
     [MemberData(nameof(Matrix))]
     public void Only_the_documented_transitions_are_legal(OrderStatus from, Action action)
@@ -175,6 +192,8 @@ public sealed class OrderStateMachineTests
             order.Reject("busy", "Busy", now).IsSuccess.ShouldBeTrue();
         if (status == OrderStatus.CanceledByCustomer)
             order.CancelByCustomer("mistake", null, now).IsSuccess.ShouldBeTrue();
+        if (status == OrderStatus.CanceledByAdmin)
+            order.CancelByAdmin(Ids.New(), "Confirmed cancellation by support", now).IsSuccess.ShouldBeTrue();
         if (status == OrderStatus.Expired)
             order.Expire(Deadline).IsSuccess.ShouldBeTrue();
 

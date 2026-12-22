@@ -38,6 +38,7 @@ public sealed class OnboardingModule : IModule
         services.AddScoped<IFleetManagerQuery, FleetManagerQuery>();
         services.AddScoped<IRestaurantPayoutInfo, RestaurantPayoutInfo>();
         services.AddScoped<ICourierDirectory, CourierDirectory>();
+        services.AddScoped<IAdminCourierDirectory, CourierDirectory>();
         services.AddScoped<ICourierDocumentExpiryStore, CourierDocumentExpiryStore>();
         services.AddScoped<CourierDocumentExpiryScanner>();
         services.AddHostedService<CourierDocumentExpiryJob>();
