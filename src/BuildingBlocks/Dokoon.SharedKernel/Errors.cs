@@ -6,6 +6,7 @@ public enum ErrorKind { Validation, NotFound, Conflict, Unauthorized, Forbidden,
 public sealed record Error(string Code, string Message, ErrorKind Kind)
 {
     public IReadOnlyDictionary<string, object?>? Details { get; init; }
+    public int? RetryAfterSec { get; init; }
 }
 
 public static class CommonErrors

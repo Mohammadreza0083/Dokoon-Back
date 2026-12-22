@@ -8,10 +8,13 @@ namespace Dokoon.Modules.Identity.Infrastructure.Otp;
 /// <summary>Uniform digits from RandomNumberGenerator, OtpPolicy.CodeLength long, leading zeros kept.</summary>
 public sealed class RandomOtpCodeGenerator : IOtpCodeGenerator
 {
-    public string Next()
+    public string Next() => Generate(OtpPolicy.CodeLength);
+    public string NextAdminCode() => Generate(OtpPolicy.AdminWebCodeLength);
+
+    private static string Generate(int digits)
     {
-        var code = new StringBuilder(OtpPolicy.CodeLength);
-        for (var i = 0; i < OtpPolicy.CodeLength; i++)
+        var code = new StringBuilder(digits);
+        for (var i = 0; i < digits; i++)
         {
             code.Append((char)('0' + RandomNumberGenerator.GetInt32(0, 10)));
         }
@@ -24,4 +27,5 @@ public sealed class RandomOtpCodeGenerator : IOtpCodeGenerator
 public sealed class FixedOtpCodeGenerator(string code) : IOtpCodeGenerator
 {
     public string Next() => code;
+    public string NextAdminCode() => code.PadLeft(OtpPolicy.AdminWebCodeLength, '0');
 }

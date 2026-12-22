@@ -56,7 +56,9 @@ public static class DependencyInjection
         services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContext());
         services.AddKeyedScoped<IUnitOfWork>(ModuleKey, (sp, _) => new EfUnitOfWork<IdentityDbContext>(sp.GetRequiredService<IdentityDbContext>()));
 
-        services.AddScoped<IOtpChallengeRepository, OtpChallengeRepository>();
+        services.AddScoped<OtpChallengeRepository>();
+        services.AddScoped<IOtpChallengeRepository>(sp => sp.GetRequiredService<OtpChallengeRepository>());
+        services.AddScoped<IAdminWebChallengeLookup>(sp => sp.GetRequiredService<OtpChallengeRepository>());
         services.AddScoped<IOtpAttemptGate, OtpAttemptGate>();
         services.AddSingleton<IOtpHasher, OtpHasher>();
         services.AddScoped<OtpVerifier>();
@@ -117,6 +119,13 @@ public static class DependencyInjection
     {
         services.AddOptions<AdminOptions>().Configure(o => configuration.GetSection(AdminOptions.Section).Bind(o));
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddSingleton<AdminPasswordCheck>();
+        services.AddScoped<AdminPanelAccess>();
+        services.AddScoped<IAdminWebProfiles>(sp => sp.GetRequiredService<AdminPanelAccess>());
+        services.AddScoped<IAdminCityScope>(sp => sp.GetRequiredService<AdminPanelAccess>());
+        services.AddScoped<IAdminRiskConfirmation>(sp => sp.GetRequiredService<AdminPanelAccess>());
+        services.AddSingleton<IValidateOptions<AdminPanelOptions>, AdminPanelOptionsValidator>();
+        services.AddOptions<AdminPanelOptions>().BindConfiguration(AdminPanelOptions.Section).ValidateOnStart();
         services.AddScoped<IAdminUserRepository, AdminUserRepository>();
         services.AddScoped<IAdminLockout, AdminLockout>();
         services.AddScoped<IAuditLog, AuditLog>();

@@ -24,6 +24,7 @@ public interface IOtpCodeProtector
 public interface IOtpCodeGenerator
 {
     string Next();
+    string NextAdminCode();
 }
 
 public interface IOtpChallengeRepository

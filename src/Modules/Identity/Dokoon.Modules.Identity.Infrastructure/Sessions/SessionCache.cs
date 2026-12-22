@@ -1,7 +1,8 @@
 namespace Dokoon.Modules.Identity.Infrastructure.Sessions;
 
 /// <summary>What a request needs to know about a valid access token. Never contains a token.</summary>
-public sealed record CachedSession(Guid SessionId, Guid UserId, string Audience, DateTimeOffset AccessExpiresAt);
+public sealed record CachedSession(Guid SessionId, Guid UserId, string Audience, DateTimeOffset AccessExpiresAt,
+    bool TracksIdleTime = false);
 
 /// <summary>Redis in front of Postgres, keyed by the access-token hash. A miss or an outage falls back to the database.</summary>
 public interface ISessionCache

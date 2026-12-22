@@ -33,11 +33,7 @@ public static class ResultHttpExtensions
 {
     public static IResult ToProblem(this Error error)
     {
-        var extensions = new Dictionary<string, object?> { ["code"] = error.Code, ["message"] = error.Message };
-        if (error.Details is not null)
-        {
-            extensions["details"] = error.Details;
-        }
+        var extensions = ProblemExtensions(error);
 
         return Results.Problem(statusCode: ErrorHttpMapping.StatusCode(error), extensions: extensions);
     }
@@ -56,11 +52,7 @@ public static class ResultHttpExtensions
     {
         ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(statusByCode);
-        var extensions = new Dictionary<string, object?> { ["code"] = error.Code, ["message"] = error.Message };
-        if (error.Details is not null)
-        {
-            extensions["details"] = error.Details;
-        }
+        var extensions = ProblemExtensions(error);
 
         var status = statusByCode.TryGetValue(error.Code, out var fixedStatus) ? fixedStatus : ErrorHttpMapping.StatusCode(error);
         return Results.Problem(statusCode: status, extensions: extensions);
@@ -76,6 +68,22 @@ public static class ResultHttpExtensions
     {
         ArgumentNullException.ThrowIfNull(onSuccess);
         return result.IsSuccess ? onSuccess() : result.Error.ToProblem(statusByCode);
+    }
+
+    private static Dictionary<string, object?> ProblemExtensions(Error error)
+    {
+        var extensions = new Dictionary<string, object?> { ["code"] = error.Code, ["message"] = error.Message };
+        if (error.Details is not null)
+        {
+            extensions["details"] = error.Details;
+        }
+
+        if (error.RetryAfterSec is { } retryAfter)
+        {
+            extensions["retryAfterSec"] = retryAfter;
+        }
+
+        return extensions;
     }
 
     public static IResult ToHttpResult(this Result result, Func<IResult> onSuccess)

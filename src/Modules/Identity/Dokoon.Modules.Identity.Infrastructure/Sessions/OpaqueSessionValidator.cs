@@ -36,7 +36,7 @@ public sealed partial class OpaqueSessionValidator(
 
         var remaining = session.AccessExpiresAt - now;
         var ttl = remaining < MaxCacheLifetime ? remaining : MaxCacheLifetime;
-        if (ttl > TimeSpan.Zero)
+        if (!session.TracksIdleTime && ttl > TimeSpan.Zero)
         {
             await TryCacheAsync(async () =>
             {

@@ -72,7 +72,9 @@ public sealed class Session : AggregateRoot<Guid>
 
         // A rotation slides the refresh window, but never past the longest a login may last.
         var familyEnd = familyStartedAt + SessionPolicy.MaxFamilyLifetime(audience);
-        var refreshEnd = now + SessionPolicy.RefreshLifetime(audience);
+        var browser = SessionPolicy.IsAdminBrowser(audience, deviceId);
+        var refreshEnd = now + (browser ? SessionPolicy.AdminBrowserIdleLifetime : SessionPolicy.RefreshLifetime(audience));
+        var accessEnd = now + SessionPolicy.AccessLifetime;
 
         return new Session
         {
@@ -83,7 +85,7 @@ public sealed class Session : AggregateRoot<Guid>
             FamilyStartedAt = familyStartedAt,
             AccessTokenHash = accessTokenHash,
             RefreshTokenHash = refreshTokenHash,
-            AccessExpiresAt = now + SessionPolicy.AccessLifetime,
+            AccessExpiresAt = browser && familyEnd < accessEnd ? familyEnd : accessEnd,
             RefreshExpiresAt = refreshEnd < familyEnd ? refreshEnd : familyEnd,
             DeviceId = deviceId,
             CreatedAt = now,

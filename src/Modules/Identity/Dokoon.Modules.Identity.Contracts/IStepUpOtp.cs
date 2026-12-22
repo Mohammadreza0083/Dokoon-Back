@@ -2,7 +2,7 @@ using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Identity.Contracts;
 
-public enum OtpPurpose { SignIn, ShebaChange }
+public enum OtpPurpose { SignIn, ShebaChange, AdminWebLogin }
 
 public sealed record StepUpChallenge(int ResendAfterSec, int CodeLength);
 

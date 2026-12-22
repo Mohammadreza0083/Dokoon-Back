@@ -14,7 +14,7 @@ public sealed class AdminPolicyDefaultsTests
         services.AddPermissionPolicies();
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var actor = Guid.NewGuid();
+        var actor = Ids.New();
         var ct = TestContext.Current.CancellationToken;
 
         var access = await scope.ServiceProvider.GetRequiredService<IAdminCityScope>().GetAsync(actor, ct);
