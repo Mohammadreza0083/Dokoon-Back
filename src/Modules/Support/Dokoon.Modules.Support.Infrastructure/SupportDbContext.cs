@@ -1,4 +1,7 @@
+using System.Text.Json;
 using Dokoon.BuildingBlocks.Application.Paging;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.Modules.Notifications.Contracts;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Support.Application;
 using Dokoon.Modules.Support.Domain;
@@ -65,6 +68,18 @@ public sealed class SupportStore(SupportDbContext db) : ISupportStore
     public async Task SaveAsync(Ticket ticket, bool create, CancellationToken ct)
     {
         if (create) db.Tickets.Add(ticket);
+        foreach (var entry in db.ChangeTracker.Entries<TicketMessage>().Where(x => x.State == EntityState.Added && x.Entity.Author == "support").ToArray())
+        {
+            var message = entry.Entity;
+            var reply = new TicketAnswered(message.Id, message.CreatedAt, ticket.Id, ticket.OwnerId, ticket.Role);
+            db.Set<OutboxMessage>().Add(new OutboxMessage
+            {
+                Id = reply.EventId,
+                Type = OutboxMessage.TypeNameOf(typeof(TicketAnswered)),
+                Payload = JsonSerializer.Serialize(reply),
+                OccurredAt = reply.OccurredAt,
+            });
+        }
         await db.SaveChangesAsync(ct);
     }
 
