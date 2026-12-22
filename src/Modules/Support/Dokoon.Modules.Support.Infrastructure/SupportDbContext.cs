@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Support.Application;
 using Dokoon.Modules.Support.Domain;
@@ -41,11 +42,21 @@ public sealed class SupportStore(SupportDbContext db) : ISupportStore
     public Task<Ticket?> FindAsync(Owner owner, Guid id, CancellationToken ct)
         => Owned(owner).Include(x => x.Messages).SingleOrDefaultAsync(x => x.Id == id, ct);
 
-    public Task<List<Ticket>> ListAsync(Owner owner, Guid? before, CancellationToken ct)
+    public Task<List<TicketActivity>> ListAsync(Owner owner, CursorPosition? before, CancellationToken ct)
     {
-        var rows = Owned(owner).AsNoTracking();
-        if (before.HasValue) rows = rows.Where(x => x.Id.CompareTo(before.Value) < 0);
-        return rows.OrderByDescending(x => x.Id).Take(21).ToListAsync(ct);
+        var rows = Owned(owner).AsNoTracking().Select(t => new
+        {
+            Ticket = t,
+            UpdatedAt = t.Messages.Where(m => m.Author != "note").Max(m => (DateTimeOffset?)m.CreatedAt) ?? t.CreatedAt,
+        });
+        if (before is { } cursor)
+        {
+            rows = rows.Where(x => x.UpdatedAt < cursor.SortKey
+                || (x.UpdatedAt == cursor.SortKey && x.Ticket.Id.CompareTo(cursor.Id) < 0));
+        }
+
+        return rows.OrderByDescending(x => x.UpdatedAt).ThenByDescending(x => x.Ticket.Id)
+            .Take(21).Select(x => new TicketActivity(x.Ticket, x.UpdatedAt)).ToListAsync(ct);
     }
 
     public async Task SaveAsync(Ticket ticket, bool create, CancellationToken ct)

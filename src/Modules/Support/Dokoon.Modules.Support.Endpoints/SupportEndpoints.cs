@@ -54,11 +54,11 @@ internal static class SupportEndpoints
         group.MapPost("/tickets", async (CreateBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new CreateTicketCommand(new(AccessClaims.UserIdOf(user), role), body.ReasonCode, body.Text, body.OrderId, body.AttachmentIds), ct))
                     .ToHttpResult(dto => TypedResults.Json(dto, statusCode: 201)))
-            .AcceptIdempotencyKey().WithSummary("Create a support ticket").Produces<TicketDto>(201).ProducesProblem(404);
+            .RequireIdempotencyKey().WithSummary("Create a support ticket").Produces<TicketDto>(201).ProducesProblem(404);
         group.MapPost("/tickets/{id:guid}/messages", async (Guid id, MessageBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new SendMessageCommand(new(AccessClaims.UserIdOf(user), role), id, body.Text, body.AttachmentIds), ct))
                     .ToHttpResult(dto => TypedResults.Json(dto, statusCode: 201)))
-            .AcceptIdempotencyKey().WithSummary("Add a ticket message").Produces<TicketDto>(201).ProducesProblem(404);
+            .RequireIdempotencyKey().WithSummary("Add a ticket message").Produces<TicketDto>(201).ProducesProblem(404);
     }
 
     private sealed record CreateBody(string ReasonCode, string Text, Guid? OrderId, Guid[]? AttachmentIds);

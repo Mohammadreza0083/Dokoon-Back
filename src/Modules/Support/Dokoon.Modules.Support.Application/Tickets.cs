@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Ordering.Contracts;
@@ -12,6 +13,7 @@ public sealed record Owner(Guid UserId, string Role);
 public sealed record MessageDto(Guid Id, string Author, string Text, DateTimeOffset CreatedAt);
 public sealed record TicketDto(Guid Id, string Number, string RequesterRole, Guid? OrderId, string ReasonCode,
     string Status, string Priority, DateTimeOffset CreatedAt, IReadOnlyList<MessageDto> Messages);
+public sealed record TicketActivity(Ticket Ticket, DateTimeOffset UpdatedAt);
 public sealed record TicketPage(IReadOnlyList<TicketDto> Items, string? NextCursor);
 public sealed record SendMessageCommand(Owner Owner, Guid Id, string Text, Guid[]? AttachmentIds = null) : ICommand<Result<TicketDto>>;
 public sealed record CreateTicketCommand(Owner Owner, string ReasonCode, string Text, Guid? OrderId, Guid[]? AttachmentIds = null) : ICommand<Result<TicketDto>>;
@@ -21,7 +23,7 @@ public sealed record ListTicketsQuery(Owner Owner, string? Cursor) : IQuery<Resu
 public interface ISupportStore
 {
     Task<Ticket?> FindAsync(Owner owner, Guid id, CancellationToken ct);
-    Task<List<Ticket>> ListAsync(Owner owner, Guid? before, CancellationToken ct);
+    Task<List<TicketActivity>> ListAsync(Owner owner, CursorPosition? before, CancellationToken ct);
     Task SaveAsync(Ticket ticket, bool create, CancellationToken ct);
     Task SetConsentAsync(CourierConsent consent, CancellationToken ct);
     Task<bool> ApplyAsync(PartnerRequest request, CancellationToken ct);
@@ -73,7 +75,7 @@ public sealed class ListTicketsValidator : AbstractValidator<ListTicketsQuery>
     public ListTicketsValidator()
     {
         RuleFor(x => x.Owner).NotNull().SetValidator(new OwnerValidator());
-        RuleFor(x => x.Cursor).Must(x => x is null || Guid.TryParse(x, out _));
+        RuleFor(x => x.Cursor).Must(x => x is null || CursorCodec.TryDecode(x, out _));
     }
 }
 
@@ -89,8 +91,9 @@ public sealed class ListTicketsHandler(ISupportStore store) : IQueryHandler<List
 {
     public async ValueTask<Result<TicketPage>> Handle(ListTicketsQuery request, CancellationToken cancellationToken)
     {
-        var rows = await store.ListAsync(request.Owner, Guid.TryParse(request.Cursor, out var id) ? id : null, cancellationToken);
-        return new TicketPage(rows.Take(20).Select(TicketMapping.Map).ToArray(), rows.Count > 20 ? rows[19].Id.ToString() : null);
+        var rows = await store.ListAsync(request.Owner, CursorCodec.TryDecode(request.Cursor, out var position) ? position : null, cancellationToken);
+        var next = rows.Count > 20 ? CursorCodec.Encode(new(rows[19].UpdatedAt, rows[19].Ticket.Id)) : null;
+        return new TicketPage(rows.Take(20).Select(x => TicketMapping.Map(x.Ticket)).ToArray(), next);
     }
 }
 
