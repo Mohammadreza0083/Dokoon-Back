@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -16,6 +17,19 @@ public static class PermissionPolicies
     {
         services.Replace(ServiceDescriptor.Singleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, CheckAdminPermission>());
+        services.TryAddSingleton<IAdminCityScope, DenyUnconfiguredCityScope>();
+        services.TryAddSingleton<IAdminRiskConfirmation, DenyUnconfiguredRiskConfirmation>();
+    }
+
+    private sealed class DenyUnconfiguredCityScope : IAdminCityScope
+    {
+        public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct) => Task.FromResult<AdminCityScope?>(null);
+    }
+
+    private sealed class DenyUnconfiguredRiskConfirmation : IAdminRiskConfirmation
+    {
+        public Task<Result> VerifyAsync(Guid actorUserId, string password, CancellationToken ct)
+            => Task.FromResult<Result>(CommonErrors.Forbidden);
     }
 
     private sealed class PermissionPolicyProvider(IOptions<AuthorizationOptions> options) : DefaultAuthorizationPolicyProvider(options)
