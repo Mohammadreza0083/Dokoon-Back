@@ -51,7 +51,7 @@ public sealed class PagingGuardRailTests
             .Select(e => e.RoutePattern.RawText!.TrimEnd('/'))
             .ToArray();
 
-        string[] expected = [.. KnownExempt, RestaurantNotificationsPath];
+        string[] expected = [.. KnownExempt, RestaurantNotificationsPath, "/v1/support/reasons", "/v1/r/support/reasons", "/v1/c/support/reasons"];
         exempt.ShouldBe(expected, ignoreOrder: true);
 
         var offers = routes.Single(e => IsGet(e) && e.RoutePattern.RawText == "/v1/c/offers");
