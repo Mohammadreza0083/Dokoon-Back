@@ -8,7 +8,7 @@ namespace Dokoon.Modules.Reviews.Infrastructure;
 
 public sealed class BannedTermsCache(ReviewsDbContext db, IMemoryCache cache) : IBannedTerms
 {
-    private static readonly object CacheKey = new();
+    internal static readonly object CacheKey = new();
 
     public async Task<IReadOnlyCollection<string>> GetAsync(CancellationToken ct)
     {

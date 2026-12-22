@@ -5,6 +5,8 @@ namespace Dokoon.Modules.Catalog.Contracts;
 /// <summary>Catalog visibility and checkout snapshots for other modules.</summary>
 public interface IRestaurantCatalog
 {
+    Task<Guid[]> RestaurantsInCityAsync(Guid cityId, CancellationToken ct);
+
     Task<bool> DeliversToAsync(Guid restaurantId, GeoPoint point, CancellationToken ct);
 
     Task<Guid?> RestaurantOfManagerAsync(Guid managerUserId, CancellationToken ct);

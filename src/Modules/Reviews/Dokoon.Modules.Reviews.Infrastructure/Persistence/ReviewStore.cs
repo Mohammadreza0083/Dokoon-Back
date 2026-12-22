@@ -59,7 +59,10 @@ public sealed class ReviewStore(ReviewsDbContext db, TimeProvider clock) : IRevi
         return new ReviewPageDto(stats?.Average ?? 0, stats?.Count ?? 0, stats?.Distribution ?? [0, 0, 0, 0, 0], page, nextCursor);
     }
 
-    public async Task<Result> ChangeStatusAsync(Guid reviewId, ReviewStatus status, CancellationToken ct)
+    public Task<Result> ChangeStatusAsync(Guid reviewId, ReviewStatus status, CancellationToken ct)
+        => ModerateAsync(reviewId, status, null, string.Empty, ct);
+
+    public async Task<Result> ModerateAsync(Guid reviewId, ReviewStatus status, Guid? actor, string reason, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // The locked query must materialize the current row even when the scope is reused.
@@ -84,6 +87,7 @@ public sealed class ReviewStore(ReviewsDbContext db, TimeProvider clock) : IRevi
             default: throw new ArgumentOutOfRangeException(nameof(status));
         }
 
+        if (actor is { } actorId) db.Decisions.Add(new(Ids.New(), reviewId, actorId, reason, status, clock.GetUtcNow()));
         var isApproved = review.Status == ReviewStatus.Approved;
         if (wasApproved != isApproved)
         {

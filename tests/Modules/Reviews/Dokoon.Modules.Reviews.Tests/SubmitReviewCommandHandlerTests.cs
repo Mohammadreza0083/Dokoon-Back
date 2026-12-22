@@ -45,7 +45,7 @@ public sealed class SubmitReviewCommandHandlerTests
         _eligibility.CheckAsync(user, food, ct).Returns(Result.Success());
         _terms.GetAsync(ct).Returns((IReadOnlyCollection<string>)["spam"]);
         _names.ReviewerNameAsync(user, ct).Returns("Sara");
-        _settings.AutoApprove.Returns(true);
+        _settings.AutoApproveAsync(Arg.Any<CancellationToken>()).Returns(true);
         _store.AddAsync(Arg.Any<FoodReview>(), ct).Returns(Result.Success());
 
         var collector = FakeLogCollector.Create(new FakeLogCollectorOptions());
