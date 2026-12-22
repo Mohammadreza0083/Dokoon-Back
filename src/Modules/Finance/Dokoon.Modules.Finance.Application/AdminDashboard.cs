@@ -41,8 +41,16 @@ public sealed class GetAdminDashboardHandler(IAdminCityScope scopes, IRestaurant
     public async ValueTask<Result<DashboardDto>> Handle(GetAdminDashboardQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        // A city dashboard needs an authoritative city assignment for the courier roster.
-        if (await scopes.GetAsync(query.ActorUserId, cancellationToken) is not { CityId: null } || query.CityId is not null)
+        var scope = await scopes.GetAsync(query.ActorUserId, cancellationToken);
+        if (scope is null || query.CityId is { } requested && !scope.Allows(requested))
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        var cityId = scope.CityId ?? query.CityId;
+        var approved = await roster.ApprovedUserIdsAsync(cityId, cancellationToken);
+        // Do not return global or invented totals when the requested city has no roster source.
+        if (approved is null)
         {
             return CommonErrors.Forbidden;
         }
@@ -54,7 +62,7 @@ public sealed class GetAdminDashboardHandler(IAdminCityScope scopes, IRestaurant
         var byRestaurant = new Dictionary<Guid, DashboardRestaurant>();
         long revenue = 0;
         int count = 0;
-        await foreach (var order in orders.StreamAsync(from, now).WithCancellation(cancellationToken))
+        await foreach (var order in orders.StreamAsync(cityId, from, now).WithCancellation(cancellationToken))
         {
             count++;
             revenue += order.CollectedRevenue ?? 0;
@@ -68,8 +76,7 @@ public sealed class GetAdminDashboardHandler(IAdminCityScope scopes, IRestaurant
             .Select(hour => new DashboardHour(hour, byHour[hour])).ToArray();
         var top = byRestaurant.Values.OrderByDescending(restaurant => restaurant.Orders).ThenBy(restaurant => restaurant.Id).Take(5).ToArray();
 
-        var counts = await restaurants.CountsAsync(now, cancellationToken);
-        var approved = await roster.ApprovedUserIdsAsync(cancellationToken);
+        var counts = await restaurants.CountsAsync(cityId, now, cancellationToken);
         var online = approved.Count == 0 ? 0 : await presence.OnlineAmongAsync(approved, cancellationToken);
         return new DashboardDto(now, new DashboardTiles(count, revenue, counts.Online, counts.Total, online, approved.Count),
             hourly, top, []);

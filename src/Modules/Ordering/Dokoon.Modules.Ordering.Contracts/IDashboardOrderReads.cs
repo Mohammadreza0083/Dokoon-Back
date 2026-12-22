@@ -4,5 +4,5 @@ public sealed record DashboardOrder(Guid RestaurantId, string RestaurantName, Da
 
 public interface IDashboardOrderReads
 {
-    IAsyncEnumerable<DashboardOrder> StreamAsync(DateTimeOffset from, DateTimeOffset until);
+    IAsyncEnumerable<DashboardOrder> StreamAsync(Guid? cityId, DateTimeOffset from, DateTimeOffset until);
 }

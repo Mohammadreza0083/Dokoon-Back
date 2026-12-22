@@ -6,9 +6,9 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence;
 
 public sealed class DashboardOrderReads(OrderingDbContext db) : IDashboardOrderReads
 {
-    public IAsyncEnumerable<DashboardOrder> StreamAsync(DateTimeOffset from, DateTimeOffset until)
+    public IAsyncEnumerable<DashboardOrder> StreamAsync(Guid? cityId, DateTimeOffset from, DateTimeOffset until)
         => db.Orders.Where(order => order.PlacedAt >= from && order.PlacedAt < until
-                && order.Status != OrderStatus.PendingPayment && order.Status != OrderStatus.PaymentFailed)
+                && (cityId == null || order.Address.CityId == cityId) && order.Status != OrderStatus.PendingPayment && order.Status != OrderStatus.PaymentFailed)
             .Select(order => new DashboardOrder(order.RestaurantId, order.RestaurantName, order.PlacedAt,
                 order.Status == OrderStatus.Delivered && (order.PayMethod != Order.Cash || order.PaymentStatus == Order.CashCollected)
                     ? order.Total : (long?)null))

@@ -2,5 +2,6 @@ namespace Dokoon.Modules.Onboarding.Contracts;
 
 public interface IDashboardCourierRoster
 {
-    Task<IReadOnlyList<Guid>> ApprovedUserIdsAsync(CancellationToken ct);
+    /// <returns>Null when the requested city's approved roster has no authoritative source.</returns>
+    Task<IReadOnlyList<Guid>?> ApprovedUserIdsAsync(Guid? cityId, CancellationToken ct);
 }
