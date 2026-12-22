@@ -11,7 +11,7 @@
     <Using Include="Shouldly" />
     <Using Include="NSubstitute" />
 
-    <ProjectReference Include="$(DokoonRoot)src/Modules/Finance/Dokoon.Modules.Finance.Domain/Dokoon.Modules.Finance.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Finance/Dokoon.Modules.Finance.Application/Dokoon.Modules.Finance.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

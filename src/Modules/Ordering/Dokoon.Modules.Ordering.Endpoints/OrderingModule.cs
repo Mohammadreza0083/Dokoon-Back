@@ -67,6 +67,8 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IIntegrationEventConsumer<DeliveryPickedUp>, DispatchEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<DeliveryCompleted>, DispatchEventConsumers>();
         services.AddScoped<IRestaurantFinanceOrders, RestaurantFinanceOrders>();
+        services.AddScoped<ICommissionOrderReads, CommissionOrderReads>();
+        services.AddScoped<IDashboardOrderReads, DashboardOrderReads>();
         services.AddOutboxDispatcher<OrderingDbContext>();
         services.AddOrderingRealtime();
         services.AddOptions<OrderStreamOptions>().BindConfiguration("Ordering")

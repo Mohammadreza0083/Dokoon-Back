@@ -166,7 +166,7 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
         // placeholder anchored at the restaurant is stored and hidden from the customer DTO.
         var orderAddress = address is null
             ? new OrderAddress(Guid.Empty, "Pickup", "Pickup", null, null, value.Restaurant.Location, value.Restaurant.CityId)
-            : new OrderAddress(address.Id, address.Title, address.FullText, address.Plaque, address.Unit, address.Location, address.CityId);
+            : new OrderAddress(address.Id, address.Title, address.FullText, address.Plaque, address.Unit, address.Location, value.Restaurant.CityId);
         var placement = new OrderPlacement(number, command.UserId, value.Restaurant.Id, value.RestaurantDetails.Name,
             value.Restaurant.Location, value.Restaurant.CommissionPercent,
             orderAddress,

@@ -38,6 +38,7 @@ public sealed class CatalogModule : IModule
                 "Catalog:MaxDeliveryKm must be a positive distance.")
             .ValidateOnStart();
         services.AddScoped<ICatalogReads, CatalogReadStore>();
+        services.AddScoped<IRestaurantFinanceScope, RestaurantFinanceScope>();
         services.AddScoped<CatalogLocationResolver>();
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
         services.AddScoped<CatalogPresentation>();

@@ -54,6 +54,7 @@ public sealed class DispatchModule : IModule
             .AddScheme<AuthenticationSchemeOptions, CourierStreamAuthentication>(
                 CourierStreamAuthentication.SchemeName, null);
         services.AddScoped<ICourierPresenceStore, CourierPresenceStore>();
+        services.AddScoped<IDashboardCourierPresence, DashboardCourierPresence>();
         services.AddScoped<DeliveryJobStore>();
         services.AddScoped<IDeliveryJobStore>(sp => sp.GetRequiredService<DeliveryJobStore>());
         services.AddScoped<INearbyCouriers, NearbyCouriers>();

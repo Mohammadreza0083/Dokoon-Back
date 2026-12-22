@@ -31,6 +31,31 @@ public sealed class FinanceModule : IModule
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
+        v1.MapGet("/admin/dashboard", async (Guid? cityId, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new GetAdminDashboardQuery(AccessClaims.UserIdOf(user), cityId), ct))
+                .ToHttpResult(TypedResults.Ok))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.ActiveAdmin)
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithTags("dashboard")
+            .Produces<DashboardDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        v1.MapGet("/admin/reports/commission", async (Guid? cityId, Guid? restaurantId, DateOnly? from, DateOnly? to,
+                ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new GetCommissionReportQuery(AccessClaims.UserIdOf(user), cityId, restaurantId, from, to), ct))
+                .ToHttpResult(TypedResults.Ok))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(FinanceAdminPolicy.Manage))
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithTags("admin-finance")
+            .Produces<CommissionReportDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         var restaurant = v1.MapGroup("/r")
             .RequireAuthorization(AuthorizationPolicies.Restaurant)
             .RequireRateLimiting(RateLimitPolicies.General)
