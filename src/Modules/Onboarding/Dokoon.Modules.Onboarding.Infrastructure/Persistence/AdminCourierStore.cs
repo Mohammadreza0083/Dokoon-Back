@@ -1,11 +1,12 @@
 using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.Modules.Onboarding.Application.Admin;
+using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Onboarding.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence;
 
-public sealed class AdminCourierStore(OnboardingDbContext db) : IAdminCourierStore, IAdminCourierReviewStore
+public sealed class AdminCourierStore(OnboardingDbContext db) : IAdminCourierStore, IAdminCourierReviewStore, ICityCourierRoster
 {
     public async Task<(IReadOnlyList<CourierAdminRecord> Items, int Count)> ListAsync(Guid? cityId, string? search,
         string? status, IReadOnlyCollection<Guid> onlineUsers, int skip, int take, CancellationToken ct)
@@ -33,6 +34,11 @@ public sealed class AdminCourierStore(OnboardingDbContext db) : IAdminCourierSto
             .Select(row => new CourierAdminRecord(row.Courier, row.CityId, row.WorkAllowed)).ToArrayAsync(ct);
         return (items, count);
     }
+
+    public async Task<IReadOnlyList<Guid>> ApprovedUserIdsAsync(Guid cityId, CancellationToken ct)
+        => await ScopedRows(cityId, tracked: false)
+            .Where(row => row.Courier.Status == CourierStatus.Approved && row.WorkAllowed)
+            .Select(row => row.Courier.UserId).ToArrayAsync(ct);
 
     public Task<CourierAdminRecord?> GetAsync(Guid id, Guid? scopedCityId, bool tracked, CancellationToken ct)
         => ScopedRows(scopedCityId, tracked).Where(row => row.Courier.Id == id)

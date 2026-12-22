@@ -38,9 +38,13 @@ public sealed class AdminCourierAccessTests(ApiStackFixture fx) : IClassFixture<
         (await store.GetAsync(outside.Id, city, tracked: true, Ct)).ShouldBeNull();
         (await store.GetAsync(unassigned.Id, city, tracked: false, Ct)).ShouldBeNull();
 
+        var roster = scope.ServiceProvider.GetRequiredService<ICityCourierRoster>();
+        (await roster.ApprovedUserIdsAsync(city, Ct)).ShouldHaveSingleItem().ShouldBe(within.UserId);
+
         within.Suspend(now).IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(Ct);
         (await scope.ServiceProvider.GetRequiredService<ICourierDirectory>().CanWorkAsync(within.UserId, Ct)).ShouldBeFalse();
+        (await roster.ApprovedUserIdsAsync(city, Ct)).ShouldBeEmpty();
     }
 
     [Fact]
