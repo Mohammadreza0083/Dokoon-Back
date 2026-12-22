@@ -28,15 +28,15 @@ internal static class SupportEndpoints
         MapTickets(api.MapGroup("/support").RequireAuthorization(AuthorizationPolicies.Customer), "CUSTOMER");
         var restaurant = api.MapGroup("/r/support").RequireAuthorization(AuthorizationPolicies.Restaurant);
         var courier = api.MapGroup("/c/support").RequireAuthorization(AuthorizationPolicies.Courier);
-        MapSettings(restaurant);
-        MapSettings(courier);
+        MapSettings(restaurant, true);
+        MapSettings(courier, false);
         MapTickets(restaurant, "RESTAURANT");
         MapTickets(courier, "COURIER");
     }
 
-    private static void MapSettings(RouteGroupBuilder group)
+    private static void MapSettings(RouteGroupBuilder group, bool restaurant)
         => group.MapGet("/settings", async (ISender sender, CancellationToken ct)
-                => (await sender.Send(new SettingsQuery(), ct)).ToHttpResult(TypedResults.Ok))
+                => (await sender.Send(new SettingsQuery(restaurant), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Get support settings").Produces<SettingsDto>();
 
     private static void MapTickets(RouteGroupBuilder group, string role)

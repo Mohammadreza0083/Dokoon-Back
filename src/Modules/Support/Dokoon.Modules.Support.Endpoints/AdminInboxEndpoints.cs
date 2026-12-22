@@ -14,6 +14,18 @@ internal static class AdminInboxEndpoints
 {
     public static void Map(IEndpointRouteBuilder v1)
     {
+        var settings = v1.MapGroup("/admin/support")
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(InboxQuery.Manage))
+            .RequireRateLimiting(RateLimitPolicies.General).WithTags("support");
+        settings.MapGet("/settings", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new AdminSettingsQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok));
+        settings.MapGet("/reasons", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new AdminSettingsQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(dto => TypedResults.Ok(new { dto.Reasons })));
+        settings.MapPut("/settings", async (SettingsBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new SaveSettingsCommand(AccessClaims.UserIdOf(user),
+                    new(body.Phone, body.RestaurantPriorityPhone, body.WorkingHours, body.ActiveOrderGraceMinutes,
+                        body.Attachments, body.Reasons, body.RestaurantFaq, body.RejectReasons), body.Reason, body.Password), ct)).ToHttpResult(TypedResults.Ok))
+            .AcceptIdempotencyKey();
         var group = v1.MapGroup("/admin/support/tickets")
             .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(InboxQuery.Manage))
             .RequireRateLimiting(RateLimitPolicies.General).WithTags("support");
@@ -35,6 +47,9 @@ internal static class AdminInboxEndpoints
                 .ToHttpResult(_ => TypedResults.NoContent()));
     }
 
+    private sealed record SettingsBody(string? Phone, string? RestaurantPriorityPhone, Hours? WorkingHours,
+        int ActiveOrderGraceMinutes, FileRules Attachments, Dictionary<string, ReasonDto[]> Reasons,
+        Faq[]? RestaurantFaq, Rejection[]? RejectReasons, string Reason, string Password);
     private sealed record Reply(string Text, Guid[]? AttachmentIds);
     private sealed record Note(string Text);
     private sealed record Archive(bool? Archived);

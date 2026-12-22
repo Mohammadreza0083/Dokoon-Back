@@ -53,7 +53,7 @@ public sealed class CreateTicketValidator : AbstractValidator<CreateTicketComman
     {
         RuleFor(x => x.Owner).NotNull().SetValidator(new OwnerValidator());
         RuleFor(x => x.ReasonCode).NotEmpty().MaximumLength(40)
-            .Must((x, code) => x.Owner is not null && Reasons.For(x.Owner.Role).Any(r => r.Code == code && (!r.OrderRequired || x.OrderId.HasValue)));
+            .Matches(@"\A[a-z0-9_]+\z");
         RuleFor(x => x.AttachmentIds).Empty();
         RuleFor(x => x.Text).NotEmpty().MaximumLength(1000);
     }
@@ -117,10 +117,13 @@ public sealed class SendMessageHandler(ISupportStore store, TimeProvider clock) 
 }
 
 public sealed class CreateTicketHandler(ISupportStore store, TimeProvider clock, IOrderPaymentView orders,
-    IRestaurantCatalog catalog, IOrderDispatchInfo dispatch, ICourierOrderAccess courier) : ICommandHandler<CreateTicketCommand, Result<TicketDto>>
+    IRestaurantCatalog catalog, IOrderDispatchInfo dispatch, ICourierOrderAccess courier, ISupportSettings settings) : ICommandHandler<CreateTicketCommand, Result<TicketDto>>
 {
     public async ValueTask<Result<TicketDto>> Handle(CreateTicketCommand request, CancellationToken cancellationToken)
     {
+        var options = await settings.ReadAsync(cancellationToken);
+        if (!options.Reasons[request.Owner.Role].Any(r => r.Active && r.Code == request.ReasonCode && (!r.OrderRequired || request.OrderId.HasValue)))
+            return CommonErrors.Validation(new Dictionary<string, string[]> { ["reasonCode"] = ["Invalid ticket reason."] });
         Guid? cityId = null;
         string? number = null;
         var active = false;

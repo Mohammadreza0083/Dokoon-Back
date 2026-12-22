@@ -258,6 +258,37 @@ namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
                     b.ToTable("ticket_message", "support");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Support.Infrastructure.SupportRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_revisions");
+
+                    b.ToTable("revisions", "support");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Support.Domain.TicketMessage", b =>
                 {
                     b.HasOne("Dokoon.Modules.Support.Domain.Ticket", null)

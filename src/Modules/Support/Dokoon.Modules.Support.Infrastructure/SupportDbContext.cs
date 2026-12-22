@@ -9,6 +9,7 @@ namespace Dokoon.Modules.Support.Infrastructure;
 public sealed class SupportDbContext(DbContextOptions<SupportDbContext> options) : ModuleDbContext(options, SchemaName)
 {
     public const string SchemaName = "support";
+    public DbSet<SupportRevision> Revisions => Set<SupportRevision>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<PartnerRequest> Applications => Set<PartnerRequest>();
     public DbSet<CourierConsent> Consents => Set<CourierConsent>();
