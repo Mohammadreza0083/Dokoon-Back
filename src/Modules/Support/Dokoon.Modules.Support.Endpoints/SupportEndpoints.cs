@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
+using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Support.Application;
 using Mediator;
@@ -42,7 +43,8 @@ internal static class SupportEndpoints
     {
         group.MapGet("/reasons", async (ISender sender, CancellationToken ct)
                 => (await sender.Send(new ReasonsQuery(role), ct)).ToHttpResult(TypedResults.Ok))
-            .WithSummary("List ticket reasons").Produces<ReasonDto[]>();
+            .WithSummary("List ticket reasons").Produces<ReasonDto[]>()
+            .ExemptFromPaging("The role-specific ticket reason picker returns the complete bounded list.");
         group.MapGet("/tickets", async (string? cursor, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ListTicketsQuery(new(AccessClaims.UserIdOf(user), role), cursor), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("List owned tickets").Produces<TicketPage>();
