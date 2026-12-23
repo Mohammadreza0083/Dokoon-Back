@@ -274,6 +274,19 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("courier_user_id");
 
+                    b.Property<string>("CustomerChoice")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("customer_choice");
+
+                    b.Property<DateTimeOffset?>("CustomerChoiceAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("customer_choice_at");
+
+                    b.Property<Guid?>("CustomerChoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_choice_id");
+
                     b.Property<DateTimeOffset?>("DeliveredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("delivered_at");

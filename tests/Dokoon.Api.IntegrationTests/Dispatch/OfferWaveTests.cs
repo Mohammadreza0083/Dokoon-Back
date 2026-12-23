@@ -179,6 +179,41 @@ public sealed class OfferWaveTests(ApiStackFixture fx) : IClassFixture<ApiStackF
         (await OrderingTestData.JsonAsync(detail, Ct)).GetProperty("dispatch").GetProperty("state")
             .GetString().ShouldBe("NOT_FOUND");
     }
+
+    [Fact]
+    public async Task Courier_acceptance_and_customer_pickup_claim_cannot_both_win()
+    {
+        using var order = await _data.PrepareAsync();
+        using var courier = await _data.OnlineCourierAsync(order);
+        await DispatchOfferTestData.ReadyAsync(order);
+        var offer = await DispatchOfferTestData.WaitForOfferAsync(courier.Client);
+        await _data.SetSearchExhaustedAsync(order.Id);
+
+        var key = Ids.New().ToString();
+        var responses = await Task.WhenAll(
+            DispatchOfferTestData.AcceptAsync(courier.Client, offer.GetProperty("id").GetGuid()),
+            DispatchOfferTestData.ChoosePickupAsync(order, key));
+        using var acceptance = responses[0];
+        using var pickup = responses[1];
+        if (acceptance.IsSuccessStatusCode)
+        {
+            pickup.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await OrderingTestData.JsonAsync(pickup, Ct)).GetProperty("code").GetString().ShouldBe("COURIER_FOUND");
+            (await _data.AssignedCourierAsync(order.Id)).ShouldBe(courier.Id);
+            (await _data.DispatchEventCountAsync<NoCourierChoiceClaimed>(order.Id)).ShouldBe(0);
+        }
+        else
+        {
+            acceptance.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            pickup.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var result = await OrderingTestData.JsonAsync(pickup, Ct);
+            result.GetProperty("fulfillmentType").GetString().ShouldBe("PICKUP");
+            result.GetProperty("totals").GetProperty("fee").GetInt64().ShouldBe(0);
+            using var replay = await DispatchOfferTestData.ChoosePickupAsync(order, key);
+            replay.StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await _data.DispatchEventCountAsync<NoCourierChoiceClaimed>(order.Id)).ShouldBe(1);
+        }
+    }
 }
 
 internal sealed class DispatchOfferTestData(ApiStackFixture fx)
@@ -290,6 +325,16 @@ internal sealed class DispatchOfferTestData(ApiStackFixture fx)
     internal static Task<HttpResponseMessage> AcceptAsync(HttpClient courier, Guid offerId)
         => courier.PostAsync($"{OffersPath}/{offerId}/accept", null, Ct);
 
+    internal static async Task<HttpResponseMessage> ChoosePickupAsync(OrderSession order, string key)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/orders/{order.Id}/no-courier-choice")
+        {
+            Content = JsonContent.Create(new { choice = "PICKUP" }),
+        };
+        request.Headers.Add("Idempotency-Key", key);
+        return await order.Checkout.Customer.SendAsync(request, Ct);
+    }
+
     internal static async Task EventuallyAsync(Func<Task<bool>> condition)
     {
         var elapsed = Stopwatch.StartNew();
@@ -353,6 +398,14 @@ internal sealed class DispatchOfferTestData(ApiStackFixture fx)
         await using var db = OrderingDbContext.Create(fx.AppConnection);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE ordering.orders SET courier_mode = {provider} WHERE id = {orderId}
+            """, Ct);
+    }
+
+    internal async Task SetSearchExhaustedAsync(Guid orderId)
+    {
+        await using var db = OrderingDbContext.Create(fx.AppConnection);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dispatch.delivery_jobs SET first_cycle_exhausted_at = search_started_at WHERE order_id = {orderId}
             """, Ct);
     }
 

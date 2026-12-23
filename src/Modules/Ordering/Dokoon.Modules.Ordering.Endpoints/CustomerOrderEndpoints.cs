@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Dokoon.Modules.Ordering.Endpoints;
 
+internal sealed record NoCourierChoiceInput(string? Choice);
 internal sealed record CancelOrderInput(string ReasonId, string? Text = null);
 internal sealed record RateOrderInput(int RestaurantStars, int? CourierStars = null, string? Text = null);
 internal sealed record ReportOrderInput(string TypeId, string Text, IReadOnlyList<Guid>? PhotoUploadIds = null);
@@ -46,6 +47,20 @@ internal static class CustomerOrderEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        orders.MapPost("/{id:guid}/no-courier-choice", async (Guid id, NoCourierChoiceInput input,
+                ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new ChooseNoCourier(id, AccessClaims.UserIdOf(user), input.Choice), ct)).ToHttpResult(TypedResults.Ok))
+            .RequireIdempotencyKey()
+            .WithSummary("Act on the order after the courier search fails")
+            .Produces<CustomerOrderDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         orders.MapPost("/{id:guid}/cancel", async (Guid id, CancelOrderInput body, ClaimsPrincipal user, ISender sender,
                     CancellationToken ct)

@@ -73,6 +73,7 @@ public sealed class DispatchModule : IModule
         services.AddScoped<OrderDispatchAdminView>();
         services.AddScoped<IOrderDispatchAdminView>(sp => sp.GetRequiredService<OrderDispatchAdminView>());
         services.AddScoped<IOrderDispatchSearchReader>(sp => sp.GetRequiredService<OrderDispatchAdminView>());
+        services.AddScoped<INoCourierChoiceLedger, NoCourierChoiceLedger>();
         services.AddScoped<IOrderManualDispatch, OrderManualDispatch>();
 
         services.AddScoped<OrderEventConsumers>();

@@ -43,6 +43,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.PaymentStatus).HasMaxLength(16).IsRequired();
         builder.Property(x => x.Note).HasMaxLength(300);
         builder.Property(x => x.CancelReasonId).HasMaxLength(64);
+        builder.Property(x => x.NoCourierChoice).HasMaxLength(16);
         builder.Property(x => x.CancelText).HasMaxLength(300);
         builder.Property(x => x.RejectReasonId).HasMaxLength(64);
         builder.Property(x => x.RejectReasonLabel).HasMaxLength(120);

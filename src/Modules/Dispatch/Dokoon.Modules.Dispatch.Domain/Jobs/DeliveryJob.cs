@@ -42,6 +42,9 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     public DateTimeOffset? SearchStartedAt { get; private set; }
     public DateTimeOffset? WaveEndsAt { get; private set; }
     public DateTimeOffset? FirstCycleExhaustedAt { get; private set; }
+    public string? CustomerChoice { get; private set; }
+    public Guid? CustomerChoiceId { get; private set; }
+    public DateTimeOffset? CustomerChoiceAt { get; private set; }
 
     /// <summary>EF materializes the persisted offers here so wave and accept rules see them.</summary>
     public ICollection<DeliveryOffer> Offers => _offers;
@@ -223,6 +226,42 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         }
 
         return revoked;
+    }
+
+    public Result<NoCourierChoiceDecision> SelectNoCourierChoice(string choice, DateTimeOffset now)
+    {
+        if (CustomerChoice == choice && CustomerChoiceId is { } priorId && CustomerChoiceAt is { } priorAt
+            && (choice != "WAIT" || Status == JobStatus.Offering))
+        {
+            return new NoCourierChoiceDecision(priorId, OrderId, choice, priorAt);
+        }
+
+        if (FirstCycleExhaustedAt is null || choice is not ("WAIT" or "PICKUP" or "CANCEL"))
+        {
+            return new Error("INVALID_TRANSITION", "The order has no failed courier search.", ErrorKind.Conflict);
+        }
+
+        if (Status == JobStatus.Assigned && Stage is DeliveryStage.ToRest or DeliveryStage.Pickup)
+        {
+            return new Error("COURIER_FOUND", "A courier already accepted this delivery.", ErrorKind.Conflict);
+        }
+
+        if (Status != JobStatus.Offering)
+        {
+            return new Error("INVALID_TRANSITION", "The delivery cannot change its courier search.", ErrorKind.Conflict);
+        }
+
+        var id = Ids.New();
+        CustomerChoice = choice;
+        CustomerChoiceId = id;
+        CustomerChoiceAt = now;
+        if (choice != "WAIT")
+        {
+            Cancel(now);
+            Raise(new NoCourierChoiceClaimed(id, now, OrderId, choice));
+        }
+
+        return new NoCourierChoiceDecision(id, OrderId, choice, now);
     }
 
     public void Cancel(DateTimeOffset now)

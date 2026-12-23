@@ -72,7 +72,7 @@ public sealed class GetCustomerOrderQueryValidator : AbstractValidator<GetCustom
     }
 }
 
-public sealed class GetCustomerOrderHandler(ICustomerOrderStore orders, IRestaurantCards cards, IOrderDispatchSearchReader dispatch)
+public sealed class GetCustomerOrderHandler(ICustomerOrderStore orders, IRestaurantCards cards, IOrderDispatchSearchReader dispatch, IRestaurantCatalog catalog)
     : IQueryHandler<GetCustomerOrderQuery, Result<CustomerOrderDto>>
 {
     public async ValueTask<Result<CustomerOrderDto>> Handle(GetCustomerOrderQuery query, CancellationToken cancellationToken)
@@ -87,7 +87,8 @@ public sealed class GetCustomerOrderHandler(ICustomerOrderStore orders, IRestaur
         var byRestaurant = await cards.CardsAsync([order.RestaurantId], null, query.UserId, cancellationToken);
         var searches = ListCustomerOrdersHandler.IsDokoonDelivery(order)
             ? await dispatch.GetSearchesAsync([order.Id], cancellationToken) : null;
-        return order.ToDto(ListCustomerOrdersHandler.Card(byRestaurant, order), searches?.GetValueOrDefault(order.Id));
+        return order.ToDto(ListCustomerOrdersHandler.Card(byRestaurant, order), searches?.GetValueOrDefault(order.Id),
+            await CustomerOrderMapping.PickupAsync(order, catalog, cancellationToken));
     }
 }
 

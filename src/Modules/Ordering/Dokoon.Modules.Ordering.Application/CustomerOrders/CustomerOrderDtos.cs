@@ -16,7 +16,10 @@ public sealed record CustomerOrderDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
     public string? CourierMode { get; init; }
     public CustomerOrderCourierDto? Courier { get; init; }
-    public OrderDispatchSearch? Dispatch { get; init; }
+    public string FulfillmentType { get; init; } = "DELIVERY";
+    public string? DeliveryProvider { get; init; }
+    public CustomerDispatchDto? Dispatch { get; init; }
+    public CustomerPickupDto? Pickup { get; init; }
     public IReadOnlyList<CustomerOrderLineDto> Lines { get; init; } = [];
     public CustomerOrderAddressDto? Address { get; init; } = new();
     public CustomerOrderRecipientDto Recipient { get; init; } = new();
@@ -61,7 +64,35 @@ public sealed record CustomerOrderChangeDto(Guid Id, string Status, int Step, bo
 
 public static class CustomerOrderMapping
 {
-    public static CustomerOrderDto ToDto(this Order order, RestaurantCardDto restaurant, OrderDispatchSearch? dispatch = null)
+    private static readonly IReadOnlyList<string> NoCourierOptions = Array.AsReadOnly<string>(["WAIT", "PICKUP", "CANCEL"]);
+
+    private static CustomerDispatchDto? Search(Order order, OrderDispatchSearch? dispatch)
+    {
+        if (dispatch is null || order.Fulfillment != Order.Delivery || order.CourierMode != Order.CourierDokoon)
+        {
+            return null;
+        }
+
+        bool offerOptions = dispatch.State == "NOT_FOUND" && dispatch.CustomerChoice is null && !order.Status.IsTerminal();
+        return new CustomerDispatchDto(dispatch.State, dispatch.StartedAt, offerOptions ? NoCourierOptions : null,
+            offerOptions ? order.DeliveryFee : null);
+    }
+
+    public static async Task<CustomerPickupDto?> PickupAsync(Order order, IRestaurantCatalog catalog, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        if (order.Fulfillment != Order.Pickup)
+        {
+            return null;
+        }
+
+        var info = await catalog.OrderInfoAsync(order.RestaurantId, ct);
+        return info is null ? null : new CustomerPickupDto(info.Address,
+            new CustomerOrderLocationDto(info.Location.Lat, info.Location.Lng), info.Phone);
+    }
+
+    public static CustomerOrderDto ToDto(this Order order, RestaurantCardDto restaurant, OrderDispatchSearch? dispatch = null,
+        CustomerPickupDto? pickup = null)
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(restaurant);
@@ -69,12 +100,20 @@ public static class CustomerOrderMapping
         {
             Id = order.Id,
             Number = order.Number,
-            Status = order.Status.ToContract(),
+            Status = order.NoCourierChoice == "CANCEL" ? "CANCELLED" : order.Status.ToContract(),
             Step = order.Step,
             Restaurant = restaurant,
             Fulfillment = order.Fulfillment,
             CourierMode = order.CourierMode,
-            Dispatch = order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon ? dispatch : null,
+            FulfillmentType = order.Fulfillment.ToUpperInvariant(),
+            DeliveryProvider = order.CourierMode switch
+            {
+                Order.CourierDokoon => "DOKOON",
+                Order.CourierOwn => "RESTAURANT",
+                _ => null,
+            },
+            Dispatch = Search(order, dispatch),
+            Pickup = pickup,
             Courier = order.CourierUserId is null
                 ? null
                 : new CustomerOrderCourierDto(order.CourierName ?? string.Empty, order.CourierPhone ?? string.Empty),
@@ -114,5 +153,11 @@ public static class CustomerOrderMapping
             CanCancel: change.Status == OrderStatus.Placed);
     }
 }
+
+public sealed record CustomerDispatchDto(string State, DateTimeOffset StartedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Options,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? DeliveryFeeRefund);
+
+public sealed record CustomerPickupDto(string Address, CustomerOrderLocationDto Location, string? RestaurantPhone);
 
 public sealed record CustomerOrderCourierDto(string Name, string Phone);
