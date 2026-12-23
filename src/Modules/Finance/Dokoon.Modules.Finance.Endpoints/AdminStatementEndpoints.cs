@@ -51,7 +51,7 @@ internal static class AdminStatementEndpoints
                 ClaimsPrincipal user, ISender sender, CancellationToken ct)
             => (await sender.Send(new FreezeRestaurantStatementCommand(AccessClaims.UserIdOf(user), restaurantId, body.CityId,
                 body.Reason, body.Password), ct)).ToHttpResult(TypedResults.Ok))
-            .AcceptIdempotencyKey()
+            .RequireIdempotencyKey()
             .Produces<FrozenStatementDto>()
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -59,7 +59,7 @@ internal static class AdminStatementEndpoints
         group.MapPost("/{id:guid}/copy", async (Guid id, CopyInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
             => (await sender.Send(new CopySettlementFieldCommand(AccessClaims.UserIdOf(user), id, body.Field), ct))
                 .ToHttpResult(TypedResults.Ok))
-            .AcceptIdempotencyKey()
+            .RequireIdempotencyKey()
             .Produces<SettlementCopyDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -67,7 +67,7 @@ internal static class AdminStatementEndpoints
         group.MapPost("/{id:guid}/payout", async (Guid id, PayoutInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
             => (await sender.Send(new ConfirmRestaurantStatementPaidCommand(AccessClaims.UserIdOf(user), id, body.Reason, body.Password),
                 ct)).ToHttpResult(TypedResults.Ok))
-            .AcceptIdempotencyKey()
+            .RequireIdempotencyKey()
             .Produces<FrozenStatementDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)

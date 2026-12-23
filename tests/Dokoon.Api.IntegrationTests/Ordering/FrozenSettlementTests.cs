@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dokoon.Api.IntegrationTests.Ordering;
@@ -26,6 +27,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         });
         using var admin = host.Client();
         admin.DefaultRequestHeaders.Authorization = identity.DefaultRequestHeaders.Authorization;
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
         var finalize = $"/v1/admin/settlements/restaurants/{data.Restaurant.Id}/finalize";
         using var frozen = await admin.PostAsJsonAsync(finalize,
             new { cityId = data.Restaurant.CityId, reason = "Confirm the closed order set", password = "synthetic fixture value" }, ct);
@@ -39,12 +41,19 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         await CompleteCashOrderAsync(data, ct);
         var payoutPath = $"/v1/admin/settlements/{id}/payout";
         var input = new { reason = "Bank transfer verified", password = "synthetic fixture value" };
+        admin.DefaultRequestHeaders.Remove("Idempotency-Key");
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
         using var payout = await admin.PostAsJsonAsync(payoutPath, input, ct);
         payout.EnsureSuccessStatusCode();
         var paid = await OrderingTestData.JsonAsync(payout, ct);
         paid.GetProperty("net").GetInt64().ShouldBe(original);
         paid.GetProperty("status").GetString().ShouldBe("PAID");
 
+        using var replay = await admin.PostAsJsonAsync(payoutPath, input, ct);
+        replay.EnsureSuccessStatusCode();
+        (await OrderingTestData.JsonAsync(replay, ct)).GetProperty("net").GetInt64().ShouldBe(original);
+        admin.DefaultRequestHeaders.Remove("Idempotency-Key");
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
         using var repeat = await admin.PostAsJsonAsync(payoutPath, input, ct);
         await OrderingTestData.ErrorAsync(repeat, HttpStatusCode.Conflict, "ALREADY_RECORDED", ct);
         var restaurantStatement = await manager.GetFromJsonAsync<JsonElement>($"/v1/r/settlements/{id}", ct);
