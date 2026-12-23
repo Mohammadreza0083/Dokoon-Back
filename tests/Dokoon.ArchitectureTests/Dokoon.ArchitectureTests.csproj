@@ -16,10 +16,14 @@
     <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Endpoints/Dokoon.Modules.Reviews.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Infrastructure/Dokoon.Modules.Reviews.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Application/Dokoon.Modules.Notifications.Application.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Support/Dokoon.Modules.Support.Application/Dokoon.Modules.Support.Application.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Contracts/Dokoon.Modules.Notifications.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Domain/Dokoon.Modules.Notifications.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Support/Dokoon.Modules.Support.Domain/Dokoon.Modules.Support.Domain.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Endpoints/Dokoon.Modules.Notifications.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Support/Dokoon.Modules.Support.Endpoints/Dokoon.Modules.Support.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Infrastructure/Dokoon.Modules.Notifications.Infrastructure.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Support/Dokoon.Modules.Support.Infrastructure/Dokoon.Modules.Support.Infrastructure.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Application/Dokoon.Modules.Payments.Application.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Contracts/Dokoon.Modules.Payments.Contracts.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Domain/Dokoon.Modules.Payments.Domain.csproj" />

@@ -32,6 +32,7 @@ public sealed class AnonymousAllowListTests
         ["GET /v1/search/suggestions"] = "public search suggestions before sign-in",
         ["GET /v1/app/config"] = "app start-up configuration",
         ["GET /v1/content/{key}"] = "public static pages",
+        ["POST /v1/partner-requests"] = "rate-limited partner application before sign-in",
         ["GET /v1/support/info"] = "support contact before sign-in",
         ["GET /v1/r/stream"] = "ticket-authenticated WebSocket",
         ["GET /v1/payments/callback/{provider}"] = "payment gateway return; verified server-side with the gateway before any state change",

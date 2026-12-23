@@ -56,6 +56,7 @@ public sealed class DispatchModule : IModule
                 CourierStreamAuthentication.SchemeName, null);
         services.AddScoped<ICourierPresenceStore, CourierPresenceStore>();
         services.AddScoped<IDashboardCourierPresence, DashboardCourierPresence>();
+        services.AddScoped<Dokoon.Modules.Dispatch.Contracts.ICourierOrderAccess, CourierOrderAccess>();
         services.AddScoped<DeliveryJobStore>();
         services.AddScoped<IDeliveryJobStore>(sp => sp.GetRequiredService<DeliveryJobStore>());
         services.AddScoped<INearbyCouriers, NearbyCouriers>();
