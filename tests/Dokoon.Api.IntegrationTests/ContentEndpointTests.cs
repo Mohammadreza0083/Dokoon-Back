@@ -70,6 +70,9 @@ public sealed class ContentEndpointTests(ApiStackFixture fx) : IClassFixture<Api
         body.GetProperty("contacts").ValueKind.ShouldBe(JsonValueKind.Array);
         body.GetProperty("faqs").ValueKind.ShouldBe(JsonValueKind.Array);
         body.GetProperty("socials").ValueKind.ShouldBe(JsonValueKind.Array);
+        body.GetProperty("activeOrderGraceMinutes").GetInt32().ShouldBeGreaterThanOrEqualTo(0);
+        body.GetProperty("attachments").GetProperty("maxCount").ValueKind.ShouldBe(JsonValueKind.Number);
+        body.TryGetProperty("restaurantPriorityPhone", out _).ShouldBeFalse();
     }
 
     [Fact]

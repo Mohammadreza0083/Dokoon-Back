@@ -48,10 +48,10 @@ public sealed class GetContentPageQueryHandler(IContentReadStore store) : IQuery
 
 public sealed record GetSupportInfoQuery : IQuery<Result<SupportInfoView>>;
 
-public sealed class GetSupportInfoQueryHandler(IContentReadStore store) : IQueryHandler<GetSupportInfoQuery, Result<SupportInfoView>>
+public sealed class GetSupportInfoQueryHandler(IContentReadStore store, Contracts.IPublicSupportSettings settings) : IQueryHandler<GetSupportInfoQuery, Result<SupportInfoView>>
 {
     public async ValueTask<Result<SupportInfoView>> Handle(GetSupportInfoQuery query, CancellationToken cancellationToken)
-        => await store.GetSupportInfoAsync(cancellationToken);
+        => (await store.GetSupportInfoAsync(cancellationToken)) with { Settings = await settings.GetAsync(cancellationToken) };
 }
 
 public sealed record GetDocTypesQuery(PartnerAudience Audience) : IQuery<Result<IReadOnlyList<DocTypeView>>>;
