@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(SupportDbContext))]
-    [Migration("20261222034810_MessageAttachments")]
+    [Migration("20261223012336_MessageAttachments")]
     partial class MessageAttachments
     {
         /// <inheritdoc />
@@ -233,6 +233,15 @@ namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.PrimitiveCollection<Guid[]>("AttachmentIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("attachment_ids");
+
+                    b.Property<Guid?>("AttachmentOwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attachment_owner_id");
 
                     b.Property<string>("Author")
                         .IsRequired()

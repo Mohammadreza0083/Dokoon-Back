@@ -231,6 +231,15 @@ namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.PrimitiveCollection<Guid[]>("AttachmentIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("attachment_ids");
+
+                    b.Property<Guid?>("AttachmentOwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attachment_owner_id");
+
                     b.Property<string>("Author")
                         .IsRequired()
                         .HasColumnType("text")
