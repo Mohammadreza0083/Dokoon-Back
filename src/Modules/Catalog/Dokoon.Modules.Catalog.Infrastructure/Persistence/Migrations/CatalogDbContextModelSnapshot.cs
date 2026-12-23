@@ -160,6 +160,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("description");
 
+                    b.Property<long>("FoodRatingRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("food_rating_revision");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -169,10 +173,6 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PendingPhotoUploadId")
                         .HasColumnType("uuid")
                         .HasColumnName("pending_photo_upload_id");
-
-                    b.Property<long>("FoodRatingRevision")
-                        .HasColumnType("bigint")
-                        .HasColumnName("food_rating_revision");
 
                     b.Property<string>("PhotoRejectReason")
                         .HasMaxLength(200)
@@ -184,6 +184,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("photo_status");
+
+                    b.Property<DateTimeOffset?>("PhotoSubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("photo_submitted_at");
 
                     b.Property<string>("PhotoUrl")
                         .HasColumnType("text")
@@ -204,6 +208,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<int>("ReviewCount")
                         .HasColumnType("integer")
                         .HasColumnName("review_count");
+
+                    b.Property<Guid?>("ReviewedPhotoUploadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_photo_upload_id");
 
                     b.Property<string>("SearchText")
                         .IsRequired()
@@ -297,6 +305,11 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("commission_percent");
 
+                    b.Property<decimal?>("CommissionRateOverride")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)")
+                        .HasColumnName("commission_rate_override");
+
                     b.Property<Guid?>("CoverUploadId")
                         .HasColumnType("uuid")
                         .HasColumnName("cover_upload_id");
@@ -308,6 +321,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<long?>("DebtCapOverride")
+                        .HasColumnType("bigint")
+                        .HasColumnName("debt_cap_override");
 
                     b.Property<string>("DefaultCourier")
                         .IsRequired()
@@ -332,6 +349,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<int>("EtaMin")
                         .HasColumnType("integer")
                         .HasColumnName("eta_min");
+
+                    b.Property<DateTimeOffset?>("ForcedClosedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("forced_closed_until");
 
                     b.Property<bool>("IsOpenSwitch")
                         .HasColumnType("boolean")

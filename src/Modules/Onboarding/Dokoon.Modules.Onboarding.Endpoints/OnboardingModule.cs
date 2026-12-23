@@ -31,6 +31,7 @@ public sealed class OnboardingModule : IModule
             typeof(OnboardingDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OnboardingDbContext>(sp.GetRequiredService<OnboardingDbContext>()));
         services.AddScoped<IRestaurantApplications, RestaurantApplications>();
+        services.AddScoped<IAdminRestaurantApplications, AdminRestaurantApplications>();
         services.AddScoped<IPartnerDocuments, PartnerDocuments>();
         services.AddScoped<ICouriers, Couriers>();
         services.AddScoped<IFleets, Fleets>();
@@ -56,5 +57,6 @@ public sealed class OnboardingModule : IModule
     {
         OnboardingEndpoints.Map(v1);
         AdminCourierEndpoints.Map(v1);
+        AdminRegistrationEndpoints.Map(v1);
     }
 }

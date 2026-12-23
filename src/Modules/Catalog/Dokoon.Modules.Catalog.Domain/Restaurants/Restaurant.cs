@@ -54,6 +54,7 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
     /// <summary>The manual switch of PUT /r/open; weekly hours are separate.</summary>
     public bool IsOpenSwitch { get; private set; }
+    public DateTimeOffset? ForcedClosedUntil { get; private set; }
 
     public bool AllowCash { get; private set; }
     public bool AllowExtras { get; private set; }
@@ -68,6 +69,8 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
     public long MinOrder { get; private set; }
     public decimal CommissionPercent { get; private set; }
+    public decimal? CommissionRateOverride { get; private set; }
+    public long? DebtCapOverride { get; private set; }
     public double Rating { get; private set; }
     public int ReviewCount { get; private set; }
     public Guid? CoverUploadId { get; private set; }
@@ -164,6 +167,17 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
     public void SetOpenSwitch(bool open) => IsOpenSwitch = open;
 
+    public Result ForceClose(DateTimeOffset until, DateTimeOffset now)
+    {
+        if (until <= now)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        ForcedClosedUntil = until.ToUniversalTime();
+        return Result.Success();
+    }
+
     public void SetSchedule(WeeklySchedule schedule) => Schedule = schedule ?? throw new ArgumentNullException(nameof(schedule));
 
     /// <returns><c>ETA_INVALID</c> unless 5 &lt;= etaMin &lt;= etaMax &lt;= 120; a bad courier is a bad request.</returns>
@@ -224,6 +238,20 @@ public sealed class Restaurant : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    public Result SetFinanceOverrides(decimal? commissionRate, long? debtCap)
+    {
+        if (commissionRate is { } rate && (rate is < 0 or > 100 || decimal.Round(rate, 1) != rate)
+            || debtCap < 0)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        CommissionRateOverride = commissionRate;
+        DebtCapOverride = debtCap;
+        CommissionPercent = commissionRate ?? DefaultCommissionPercent;
+        return Result.Success();
+    }
+
     /// <summary>Kept by the reviews module (E9).</summary>
     // TDD skeleton (E6)
     public void AddRating(int stars)
@@ -255,11 +283,24 @@ public sealed class Restaurant : AggregateRoot<Guid>
     }
 
     /// <summary>Visible, switch on, and inside the weekly hours (Tehran time).</summary>
-    public bool IsOpenAt(DateTimeOffset utc) => IsVisibleToCustomers && IsOpenSwitch && Schedule.IsOpenAt(utc, CatalogTime.Tehran);
+    public bool IsOpenAt(DateTimeOffset utc) => IsVisibleToCustomers && IsOpenSwitch
+        && (ForcedClosedUntil is null || ForcedClosedUntil <= utc) && Schedule.IsOpenAt(utc, CatalogTime.Tehran);
 
     /// <summary>Null while open, for a hidden restaurant, or when no day is open.</summary>
     public DateTimeOffset? OpensNextAfter(DateTimeOffset utc)
-        => IsVisibleToCustomers && IsOpenSwitch && !IsOpenAt(utc) ? Schedule.NextOpeningAfter(utc, CatalogTime.Tehran) : null;
+    {
+        if (!IsVisibleToCustomers || !IsOpenSwitch || IsOpenAt(utc))
+        {
+            return null;
+        }
+
+        if (ForcedClosedUntil is { } until && until > utc)
+        {
+            return Schedule.IsOpenAt(until, CatalogTime.Tehran) ? until : Schedule.NextOpeningAfter(until, CatalogTime.Tehran);
+        }
+
+        return Schedule.NextOpeningAfter(utc, CatalogTime.Tehran);
+    }
 }
 
 /// <summary>One cuisine classification of a restaurant.</summary>
