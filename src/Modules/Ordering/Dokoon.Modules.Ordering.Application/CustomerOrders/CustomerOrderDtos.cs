@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
 
 namespace Dokoon.Modules.Ordering.Application.CustomerOrders;
@@ -15,6 +16,7 @@ public sealed record CustomerOrderDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
     public string? CourierMode { get; init; }
     public CustomerOrderCourierDto? Courier { get; init; }
+    public OrderDispatchSearch? Dispatch { get; init; }
     public IReadOnlyList<CustomerOrderLineDto> Lines { get; init; } = [];
     public CustomerOrderAddressDto? Address { get; init; } = new();
     public CustomerOrderRecipientDto Recipient { get; init; } = new();
@@ -59,7 +61,7 @@ public sealed record CustomerOrderChangeDto(Guid Id, string Status, int Step, bo
 
 public static class CustomerOrderMapping
 {
-    public static CustomerOrderDto ToDto(this Order order, RestaurantCardDto restaurant)
+    public static CustomerOrderDto ToDto(this Order order, RestaurantCardDto restaurant, OrderDispatchSearch? dispatch = null)
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(restaurant);
@@ -72,6 +74,7 @@ public static class CustomerOrderMapping
             Restaurant = restaurant,
             Fulfillment = order.Fulfillment,
             CourierMode = order.CourierMode,
+            Dispatch = order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon ? dispatch : null,
             Courier = order.CourierUserId is null
                 ? null
                 : new CustomerOrderCourierDto(order.CourierName ?? string.Empty, order.CourierPhone ?? string.Empty),

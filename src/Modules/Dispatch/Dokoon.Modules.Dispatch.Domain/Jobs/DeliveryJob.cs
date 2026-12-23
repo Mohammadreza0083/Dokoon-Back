@@ -37,6 +37,11 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     public DateTimeOffset? DeliveredAt { get; private set; }
     public DateTimeOffset? CanceledAt { get; private set; }
     public DateTimeOffset? StuckReportedAt { get; private set; }
+    public Guid? DispatchCityId { get; private set; }
+    public DateTimeOffset? SearchDueAt { get; private set; }
+    public DateTimeOffset? SearchStartedAt { get; private set; }
+    public DateTimeOffset? WaveEndsAt { get; private set; }
+    public DateTimeOffset? FirstCycleExhaustedAt { get; private set; }
 
     /// <summary>EF materializes the persisted offers here so wave and accept rules see them.</summary>
     public ICollection<DeliveryOffer> Offers => _offers;
@@ -77,6 +82,72 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
             var offer = DeliveryOffer.Create(Id, courierUserId, Wave, now, ttl);
             _offers.Add(offer);
             created.Add(offer);
+        }
+
+        return created;
+    }
+
+    public void ScheduleSearch(Guid cityId, DateTimeOffset dueAt)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(cityId, Guid.Empty);
+        DispatchCityId ??= cityId;
+        if (Status == JobStatus.Offering && SearchStartedAt is null)
+        {
+            SearchDueAt = dueAt;
+        }
+    }
+
+    public ActiveCourierWave? BeginWave(DateTimeOffset now, DispatchWavePolicy policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (Status != JobStatus.Offering || SearchDueAt is not { } due || now < due)
+        {
+            return null;
+        }
+
+        if (Wave > 0 && SearchStartedAt is null)
+        {
+            SearchStartedAt = OpenedAt;
+            WaveEndsAt = _offers.Select(offer => (DateTimeOffset?)offer.ExpiresAt).Max();
+        }
+
+        if (WaveEndsAt is { } end && now < end)
+        {
+            return null;
+        }
+
+        bool repeating = Wave >= policy.Waves.Count;
+        if (repeating)
+        {
+            FirstCycleExhaustedAt ??= WaveEndsAt ?? now;
+        }
+
+        var next = repeating ? new DispatchWaveRule(null, policy.RepeatSeconds) : policy.Waves[Wave];
+        Wave++;
+        SearchStartedAt ??= now;
+        var expiresAt = now.AddSeconds(next.Seconds);
+        WaveEndsAt = expiresAt;
+        return new ActiveCourierWave(next.RadiusKm, expiresAt);
+    }
+
+    public IReadOnlyList<DeliveryOffer> OfferInCurrentWave(IReadOnlyList<Guid> courierUserIds, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(courierUserIds);
+        if (Status != JobStatus.Offering || WaveEndsAt is not { } end || end <= now)
+        {
+            return [];
+        }
+
+        var offeredThisWave = _offers.Where(offer => offer.Wave == Wave).Select(offer => offer.CourierUserId).ToHashSet();
+        var created = new List<DeliveryOffer>();
+        foreach (var courier in courierUserIds)
+        {
+            if (courier != Guid.Empty && offeredThisWave.Add(courier))
+            {
+                var offer = DeliveryOffer.Create(Id, courier, Wave, now, end - now);
+                _offers.Add(offer);
+                created.Add(offer);
+            }
         }
 
         return created;
@@ -279,7 +350,7 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
             return DispatchErrors.WithdrawNotAllowed;
         }
 
-        _offers.SingleOrDefault(offer => offer.CourierUserId == courierUserId && offer.Status == OfferStatus.Accepted)
+        _offers.SingleOrDefault(offer => offer.CourierUserId == courierUserId && offer.Status == OfferStatus.Accepted && offer.WithdrawnAt == null)
             ?.Withdraw(now);
         Status = JobStatus.Offering;
         Stage = null;

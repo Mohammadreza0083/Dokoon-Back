@@ -36,13 +36,13 @@ public sealed class AcceptOfferCommandHandler(
     {
         ArgumentNullException.ThrowIfNull(request);
         var courierUserId = currentUser.UserId;
-        var now = clock.GetUtcNow();
-        var job = await jobs.GetByOfferIdAsync(request.OfferId, cancellationToken);
+        var job = await jobs.LockByOfferIdAsync(request.OfferId, cancellationToken);
         if (job is null)
         {
             return DispatchErrors.OfferUnavailable;
         }
 
+        var now = clock.GetUtcNow();
         var accepted = job.Accept(request.OfferId, courierUserId, now);
         if (accepted.IsFailure)
         {

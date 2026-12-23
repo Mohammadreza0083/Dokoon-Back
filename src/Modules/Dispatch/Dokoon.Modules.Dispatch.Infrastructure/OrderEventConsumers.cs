@@ -12,11 +12,7 @@ using Npgsql;
 
 namespace Dokoon.Modules.Dispatch.Infrastructure;
 
-/// <summary>
-/// Opens a delivery job when the restaurant marks a Dokoon-delivery order ready (owner decision:
-/// the offer starts at ready, not at accept), mirrors every later status, and cancels the job with
-/// its offers when the order is rejected, canceled or expired.
-/// </summary>
+/// <summary>Schedules Dokoon deliveries from preparation and mirrors the order lifecycle.</summary>
 public sealed partial class OrderEventConsumers(
     DeliveryJobStore jobs,
     DispatchDbContext db,
@@ -32,9 +28,6 @@ public sealed partial class OrderEventConsumers(
     IIntegrationEventConsumer<OrderExpired>,
     IIntegrationEventConsumer<DeliveryStageChanged>
 {
-    private const string Delivery = "delivery";
-    private const string CourierDokoon = "dokoon";
-    private const string Ready = "READY";
     private const string Rejected = "REJECTED";
 
     public async Task HandleAsync(OrderStatusChanged integrationEvent, CancellationToken ct)
@@ -42,44 +35,7 @@ public sealed partial class OrderEventConsumers(
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var job = await jobs.LockByOrderIdAsync(integrationEvent.OrderId, ct);
-        if (job is null)
-        {
-            if (integrationEvent.Status != Ready)
-            {
-                return;
-            }
-
-            var order = await orders.GetAsync(integrationEvent.OrderId, ct);
-            if (order is null || order.Fulfillment != Delivery || order.CourierMode != CourierDokoon)
-            {
-                return;
-            }
-
-            job = DeliveryJob.Open(order.OrderId, order.CashOrder, order.DueToman, earnings.EarnFor(order), now);
-            job.MirrorOrderStatus(integrationEvent.Status);
-            jobs.Add(job);
-            var created = await waves.PlanAsync(job, order, ct);
-            try
-            {
-                await jobs.SaveAsync(ct);
-                await transaction.CommitAsync(ct);
-            }
-            catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-            {
-                // Another instance opened the job for the same order first; the next delivery mirrors.
-                LogDuplicate(integrationEvent.OrderId);
-                return;
-            }
-
-            foreach (var (courierUserId, offer) in created)
-            {
-                await notifier.OfferCreatedAsync(courierUserId, offer, ct);
-            }
-
-            return;
-        }
-
-        if (integrationEvent.Status == Rejected && job.Status is not (JobStatus.Canceled or JobStatus.Delivered))
+        if (integrationEvent.Status == Rejected && job is { Status: not (JobStatus.Canceled or JobStatus.Delivered) })
         {
             var pending = await CancelAsync(job, now, ct);
             await transaction.CommitAsync(ct);
@@ -87,10 +43,40 @@ public sealed partial class OrderEventConsumers(
             return;
         }
 
-        var statusChanged = job.OrderStatus != integrationEvent.Status;
-        job.MirrorOrderStatus(integrationEvent.Status);
-        await jobs.SaveAsync(ct);
-        await transaction.CommitAsync(ct);
+        var order = integrationEvent.Status is "ACCEPTED" or "PREPARING" or "READY"
+            ? await orders.GetAsync(integrationEvent.OrderId, ct) : null;
+        if (job is null)
+        {
+            if (order is null || !OfferWaves.IsEligible(order))
+            {
+                return;
+            }
+
+            job = DeliveryJob.Open(order.OrderId, order.CashOrder, order.DueToman, earnings.EarnFor(order), now);
+            jobs.Add(job);
+        }
+
+        string status = order?.Status ?? integrationEvent.Status;
+        bool statusChanged = job.OrderStatus != status;
+        job.MirrorOrderStatus(status);
+        var created = order is not null && job.Status == JobStatus.Offering
+            ? await waves.PlanAsync(job, order, ct) : [];
+        try
+        {
+            await jobs.SaveAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            LogDuplicate(integrationEvent.OrderId);
+            return;
+        }
+
+        foreach (var (courierUserId, offer) in created)
+        {
+            await notifier.OfferCreatedAsync(courierUserId, offer, ct);
+        }
+
         if (statusChanged && job.Status == JobStatus.Assigned)
         {
             await PublishActiveAsync(job.OrderId, job.CourierUserId!.Value, ct);

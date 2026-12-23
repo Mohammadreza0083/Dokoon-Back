@@ -21,6 +21,6 @@ public static class OfferMapping
             OfferEconomics.Minutes(kmToRest, km),
             job.EarnToman,
             job.CashOrder,
-            offer.ExpiresAt);
+            offer.ExpiresAt, offer.Wave);
     }
 }

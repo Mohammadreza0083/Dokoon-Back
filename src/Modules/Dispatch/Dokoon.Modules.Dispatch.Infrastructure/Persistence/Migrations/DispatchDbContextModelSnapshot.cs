@@ -278,6 +278,10 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("delivered_at");
 
+                    b.Property<Guid?>("DispatchCityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dispatch_city_id");
+
                     b.Property<long>("DueToman")
                         .HasColumnType("bigint")
                         .HasColumnName("due_toman");
@@ -285,6 +289,10 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                     b.Property<long>("EarnToman")
                         .HasColumnType("bigint")
                         .HasColumnName("earn_toman");
+
+                    b.Property<DateTimeOffset?>("FirstCycleExhaustedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_cycle_exhausted_at");
 
                     b.Property<Guid?>("FleetId")
                         .HasColumnType("uuid")
@@ -304,6 +312,14 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("order_status");
 
+                    b.Property<DateTimeOffset?>("SearchDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("search_due_at");
+
+                    b.Property<DateTimeOffset?>("SearchStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("search_started_at");
+
                     b.Property<string>("Stage")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
@@ -322,6 +338,10 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                     b.Property<int>("Wave")
                         .HasColumnType("integer")
                         .HasColumnName("wave");
+
+                    b.Property<DateTimeOffset?>("WaveEndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("wave_ends_at");
 
                     b.HasKey("Id")
                         .HasName("pk_delivery_jobs");
@@ -384,12 +404,12 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_delivery_offers");
 
-                    b.HasIndex("JobId", "CourierUserId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_delivery_offers_job_id_courier_user_id");
-
                     b.HasIndex("CourierUserId", "Status", "ExpiresAt")
                         .HasDatabaseName("ix_delivery_offers_courier_user_id_status_expires_at");
+
+                    b.HasIndex("JobId", "CourierUserId", "Wave")
+                        .IsUnique()
+                        .HasDatabaseName("ix_delivery_offers_job_id_courier_user_id_wave");
 
                     b.ToTable("delivery_offers", "dispatch");
                 });
@@ -429,6 +449,45 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Location"), "gist");
 
                     b.ToTable("courier_presence", "dispatch");
+                });
+
+            modelBuilder.Entity("Dokoon.Modules.Dispatch.Infrastructure.Persistence.DispatchWavePolicyRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("PolicyJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("policy_json");
+
+                    b.Property<string>("PreviousPolicyJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("previous_policy_json");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wave_policy_revisions");
+
+                    b.HasIndex("At", "Id")
+                        .HasDatabaseName("ix_wave_policy_revisions_at_id");
+
+                    b.ToTable("wave_policy_revisions", "dispatch");
                 });
 
             modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Finance.CourierSettlementDelivery", b =>

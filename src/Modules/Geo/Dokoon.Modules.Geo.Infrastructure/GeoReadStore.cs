@@ -39,10 +39,35 @@ public sealed class GeoReadStore(GeoDbContext db) : IGeoReadStore, IServiceAreaQ
                 from zone in db.Zones.AsNoTracking()
                 join city in db.Cities.AsNoTracking() on zone.CityId equals city.Id
                 where zone.IsActive && city.IsActive && zone.Area.Covers(at)
-                orderby city.SortOrder, city.Name
+                orderby city.SortOrder, city.Name, city.Id
                 select (Guid?)city.Id)
             .FirstOrDefaultAsync(ct);
         return match;
+    }
+
+    public async Task<IReadOnlyList<int>> IndicesInCityAsync(Guid cityId, IReadOnlyList<GeoPoint> locations, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(locations);
+        if (locations.Count == 0)
+        {
+            return [];
+        }
+
+        var lng = locations.Select(location => location.Lng).ToArray();
+        var lat = locations.Select(location => location.Lat).ToArray();
+        return await db.Database.SqlQuery<int>($"""
+            SELECT (location.ordinality - 1)::integer AS "Value"
+            FROM unnest({lng}, {lat}) WITH ORDINALITY AS location(lng, lat, ordinality)
+            JOIN LATERAL (
+                SELECT city.id
+                FROM geo.service_zones zone
+                JOIN geo.cities city ON city.id = zone.city_id
+                WHERE zone.is_active AND city.is_active
+                  AND ST_Covers(zone.area, ST_SetSRID(ST_MakePoint(location.lng, location.lat), 4326))
+                ORDER BY city.sort_order, city.name, city.id
+                LIMIT 1
+            ) match ON match.id = {cityId}
+            """).ToArrayAsync(ct);
     }
 
     public Task<Guid?> CityAtAsync(GeoPoint point, CancellationToken ct) => FindCityAtAsync(point, ct);
