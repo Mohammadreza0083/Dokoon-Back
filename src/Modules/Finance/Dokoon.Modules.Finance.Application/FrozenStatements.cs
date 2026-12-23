@@ -13,6 +13,8 @@ public interface IFrozenStatementStore
     Task<IReadOnlySet<Guid>> FinalizedOrdersAsync(Guid restaurantId, CancellationToken ct);
     Task<long> OutstandingDebtAsync(Guid restaurantId, Guid cityId, CancellationToken ct);
     void Add(FrozenRestaurantStatement statement, IReadOnlyList<Guid> orderIds);
+    Task<IReadOnlyList<FrozenRestaurantStatement>> ListForRestaurantAsync(Guid restaurantId, int take, CancellationToken ct);
+    Task<FrozenRestaurantStatement?> FindForRestaurantAsync(Guid restaurantId, Guid id, CancellationToken ct);
     Task<FrozenRestaurantStatement?> FindAsync(Guid id, Guid? cityId, CancellationToken ct);
     Task<(int Total, IReadOnlyList<FrozenRestaurantStatement> Items)> ListDebtsAsync(Guid? cityId, string? search,
         int skip, int take, CancellationToken ct);
@@ -21,7 +23,7 @@ public interface IFrozenStatementStore
 }
 
 public sealed record FrozenStatementDto(Guid Id, Guid RestaurantId, Guid CityId, string Kind, string Name, string Period,
-    string Status, int? OrderCount, long GrossTotal, long OnlineSales, long CashSales, long Commission, long DokoonCourierFee,
+    string Status, int OrderCount, long GrossTotal, long OnlineSales, long CashSales, long Commission, long DokoonCourierFee,
     long CashHeld, long PreviousBalance, long Carried, long Net, DateTimeOffset? PaidAt);
 public sealed record FrozenStatementPage(int Page, int PageSize, int Total, IReadOnlyList<FrozenStatementDto> Items);
 
@@ -124,7 +126,7 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
                 order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier);
             rows.Add(new FrozenOrder(order.OrderId, amount.GrossTotal, amount.Commission,
                 order.IsCash ? 0 : order.CustomerPays, order.IsCash ? order.CustomerPays : 0,
-                amount.DokoonCourierFee, amount.CashReceivedByRestaurant));
+                amount.DokoonCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate));
         }
 
         if (rows.Count == 0)
@@ -136,7 +138,7 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         var statement = FrozenRestaurantStatement.Freeze(command.RestaurantId, command.CityId, name,
             command.ActorUserId, now, command.Reason!.Trim(), rows, previousDebt);
         store.Add(statement, rows.Select(order => order.OrderId).ToArray());
-        return ToDto(statement, rows.Count);
+        return ToDto(statement);
     }
 
     public async ValueTask<Result<FrozenStatementDto>> Handle(ConfirmRestaurantStatementPaidCommand command,
@@ -185,10 +187,10 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         return new FrozenStatementPage(query.Page, query.PageSize, total, rows.Select(row => ToDto(row)).ToArray());
     }
 
-    private static FrozenStatementDto ToDto(FrozenRestaurantStatement statement, int? orderCount = null)
+    private static FrozenStatementDto ToDto(FrozenRestaurantStatement statement)
         => new(statement.Id, statement.RestaurantId, statement.CityId, "RESTAURANT", statement.Name,
             statement.FrozenAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-            statement.PaidAt is not null ? "PAID" : statement.Net < 0 ? "DEBTOR" : "PENDING", orderCount, statement.GrossTotal,
+            statement.PaidAt is not null ? "PAID" : statement.Net < 0 ? "DEBTOR" : "PENDING", statement.OrderCount, statement.GrossTotal,
             statement.OnlineSales, statement.CashSales, statement.Commission, statement.CourierFees,
             statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt);
 }

@@ -29,6 +29,13 @@ public sealed class FrozenStatementStore(FinanceDbContext db) : IFrozenStatement
         db.StatementOrders.AddRange(orderIds.Select(id => new StatementOrder(id, statement.Id)));
     }
 
+    public async Task<IReadOnlyList<FrozenRestaurantStatement>> ListForRestaurantAsync(Guid restaurantId, int take, CancellationToken ct)
+        => await db.Statements.AsNoTracking().Where(statement => statement.RestaurantId == restaurantId)
+            .OrderByDescending(statement => statement.FrozenAt).ThenByDescending(statement => statement.Id).Take(take).ToArrayAsync(ct);
+
+    public Task<FrozenRestaurantStatement?> FindForRestaurantAsync(Guid restaurantId, Guid id, CancellationToken ct)
+        => db.Statements.AsNoTracking().SingleOrDefaultAsync(statement => statement.RestaurantId == restaurantId && statement.Id == id, ct);
+
     public Task<FrozenRestaurantStatement?> FindAsync(Guid id, Guid? cityId, CancellationToken ct)
         => Scope(cityId).SingleOrDefaultAsync(statement => statement.Id == id, ct);
 

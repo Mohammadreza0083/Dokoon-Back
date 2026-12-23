@@ -58,13 +58,7 @@ public sealed class RestaurantSettlementQueries(RestaurantSettlementReader reade
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var result = await reader.ReadOpenAsync(query.ManagerId, cancellationToken);
-        if (result.IsFailure)
-        {
-            return result.Error;
-        }
-
-        return result.Value is { } settlement ? new[] { settlement } : Array.Empty<RestaurantSettlementDto>();
+        return await reader.ListAsync(query.ManagerId, cancellationToken);
     }
 
     public ValueTask<Result<RestaurantSettlementDto>> Handle(GetRestaurantSettlementQuery query,
@@ -85,7 +79,7 @@ public sealed class RestaurantSettlementQueries(RestaurantSettlementReader reade
 
     private async ValueTask<Result<RestaurantSettlementDto>> GetAsync(Guid managerId, string id, CancellationToken ct)
     {
-        var result = await reader.ReadOpenAsync(managerId, ct, id);
+        var result = await reader.GetAsync(managerId, id, ct);
         if (result.IsFailure)
         {
             return result.Error;
@@ -98,7 +92,53 @@ public sealed class RestaurantSettlementQueries(RestaurantSettlementReader reade
 public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRestaurantFinanceOrders orders,
     IRestaurantPayoutInfo payout, IFrozenStatementStore frozen, TimeProvider clock)
 {
-    public async ValueTask<Result<RestaurantSettlementDto?>> ReadOpenAsync(Guid managerId, CancellationToken ct, string? id = null)
+    public async ValueTask<Result<RestaurantSettlementDto[]>> ListAsync(Guid managerId, CancellationToken ct)
+    {
+        var restaurantId = await catalog.RestaurantOfManagerAsync(managerId, ct);
+        if (restaurantId is null)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        var open = await ReadOpenAsync(managerId, ct);
+        if (open.IsFailure)
+        {
+            return open.Error;
+        }
+
+        var history = await frozen.ListForRestaurantAsync(restaurantId.Value, 25, ct);
+        var finalized = history.Select(ToDto);
+        return open.Value is { } statement ? finalized.Prepend(statement).ToArray() : finalized.ToArray();
+    }
+
+    public async ValueTask<Result<RestaurantSettlementDto?>> GetAsync(Guid managerId, string id, CancellationToken ct)
+    {
+        var restaurantId = await catalog.RestaurantOfManagerAsync(managerId, ct);
+        if (restaurantId is null)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        if (StringComparer.Ordinal.Equals(restaurantId.Value.ToString("D"), id))
+        {
+            return await ReadOpenAsync(managerId, ct, id);
+        }
+
+        var finalized = Guid.TryParse(id, out var parsed)
+            ? await frozen.FindForRestaurantAsync(restaurantId.Value, parsed, ct)
+            : null;
+        return finalized is null ? CommonErrors.NotFound : ToDto(finalized);
+    }
+
+    private static RestaurantSettlementDto ToDto(FrozenRestaurantStatement statement)
+        => new(statement.Id.ToString("D"),
+            statement.FrozenAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            statement.PaidAt is null ? "pending" : "paid", statement.OnlineSales, statement.CashSales, statement.CommissionRate,
+            statement.Commission, statement.GrossTotal, statement.CourierFees, statement.RestaurantCash, 0,
+            statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net,
+            statement.Net switch { > 0 => "due", < 0 => "debt", _ => "zero" }, Math.Max(statement.Net, 0), null, statement.PaidAt);
+
+    private async ValueTask<Result<RestaurantSettlementDto?>> ReadOpenAsync(Guid managerId, CancellationToken ct, string? id = null)
     {
         var restaurantId = await catalog.RestaurantOfManagerAsync(managerId, ct);
         if (restaurantId is null)

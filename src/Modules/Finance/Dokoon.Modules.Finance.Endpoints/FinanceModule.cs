@@ -84,7 +84,7 @@ public sealed class FinanceModule : IModule
                     .ToHttpResult(TypedResults.Ok))
             .WithSummary("List the restaurant's settlements")
             .Produces<RestaurantSettlementDto[]>()
-            .ExemptFromPaging("There is at most one open settlement per restaurant.");
+            .ExemptFromPaging("Each restaurant receives at most 25 finalized statements and its single live preview.");
 
         restaurant.MapGet("/settlements/{id}", async (string id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetRestaurantSettlementQuery(AccessClaims.UserIdOf(user), id), ct))

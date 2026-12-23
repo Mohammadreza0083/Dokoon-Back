@@ -21,6 +21,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
         statements.HasKey(statement => statement.Id);
         statements.Property(statement => statement.Id).ValueGeneratedNever();
         statements.Property(statement => statement.Name).HasMaxLength(80);
+        statements.Property(statement => statement.CommissionRate).HasPrecision(5, 2);
         statements.Property(statement => statement.FreezeReason).HasMaxLength(500);
         statements.Property(statement => statement.PayoutReason).HasMaxLength(500);
         statements.HasIndex(statement => new { statement.RestaurantId, statement.CityId, statement.FrozenAt });

@@ -12,7 +12,7 @@ public sealed class RestaurantInvoicePdf : IRestaurantInvoiceWriter
         ArgumentNullException.ThrowIfNull(settlement);
         var page = new StringBuilder("BT /F1 18 Tf 50 785 Td (Dokoon restaurant settlement) Tj /F1 12 Tf\n");
         AddText($"Statement: {settlement.Id}");
-        AddText("Status: open");
+        AddText($"Status: {settlement.Status}");
         AddMoney("Online sales", settlement.OnlineSales);
         AddMoney("Cash sales", settlement.CashSales);
         AddMoney("Gross total", settlement.GrossTotal);

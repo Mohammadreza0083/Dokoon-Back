@@ -3,7 +3,7 @@ using Dokoon.SharedKernel;
 namespace Dokoon.Modules.Finance.Domain;
 
 public sealed record FrozenOrder(Guid OrderId, long Gross, long Commission, long OnlineSales, long CashSales,
-    long DokoonCourierFees, long RestaurantCash);
+    long DokoonCourierFees, long RestaurantCash, decimal CommissionRate = 0);
 
 /// <summary>The identifier identifies a single immutable set of orders and its exact amounts.</summary>
 public sealed class FrozenRestaurantStatement
@@ -17,7 +17,9 @@ public sealed class FrozenRestaurantStatement
     public DateTimeOffset FrozenAt { get; private set; }
     public Guid FrozenBy { get; private set; }
     public string FreezeReason { get; private set; } = string.Empty;
+    public int OrderCount { get; private set; }
     public long GrossTotal { get; private set; }
+    public decimal CommissionRate { get; private set; }
     public long Commission { get; private set; }
     public long OnlineSales { get; private set; }
     public long CashSales { get; private set; }
@@ -46,7 +48,9 @@ public sealed class FrozenRestaurantStatement
             FrozenAt = at,
             FrozenBy = actorId,
             FreezeReason = reason,
+            OrderCount = orders.Count,
             GrossTotal = gross,
+            CommissionRate = gross == 0 ? 0 : Math.Round(orders.Sum(order => order.Gross * order.CommissionRate) / gross, 2),
             Commission = commission,
             OnlineSales = orders.Sum(order => order.OnlineSales),
             CashSales = orders.Sum(order => order.CashSales),
