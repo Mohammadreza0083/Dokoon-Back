@@ -19,3 +19,17 @@ public interface IAdminRiskConfirmation
 {
     Task<Result> VerifyAsync(Guid actorUserId, string password, CancellationToken ct);
 }
+
+public static class AdminActionErrors
+{
+    public const string LockedCode = "LOCKED";
+    public const string InvalidPasswordCode = "CONFIRM_PASSWORD_INVALID";
+
+    public static readonly Error InvalidPassword = new(InvalidPasswordCode, "The confirmation password is invalid.", ErrorKind.Validation);
+
+    public static Error Locked(DateTimeOffset until, DateTimeOffset now)
+        => new(LockedCode, "Try again later.", ErrorKind.RateLimited)
+        {
+            RetryAfterSec = (int)Math.Ceiling((until - now).TotalSeconds),
+        };
+}

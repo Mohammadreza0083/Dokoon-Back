@@ -105,9 +105,9 @@ public sealed class AdminPanelAccess(IOptions<AdminPanelOptions> settings, IAdmi
         }
 
         var now = clock.GetUtcNow();
-        if (await lockout.IsLockedAsync(admin.Id, now, ct))
+        if (await lockout.GetLockedUntilAsync(admin.Id, now, ct) is { } lockedUntil)
         {
-            return new Error("LOCKED", "Try again later.", ErrorKind.RateLimited);
+            return AdminActionErrors.Locked(lockedUntil, now);
         }
 
         if (passwords.Matches(password, hash))
@@ -116,7 +116,7 @@ public sealed class AdminPanelAccess(IOptions<AdminPanelOptions> settings, IAdmi
         }
 
         await lockout.RecordFailureAsync(admin.Id, now, ct);
-        return new Error("CONFIRM_PASSWORD_INVALID", "The confirmation password is invalid.", ErrorKind.Validation);
+        return AdminActionErrors.InvalidPassword;
     }
 
     private async Task<AdminUser?> FindAsync(Guid actorUserId, CancellationToken ct)

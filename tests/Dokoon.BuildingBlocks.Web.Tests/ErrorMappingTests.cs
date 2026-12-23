@@ -21,6 +21,12 @@ public sealed class ErrorMappingTests
     [Fact]
     public void Bad_request_code_maps_to_400() => ErrorHttpMapping.StatusCode(CommonErrors.BadRequest).ShouldBe(400);
 
+    [Theory]
+    [InlineData("CONFIRM_PASSWORD_INVALID", ErrorKind.Validation, 400)]
+    [InlineData("LOCKED", ErrorKind.RateLimited, 423)]
+    public void Admin_confirmation_errors_follow_the_http_contract(string code, ErrorKind kind, int status)
+        => ErrorHttpMapping.StatusCode(new Error(code, "x", kind)).ShouldBe(status);
+
     [Fact]
     public async Task Problem_body_has_contract_shape()
     {

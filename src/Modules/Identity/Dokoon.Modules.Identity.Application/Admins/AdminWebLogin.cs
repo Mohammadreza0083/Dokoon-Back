@@ -137,7 +137,7 @@ public sealed class BeginAdminWebLoginHandler(IAdminUserRepository admins, Admin
 
         if (await lockout.GetLockedUntilAsync(admin.Id, now, cancellationToken) is { } lockedUntil)
         {
-            return AdminWebLoginErrors.Locked(lockedUntil, now);
+            return AdminActionErrors.Locked(lockedUntil, now);
         }
 
         await challenges.LockPhoneForIssueAsync(mobile.Value, cancellationToken);
@@ -162,7 +162,7 @@ public sealed class FinishAdminWebLoginHandler(IAdminWebChallengeLookup lookup, 
         var (phone, challenge, admin, profile, now) = selected.Value;
         if (await lockout.GetLockedUntilAsync(admin.Id, now, cancellationToken) is { } lockedUntil)
         {
-            return AdminWebLoginErrors.Locked(lockedUntil, now);
+            return AdminActionErrors.Locked(lockedUntil, now);
         }
 
         if (!await attempts.TryReserveAttemptAsync(challenge.Id, now, cancellationToken))
@@ -174,7 +174,7 @@ public sealed class FinishAdminWebLoginHandler(IAdminWebChallengeLookup lookup, 
         {
             await lockout.RecordFailureAsync(admin.Id, now, cancellationToken);
             return await lockout.GetLockedUntilAsync(admin.Id, now, cancellationToken) is { } nextLock
-                ? AdminWebLoginErrors.Locked(nextLock, now)
+                ? AdminActionErrors.Locked(nextLock, now)
                 : AdminWebLoginErrors.Otp;
         }
 
@@ -205,7 +205,7 @@ public sealed class FinishAdminWebLoginHandler(IAdminWebChallengeLookup lookup, 
         var (phone, challenge, admin, _, now) = selected.Value;
         if (await lockout.GetLockedUntilAsync(admin.Id, now, cancellationToken) is { } lockedUntil)
         {
-            return AdminWebLoginErrors.Locked(lockedUntil, now);
+            return AdminActionErrors.Locked(lockedUntil, now);
         }
 
         if (challenge.EnsureCanBeTried(now).IsFailure)
@@ -267,10 +267,4 @@ internal static class AdminWebLoginErrors
 {
     public static readonly Error Credentials = new("INVALID_CREDENTIALS", "Sign in to continue.", ErrorKind.Unauthorized);
     public static readonly Error Otp = new("OTP_INVALID", "Enter a valid sign-in code.", ErrorKind.Unauthorized);
-
-    public static Error Locked(DateTimeOffset until, DateTimeOffset now)
-        => new("LOCKED", "Try again later.", ErrorKind.RateLimited)
-        {
-            RetryAfterSec = (int)Math.Ceiling((until - now).TotalSeconds),
-        };
 }

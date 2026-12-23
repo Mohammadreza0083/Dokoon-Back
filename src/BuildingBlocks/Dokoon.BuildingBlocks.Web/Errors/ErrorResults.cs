@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -10,9 +11,14 @@ public static class ErrorHttpMapping
     public static int StatusCode(Error error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        if (error.Code == CommonErrors.BadRequest.Code)
+        if (error.Code == CommonErrors.BadRequest.Code || error.Code == AdminActionErrors.InvalidPasswordCode)
         {
             return StatusCodes.Status400BadRequest;
+        }
+
+        if (error.Code == AdminActionErrors.LockedCode)
+        {
+            return StatusCodes.Status423Locked;
         }
 
         return error.Kind switch

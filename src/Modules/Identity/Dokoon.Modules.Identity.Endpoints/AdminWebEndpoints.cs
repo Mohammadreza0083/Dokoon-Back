@@ -19,7 +19,6 @@ internal static class AdminWebEndpoints
     private sealed record ResendBody(string? ChallengeId);
     private static readonly IReadOnlyDictionary<string, int> LoginStatus = new Dictionary<string, int>
     {
-        ["LOCKED"] = StatusCodes.Status423Locked,
         ["VALIDATION_FAILED"] = StatusCodes.Status400BadRequest,
     };
 
