@@ -27,7 +27,7 @@ RUN dotnet tool restore \
  && bundle src/Modules/Promotions/Dokoon.Modules.Promotions.Infrastructure src/Bootstrapper/Dokoon.Api PromotionsDbContext efbundle-promotions \
  && bundle src/Modules/Reviews/Dokoon.Modules.Reviews.Infrastructure src/Bootstrapper/Dokoon.Api ReviewsDbContext efbundle-reviews \
  && bundle src/Modules/Notifications/Dokoon.Modules.Notifications.Infrastructure src/Bootstrapper/Dokoon.Api NotificationsDbContext efbundle-notifications \
- && bundle src/Modules/Support/Dokoon.Modules.Support.Infrastructure src/Bootstrapper/Dokoon.Api SupportDbContext efbundle-support 
+ && bundle src/Modules/Support/Dokoon.Modules.Support.Infrastructure src/Bootstrapper/Dokoon.Api SupportDbContext efbundle-support \
  && bundle src/Modules/Payments/Dokoon.Modules.Payments.Infrastructure src/Bootstrapper/Dokoon.Api PaymentsDbContext efbundle-payments \
  && bundle src/Modules/Finance/Dokoon.Modules.Finance.Infrastructure src/Bootstrapper/Dokoon.Api FinanceDbContext efbundle-finance
 
