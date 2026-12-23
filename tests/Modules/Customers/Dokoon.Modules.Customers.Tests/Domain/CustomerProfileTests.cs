@@ -70,6 +70,39 @@ public sealed class CustomerProfileTests
     }
 
     [Fact]
+    public void A_temporary_order_block_stops_at_its_expiry()
+    {
+        var profile = NewProfile();
+        var expiresAt = Now.AddHours(1);
+
+        profile.ChangeOrderBlock(true, expiresAt, Now).IsSuccess.ShouldBeTrue();
+
+        profile.CanPlaceOrder(Now).ShouldBeFalse();
+        profile.CanPlaceOrder(expiresAt).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_indefinite_order_block_can_be_reversed()
+    {
+        var profile = NewProfile();
+
+        profile.ChangeOrderBlock(true, null, Now).IsSuccess.ShouldBeTrue();
+        profile.CanPlaceOrder(Now.AddYears(1)).ShouldBeFalse();
+
+        profile.ChangeOrderBlock(false, null, Now).IsSuccess.ShouldBeTrue();
+        profile.CanPlaceOrder(Now).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_expired_block_request_leaves_the_profile_unchanged()
+    {
+        var profile = NewProfile();
+
+        profile.ChangeOrderBlock(true, Now, Now).IsFailure.ShouldBeTrue();
+        profile.CanPlaceOrder(Now).ShouldBeTrue();
+    }
+
+    [Fact]
     public void Referral_can_be_set_once_and_only_before_first_order()
     {
         var profile = NewProfile();

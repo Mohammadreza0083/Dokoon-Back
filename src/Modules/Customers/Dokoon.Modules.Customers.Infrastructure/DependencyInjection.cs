@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.Modules.Customers.Application.Abstractions;
+using Dokoon.Modules.Customers.Application.Admin;
 using Dokoon.Modules.Customers.Application.Favorites;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Customers.Infrastructure.Persistence;
@@ -34,6 +35,10 @@ public static class DependencyInjection
 
         services.AddSingleton(_ => configuration.GetSection(CustomersOptions.Section).Get<CustomersOptions>() ?? new CustomersOptions());
         services.AddScoped<ICustomerProfileRepository, CustomerProfileRepository>();
+        services.AddScoped<AdminCustomerStore>();
+        services.AddScoped<IAdminCustomerStore>(sp => sp.GetRequiredService<AdminCustomerStore>());
+        services.AddScoped<ICustomerOrderAccess>(sp => sp.GetRequiredService<AdminCustomerStore>());
+        services.AddScoped<AdminCustomerProjection>();
         services.AddScoped<ICustomerContactQuery, CustomerContactQuery>();
         services.AddScoped<ICustomerSettingsRepository, CustomerSettingsRepository>();
         services.AddScoped<IPushDeviceRepository, PushDeviceRepository>();

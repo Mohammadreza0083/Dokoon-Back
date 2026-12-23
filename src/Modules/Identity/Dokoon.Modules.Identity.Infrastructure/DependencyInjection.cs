@@ -141,6 +141,7 @@ public static class DependencyInjection
         services.AddScoped<ISessionLookup, SessionLookup>();
         services.AddScoped<ISessionRevoker, SessionRevoker>();
         services.AddScoped<Dokoon.Modules.Identity.Contracts.IUserDirectory, UserDirectory>();
+        services.AddScoped<Dokoon.Modules.Identity.Contracts.IAdminCustomerDirectory, AdminCustomerDirectory>();
         services.AddScoped<InboxGuard<IdentityDbContext>>();
         services.AddScoped<IMessageInbox, IdentityMessageInbox>();
         services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, SubjectSuspendedConsumer>();
