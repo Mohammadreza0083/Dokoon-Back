@@ -19,6 +19,7 @@ using Microsoft.Extensions.Options;
 namespace Dokoon.Modules.Identity.Tests.Infrastructure;
 
 /// <summary>E3 T5: provider choice, fail-closed options, outbox wiring and the key staying out of logs.</summary>
+[Collection("Identity infrastructure registration")]
 public sealed class SmsProviderRegistrationTests
 {
     private static readonly string TokenKey = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)(i * 3)).ToArray()); // synthetic, built at run time
