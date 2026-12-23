@@ -12,6 +12,15 @@ namespace Dokoon.Modules.Content.Endpoints;
 /// <param name="Socials">Social accounts.</param>
 public sealed record SupportInfoResponse(IReadOnlyList<SupportContactResponse> Contacts, IReadOnlyList<FaqResponse> Faqs, IReadOnlyList<SocialResponse> Socials)
 {
+    /// <summary>Public support number.</summary>
+    public string? Phone { get; init; }
+    /// <summary>Service schedule.</summary>
+    public Contracts.PublicWorkingHours? WorkingHours { get; init; }
+    /// <summary>Grace period for an active order.</summary>
+    public int? ActiveOrderGraceMinutes { get; init; }
+    /// <summary>Allowed ticket attachments.</summary>
+    public Contracts.PublicAttachmentRules? Attachments { get; init; }
+
     /// <summary>Maps the query result.</summary>
     public static SupportInfoResponse From(SupportInfoView view)
     {
@@ -19,7 +28,13 @@ public sealed record SupportInfoResponse(IReadOnlyList<SupportContactResponse> C
         return new(
             view.Contacts.Select(c => new SupportContactResponse(c.Kind, c.Title, c.Value)).ToList(),
             view.Faqs.Select(f => new FaqResponse(f.Question, f.Answer)).ToList(),
-            view.Socials.Select(s => new SocialResponse(s.Title, s.Handle, s.Url)).ToList());
+            view.Socials.Select(s => new SocialResponse(s.Title, s.Handle, s.Url)).ToList())
+        {
+            Phone = view.Settings?.Phone,
+            WorkingHours = view.Settings?.WorkingHours,
+            ActiveOrderGraceMinutes = view.Settings?.ActiveOrderGraceMinutes,
+            Attachments = view.Settings?.Attachments
+        };
     }
 }
 

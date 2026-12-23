@@ -26,6 +26,7 @@ public sealed class SupportModule : IModule
         services.AddOutboxDispatcher<SupportDbContext>();
         services.AddScoped<TicketAttachments>();
         services.AddScoped<ISupportSettings, SupportSettingsStore>();
+        services.AddScoped<Dokoon.Modules.Content.Contracts.IPublicSupportSettings, PublicSupportSettingsReader>();
         services.AddScoped<IAdminInbox, AdminInbox>();
         services.AddScoped<ISupportStore, SupportStore>();
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<SupportDbContext>(sp.GetRequiredService<SupportDbContext>()));
