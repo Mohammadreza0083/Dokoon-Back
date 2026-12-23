@@ -5,6 +5,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Notifications.Application.Abstractions;
+using Dokoon.Modules.Notifications.Application.Broadcasts;
 using Dokoon.Modules.Notifications.Application.Inbox;
 using Dokoon.Modules.Notifications.Domain;
 using Dokoon.Modules.Notifications.Infrastructure;
@@ -38,6 +39,7 @@ public sealed class NotificationsModule : IModule
         services.AddOutboxDispatcher<NotificationsDbContext>();
         services.AddScoped<InboxGuard<NotificationsDbContext>>();
         services.AddScoped<INotificationInbox, NotificationInbox>();
+        services.AddSingleton<IAdminBroadcastJobs, DisabledBroadcastJobs>();
         services.AddScoped<INotificationFactory, NotificationFactory>();
         services.AddScoped<NotificationConsumption>();
         services.AddScoped<OrderNotificationConsumers>();
@@ -60,6 +62,7 @@ public sealed class NotificationsModule : IModule
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
+        AdminBroadcastEndpoints.Map(v1);
         CustomerNotificationEndpoints.Map(v1);
         RestaurantNotificationEndpoints.Map(v1);
         RestaurantPushEndpoints.Map(v1);
