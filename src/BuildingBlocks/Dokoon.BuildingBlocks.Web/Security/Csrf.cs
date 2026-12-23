@@ -25,6 +25,8 @@ public static class SessionCookie
     public const string FleetName = "__Host-dokoon_fleet_session";
     public const string AdminName = "__Host-dokoon_admin_session";
     public const string AdminRefreshName = "__Host-dokoon_admin_refresh";
+    internal const string AdminRefreshCsrfName = "__Host-dokoon_admin_refresh_xsrf";
+    private static readonly TimeSpan AdminBrowserMaxAge = TimeSpan.FromHours(12);
     public const string FleetRefreshName = "__Host-dokoon_fleet_refresh";
 
     /// <summary>Holds the refresh token of a browser client. Never readable by script.</summary>
@@ -39,7 +41,7 @@ public static class SessionCookie
     {
         ArgumentNullException.ThrowIfNull(response);
         var (session, refresh) = Names(response.HttpContext.Request.Path);
-        var maxAge = session == AdminName ? TimeSpan.FromHours(12) : MaxAge;
+        var maxAge = session == AdminName ? AdminBrowserMaxAge : MaxAge;
         response.Cookies.Append(session, accessToken, Options(maxAge));
         response.Cookies.Append(refresh, refreshToken, Options(maxAge));
     }
@@ -57,6 +59,10 @@ public static class SessionCookie
     {
         Clear(response);
         response.Cookies.Delete(ReadableCsrfCookie, ReadableOptions(response.HttpContext));
+        if (Names(response.HttpContext.Request.Path).Session == AdminName)
+        {
+            response.Cookies.Delete(AdminRefreshCsrfName, Options(maxAge: null));
+        }
     }
 
     /// <summary>Sets the session and issues an antiforgery token for the caller it authenticates.</summary>
@@ -146,6 +152,11 @@ public static class SessionCookie
     {
         var token = antiforgery.GetAndStoreTokens(context).RequestToken!;
         context.Response.Cookies.Append(ReadableCsrfCookie, token, ReadableOptions(context));
+        if (Names(context.Request.Path).Session == AdminName)
+        {
+            context.Response.Cookies.Append(AdminRefreshCsrfName, token, Options(AdminBrowserMaxAge));
+        }
+
         return token;
     }
 
@@ -296,7 +307,7 @@ public sealed partial class CookieCsrfFilter(
 
             var valid = SessionCookie.AuthenticatedWithCookie(context)
                 ? await antiforgery.IsRequestValidAsync(context)
-                : request.Cookies.ContainsKey(SessionCookie.CsrfCookie) && HasMatchingReadableCsrf(request);
+                : HasMatchingCsrfCookie(request, SessionCookie.AdminRefreshCsrfName);
             return valid ? null : "antiforgery token missing or invalid";
         }
 
@@ -337,13 +348,13 @@ public sealed partial class CookieCsrfFilter(
             return await antiforgery.IsRequestValidAsync(context);
         }
 
-        return HasMatchingReadableCsrf(context.Request);
+        return HasMatchingCsrfCookie(context.Request, SessionCookie.ReadableCsrfCookie);
     }
 
-    private static bool HasMatchingReadableCsrf(HttpRequest request)
+    private static bool HasMatchingCsrfCookie(HttpRequest request, string cookieName)
     {
         var header = request.Headers[SessionCookie.CsrfHeader].ToString();
-        var cookie = request.Cookies[SessionCookie.ReadableCsrfCookie];
+        var cookie = request.Cookies[cookieName];
         if (string.IsNullOrEmpty(header) || string.IsNullOrEmpty(cookie))
         {
             return false;

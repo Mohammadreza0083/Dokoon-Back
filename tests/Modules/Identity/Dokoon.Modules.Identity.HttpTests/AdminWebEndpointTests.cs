@@ -84,7 +84,7 @@ public sealed class AdminWebEndpointTests(IdentityApiFixture fixture) : IClassFi
 
         using var refresh = new HttpRequestMessage(HttpMethod.Post, "/v1/admin/auth/refresh");
         refresh.Headers.Add("Origin", "https://admin.dokoonapp.ir");
-        refresh.Headers.Add("Cookie", cookieHeader);
+        refresh.Headers.Add("Cookie", string.Join("; ", cookies.Where(value => value != session).Select(value => value.Split(';', 2)[0])));
         var csrf = cookies.Single(value => value.StartsWith(SessionCookie.ReadableCsrfCookie + "=", StringComparison.Ordinal));
         var token = Uri.UnescapeDataString(csrf.Split(';', 2)[0].Split('=', 2)[1]);
         refresh.Headers.Add(SessionCookie.CsrfHeader, token);
