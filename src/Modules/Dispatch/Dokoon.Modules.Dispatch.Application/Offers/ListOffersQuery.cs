@@ -10,7 +10,7 @@ namespace Dokoon.Modules.Dispatch.Application.Offers;
 public sealed record ListOffersQuery : IQuery<Result<IReadOnlyList<OfferDto>>>;
 
 public sealed record OfferDto(Guid Id, string Rest, string FromArea, string ToArea, double Km, double KmToRest,
-    int Minutes, long Earn, bool Cash, DateTimeOffset ExpiresAt);
+    int Minutes, long Earn, bool Cash, DateTimeOffset ExpiresAt, int Wave = 1);
 
 public sealed class ListOffersQueryHandler(
     IDeliveryJobStore jobs, ICourierPresenceStore presence, IOrderDispatchInfo orders, ICurrentUser currentUser,

@@ -16,8 +16,17 @@ public sealed class DeliveryJobStore(DispatchDbContext db, IOptions<DispatchOpti
     public Task<DeliveryJob?> GetByIdAsync(Guid jobId, CancellationToken ct)
         => db.DeliveryJobs.Include(job => job.Offers).SingleOrDefaultAsync(job => job.Id == jobId, ct);
 
-    public Task<DeliveryJob?> GetByOfferIdAsync(Guid offerId, CancellationToken ct)
-        => db.DeliveryJobs.Include(job => job.Offers).SingleOrDefaultAsync(job => job.Offers.Any(offer => offer.Id == offerId), ct);
+    public async Task<DeliveryJob?> LockByOfferIdAsync(Guid offerId, CancellationToken ct)
+    {
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            SELECT job.id AS "Value"
+            FROM dispatch.delivery_jobs job
+            JOIN dispatch.delivery_offers offer ON offer.job_id = job.id
+            WHERE offer.id = {offerId}
+            FOR UPDATE OF job
+            """).ToListAsync(ct);
+        return ids.Count == 0 ? null : await GetByIdAsync(ids[0], ct);
+    }
 
     public Task<DeliveryOffer?> GetOfferAsync(Guid offerId, CancellationToken ct)
         => db.DeliveryOffers.AsNoTracking().SingleOrDefaultAsync(offer => offer.Id == offerId, ct);
@@ -26,8 +35,10 @@ public sealed class DeliveryJobStore(DispatchDbContext db, IOptions<DispatchOpti
         => db.DeliveryJobs.Include(job => job.Offers)
             .SingleOrDefaultAsync(job => job.CourierUserId == courierUserId && job.Status == JobStatus.Assigned, ct);
 
-    public async Task<IReadOnlyList<Guid>> ListOfferingIdsAsync(CancellationToken ct)
-        => await db.DeliveryJobs.AsNoTracking().Where(job => job.Status == JobStatus.Offering)
+    public async Task<IReadOnlyList<Guid>> ListOfferingIdsAsync(DateTimeOffset now, CancellationToken ct)
+        => await db.DeliveryJobs.AsNoTracking().Where(job => job.Status == JobStatus.Offering
+            && (job.SearchDueAt == null || job.SearchDueAt <= now)
+            && (job.WaveEndsAt == null || job.WaveEndsAt <= now))
             .OrderBy(job => job.OpenedAt).Select(job => job.Id).ToArrayAsync(ct);
 
     public async Task<IReadOnlyList<DeliveryOffer>> ListPendingForCourierAsync(Guid courierUserId, DateTimeOffset now,

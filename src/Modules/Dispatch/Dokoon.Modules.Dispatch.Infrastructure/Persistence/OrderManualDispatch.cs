@@ -28,7 +28,8 @@ public sealed class OrderManualDispatch(DispatchDbContext db, DeliveryJobStore j
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var job = await jobs.LockByOrderIdAsync(orderId, ct);
-        if (job is null || await orders.GetAsync(orderId, ct) is not { Status: "READY" })
+        if (job is null || await orders.GetAsync(orderId, ct) is not { Fulfillment: "delivery", CourierMode: "dokoon" } order
+            || (order.Status != "READY" && (order.Status != "PREPARING" || job.FirstCycleExhaustedAt is null)))
         {
             return CourierTaken;
         }

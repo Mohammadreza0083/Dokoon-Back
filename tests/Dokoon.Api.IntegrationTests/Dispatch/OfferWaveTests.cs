@@ -27,10 +27,11 @@ public sealed class OfferWaveTests(ApiStackFixture fx) : IClassFixture<ApiStackF
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Restaurant_accept_does_not_open_a_job_or_create_an_offer()
+    public async Task Legacy_order_without_a_provider_snapshot_waits_for_ready()
     {
         using var order = await _data.PlaceAsync();
         using var courier = await _data.OnlineCourierAsync(order);
+        await _data.SetProviderAsync(order.Id, null);
         await DispatchOfferTestData.RestaurantAcceptAsync(order);
 
         await DispatchOfferTestData.EventuallyAsync(() => _data.PreparingEventProcessedAsync(order.Id));
@@ -49,7 +50,7 @@ public sealed class OfferWaveTests(ApiStackFixture fx) : IClassFixture<ApiStackF
         await DispatchOfferTestData.ReadyAsync(order);
 
         var offer = await DispatchOfferTestData.WaitForOfferAsync(nearby.Client);
-        (await _data.OfferLifetimeAsync(offer.GetProperty("id").GetGuid())).ShouldBe(TimeSpan.FromSeconds(180));
+        (await _data.OfferLifetimeAsync(offer.GetProperty("id").GetGuid())).ShouldBe(TimeSpan.FromSeconds(60));
         (await _data.OfferCountAsync(order.Id, far.Id)).ShouldBe(0);
         (await DispatchOfferTestData.ListAsync(far.Client)).ShouldBeEmpty();
     }
@@ -100,7 +101,7 @@ public sealed class OfferWaveTests(ApiStackFixture fx) : IClassFixture<ApiStackF
     }
 
     [Fact]
-    public async Task Expiry_opens_wave_two_for_a_courier_four_kilometers_away_without_reoffering()
+    public async Task Expiry_opens_wave_two_for_couriers_within_six_kilometers()
     {
         using var order = await _data.PrepareAsync();
         using var first = await _data.OnlineCourierAsync(order);
@@ -118,35 +119,65 @@ public sealed class OfferWaveTests(ApiStackFixture fx) : IClassFixture<ApiStackF
         await DispatchOfferTestData.ReportAsync(timedSecond, order, 4, clock.GetUtcNow());
         clock.Advance(TimeSpan.FromSeconds(25));
 
-        await DispatchOfferTestData.WaitForOfferAsync(timedSecond);
-
-        (await _data.WaveAsync(order.Id)).ShouldBe(2);
-        (await DispatchOfferTestData.ListAsync(timedFirst)).ShouldBeEmpty();
-        (await _data.OfferCountAsync(order.Id, first.Id)).ShouldBe(1);
+        (await DispatchOfferTestData.WaitForOfferAsync(timedSecond)).GetProperty("wave").GetInt32().ShouldBe(2);
+        var repeated = (await DispatchOfferTestData.ListAsync(timedFirst)).ShouldHaveSingleItem();
+        repeated.GetProperty("id").GetGuid().ShouldNotBe(firstOffer.GetProperty("id").GetGuid());
+        repeated.GetProperty("wave").GetInt32().ShouldBe(2);
+        (await _data.OfferCountAsync(order.Id, first.Id)).ShouldBe(2);
     }
 
     [Fact]
-    public async Task A_job_still_offering_at_the_stuck_threshold_emits_one_DeliveryStuck()
+    public async Task Accepted_dokoon_order_starts_before_ready_if_its_provider_was_snapshotted()
+    {
+        using var order = await _data.PlaceAsync();
+        await _data.SetProviderAsync(order.Id, "dokoon");
+        using var courier = await _data.OnlineCourierAsync(order);
+        await DispatchOfferTestData.RestaurantAcceptAsync(order);
+        await DispatchOfferTestData.EventuallyAsync(async () => await _data.JobCountAsync(order.Id) == 1);
+        (await DispatchOfferTestData.ListAsync(courier.Client)).ShouldBeEmpty();
+
+        var due = await _data.SearchDueAsync(order.Id);
+        var clock = new FakeTimeProvider(due.AddSeconds(-5));
+        await using var timedApi = _data.WithClock(clock);
+        using var session = DispatchOfferTestData.CopySession(timedApi, courier.Client);
+        await DispatchOfferTestData.ReportAsync(session, order, 1, clock.GetUtcNow());
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var offer = await DispatchOfferTestData.WaitForOfferAsync(session);
+        offer.GetProperty("wave").GetInt32().ShouldBe(1);
+        offer.GetProperty("expiresAt").GetDateTimeOffset().ShouldBe(clock.GetUtcNow().AddMinutes(1));
+    }
+
+    [Fact]
+    public async Task Completing_all_three_windows_sets_not_found_once_and_search_continues()
     {
         using var order = await _data.PrepareAsync();
         using var courier = await _data.OnlineCourierAsync(order);
         await DispatchOfferTestData.ReadyAsync(order);
-        await DispatchOfferTestData.WaitForOfferAsync(courier.Client);
+        var first = await DispatchOfferTestData.WaitForOfferAsync(courier.Client);
 
-        var opened = await _data.OpenedAtAsync(order.Id);
-        var clock = new FakeTimeProvider(opened);
+        var clock = new FakeTimeProvider(first.GetProperty("expiresAt").GetDateTimeOffset().AddSeconds(-5));
         await using var timedApi = _data.WithClock(clock);
         using var session = DispatchOfferTestData.CopySession(timedApi, courier.Client);
         (await DispatchOfferTestData.ListAsync(session)).ShouldHaveSingleItem();
         (await _data.DispatchEventCountAsync<DeliveryStuck>(order.Id)).ShouldBe(0);
 
-        clock.Advance(TimeSpan.FromMinutes(10));
-        await DispatchOfferTestData.EventuallyAsync(async () => await _data.DispatchEventCountAsync<DeliveryStuck>(order.Id) == 1);
-        var reportedWave = await _data.WaveAsync(order.Id);
-        clock.Advance(TimeSpan.FromSeconds(5));
-        await DispatchOfferTestData.EventuallyAsync(async () => await _data.WaveAsync(order.Id) > reportedWave);
+        for (int next = 2; next <= 5; next++)
+        {
+            var end = await _data.WaveEndsAsync(order.Id);
+            await DispatchOfferTestData.ReportAsync(session, order, 1, clock.GetUtcNow());
+            clock.Advance(end.AddSeconds(5) - clock.GetUtcNow());
+            await DispatchOfferTestData.EventuallyAsync(async () => await _data.WaveAsync(order.Id) == next);
+            if (next <= 3)
+            {
+                (await _data.DispatchEventCountAsync<DeliveryStuck>(order.Id)).ShouldBe(0);
+            }
+        }
 
         (await _data.DispatchEventCountAsync<DeliveryStuck>(order.Id)).ShouldBe(1);
+        using var detail = await order.Checkout.Customer.GetAsync($"/v1/orders/{order.Id}", Ct);
+        detail.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OrderingTestData.JsonAsync(detail, Ct)).GetProperty("dispatch").GetProperty("state")
+            .GetString().ShouldBe("NOT_FOUND");
     }
 }
 
@@ -311,8 +342,19 @@ internal sealed class DispatchOfferTestData(ApiStackFixture fx)
     internal Task<int> WaveAsync(Guid orderId)
         => ScalarAsync<int>($"""SELECT wave AS "Value" FROM dispatch.delivery_jobs WHERE order_id = {orderId}""");
 
-    internal Task<DateTimeOffset> OpenedAtAsync(Guid orderId)
-        => ScalarAsync<DateTimeOffset>($"""SELECT opened_at AS "Value" FROM dispatch.delivery_jobs WHERE order_id = {orderId}""");
+    internal Task<DateTimeOffset> SearchDueAsync(Guid orderId)
+        => ScalarAsync<DateTimeOffset>($"""SELECT search_due_at AS "Value" FROM dispatch.delivery_jobs WHERE order_id = {orderId}""");
+
+    internal Task<DateTimeOffset> WaveEndsAsync(Guid orderId)
+        => ScalarAsync<DateTimeOffset>($"""SELECT wave_ends_at AS "Value" FROM dispatch.delivery_jobs WHERE order_id = {orderId}""");
+
+    internal async Task SetProviderAsync(Guid orderId, string? provider)
+    {
+        await using var db = OrderingDbContext.Create(fx.AppConnection);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE ordering.orders SET courier_mode = {provider} WHERE id = {orderId}
+            """, Ct);
+    }
 
     internal Task<long> OfferCountAsync(Guid orderId, Guid courierId)
         => ScalarAsync<long>($"""

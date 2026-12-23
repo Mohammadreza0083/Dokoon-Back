@@ -1,3 +1,4 @@
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.SharedKernel;
@@ -77,7 +78,7 @@ public sealed record AdminOrderRow(Guid Id, string Number, DateTimeOffset Create
 public sealed record AdminOrderPage(int Page, int PageSize, int Total, IReadOnlyList<AdminOrderRow> Items);
 public sealed record AdminLiveOrder(Guid Id, string Number, AdminNamedEntity Restaurant, string Status,
     string FulfillmentType, string? DeliveryProvider, DateTimeOffset StageSince, string PaymentState,
-    int Attempts, long Total, bool CourierAssigned, bool CustomerUnreachable);
+    int Attempts, long Total, bool CourierAssigned, bool CustomerUnreachable, OrderDispatchSearch? Dispatch = null);
 public sealed record AdminLiveOrders(DateTimeOffset ServerTime, IReadOnlyList<AdminLiveOrder> Items);
 public sealed record AdminOrderLimits(int PaymentUnknownMin, int RestaurantMin, int CourierMin, int CustomerMin);
 

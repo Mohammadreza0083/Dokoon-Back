@@ -9,10 +9,10 @@ public interface IDeliveryJobStore
 {
     Task<DeliveryJob?> GetAsync(Guid orderId, CancellationToken ct);
     Task<DeliveryJob?> GetByIdAsync(Guid jobId, CancellationToken ct);
-    Task<DeliveryJob?> GetByOfferIdAsync(Guid offerId, CancellationToken ct);
+    Task<DeliveryJob?> LockByOfferIdAsync(Guid offerId, CancellationToken ct);
     Task<DeliveryOffer?> GetOfferAsync(Guid offerId, CancellationToken ct);
     Task<DeliveryJob?> GetAssignedForCourierAsync(Guid courierUserId, CancellationToken ct);
-    Task<IReadOnlyList<Guid>> ListOfferingIdsAsync(CancellationToken ct);
+    Task<IReadOnlyList<Guid>> ListOfferingIdsAsync(DateTimeOffset now, CancellationToken ct);
     Task<IReadOnlyList<DeliveryOffer>> ListPendingForCourierAsync(Guid courierUserId, DateTimeOffset now, CancellationToken ct);
 
     /// <summary>Revokes every pending offer of a courier who went offline; returns their ids.</summary>

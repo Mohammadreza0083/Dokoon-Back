@@ -8,7 +8,8 @@ public sealed record OrderDispatchInfo(Guid OrderId, string Number, string Statu
     string RestaurantAddress, string RestaurantPhone, GeoPoint RestaurantLocation, string RestaurantArea,
     string CustomerName, string CustomerPhone, string CustomerAddress, GeoPoint CustomerLocation, string CustomerArea,
     string? Note, IReadOnlyList<OrderDispatchLine> Lines, bool CashOrder, long DueToman, long DeliveryFeeToman,
-    string Fulfillment = "delivery", string? CourierMode = null);
+    string Fulfillment = "delivery", string? CourierMode = null, Guid? CityId = null,
+    DateTimeOffset? EstimatedReadyAt = null, DateTimeOffset? ReadyAt = null);
 
 public interface IOrderDispatchInfo
 {
