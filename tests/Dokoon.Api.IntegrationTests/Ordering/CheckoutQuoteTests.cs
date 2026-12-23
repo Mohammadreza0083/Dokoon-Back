@@ -59,8 +59,10 @@ public sealed class CheckoutQuoteTests(ApiStackFixture fx) : IClassFixture<ApiSt
         changed.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         using var obsolete = await PlaceAsync(fixture, originalId);
-        await OrderingTestData.ErrorAsync(obsolete, HttpStatusCode.Conflict, "FULFILLMENT_CHANGED", Ct);
-        var replacement = (await OrderingTestData.JsonAsync(obsolete, Ct)).GetProperty("details").GetProperty("quote");
+        obsolete.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var problem = await OrderingTestData.JsonAsync(obsolete, Ct);
+        problem.GetProperty("code").GetString().ShouldBe("FULFILLMENT_CHANGED");
+        var replacement = problem.GetProperty("details").GetProperty("quote");
         replacement.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
         replacement.GetProperty("deliveryFee").GetInt64().ShouldBe(20_000);
         var replacementId = replacement.GetProperty("quoteId").GetString();
