@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Identity.Tests.Infrastructure;
 
+[Collection("Identity infrastructure registration")]
 public sealed class IdentityRegistrationTests
 {
     private static readonly string ValidKey = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray()); // synthetic, built at run time
