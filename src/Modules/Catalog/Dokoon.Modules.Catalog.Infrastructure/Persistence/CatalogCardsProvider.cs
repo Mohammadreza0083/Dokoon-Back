@@ -11,6 +11,9 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
     IOptions<CatalogOptions> options, TimeProvider clock)
     : IRestaurantCatalog, IRestaurantCards
 {
+    public Task<Guid[]> RestaurantsInCityAsync(Guid cityId, CancellationToken ct)
+        => db.Restaurants.Where(r => r.CityId == cityId).Select(r => r.Id).ToArrayAsync(ct);
+
     public Task<FoodReviewTarget?> FoodForReviewAsync(Guid foodId, CancellationToken ct)
         => db.Foods.AsNoTracking().Where(food => food.Id == foodId && food.DeletedAt == null)
             .Join(db.Restaurants.AsNoTracking().Apply(new VisibleRestaurants()), food => food.RestaurantId, restaurant => restaurant.Id,

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Serilog.Core;
 
 namespace Dokoon.Api.Tests.Infrastructure;
@@ -35,11 +36,24 @@ public sealed class DokoonApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(s =>
         {
+            // These HTTP tests have no job database. Real workers run in the integration fixture.
+            foreach (var registration in s.Where(IsHangfireWorker).ToArray())
+            {
+                s.Remove(registration);
+            }
+
             s.AddSingleton<IModule, TestModule>();
             s.AddSingleton<ILogEventSink>(Logs);
             s.AddSingleton<IAccessTokenValidator>(Tokens);
             s.AddSingleton<IStartupFilter, TestRemoteIpStartupFilter>();
         });
+    }
+
+    private static bool IsHangfireWorker(ServiceDescriptor descriptor)
+    {
+        if (descriptor.ServiceType != typeof(IHostedService) || descriptor.IsKeyedService) return false;
+        var source = descriptor.ImplementationType ?? descriptor.ImplementationFactory?.Method.DeclaringType;
+        return source?.Assembly.GetName().Name is "Hangfire.NetCore" or "Hangfire.AspNetCore";
     }
 
     public HttpClient Https(bool redirects = false)
