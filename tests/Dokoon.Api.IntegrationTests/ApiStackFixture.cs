@@ -203,7 +203,7 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
             if (receiveOnly)
             {
                 // The cross-instance receiver must never dispatch the writer's outbox row itself.
-                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>), typeof(OutboxDispatcher<PromotionsDbContext>), typeof(OutboxDispatcher<ReviewsDbContext>), typeof(OutboxDispatcher<NotificationsDbContext>), typeof(OutboxDispatcher<CatalogDbContext>), typeof(OutboxDispatcher<SupportDbContext>), typeof(OutboxDispatcher<PaymentsDbContext>)];
+                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>), typeof(OutboxDispatcher<PromotionsDbContext>), typeof(OutboxDispatcher<ReviewsDbContext>), typeof(OutboxDispatcher<NotificationsDbContext>), typeof(OutboxDispatcher<Dokoon.Modules.Catalog.Infrastructure.Persistence.CatalogDbContext>), typeof(OutboxDispatcher<SupportDbContext>), typeof(OutboxDispatcher<PaymentsDbContext>)];
                 foreach (var descriptor in s.Where(service => service.ServiceType == typeof(IHostedService)
                     && (dispatchers.Contains(service.ImplementationType) || dispatchers.Contains(service.ImplementationFactory?.Method.ReturnType))).ToArray())
                     s.Remove(descriptor);
