@@ -4,6 +4,7 @@ using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain;
+using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Domain.Pricing;
 using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.SharedKernel;
@@ -45,21 +46,22 @@ public static class CheckoutEvaluation
             return OrderingErrors.RestaurantClosed;
         }
 
-        var pickup = draft.Fulfillment == Domain.Orders.Order.Pickup;
+        var pickup = draft.SelectedFulfillment == Order.Pickup;
+        var contractDraft = draft.FulfillmentType is not null || draft.QuoteId is not null;
         CustomerAddressSnapshot? address = null;
-        if (!pickup)
+        if (!pickup || contractDraft && draft.AddressId != Guid.Empty)
         {
             address = await addresses.GetOwnedAsync(draft.AddressId, userId, ct);
-            if (address is null)
+            if (!pickup && address is null)
             {
                 return OrderingErrors.AddressInvalid;
             }
+        }
 
-            var city = await areas.CityAtAsync(address.Location, ct);
-            if (city != restaurant.CityId || !await catalog.DeliversToAsync(draft.RestaurantId, address.Location, ct))
-            {
-                return OrderingErrors.OutOfZone;
-            }
+        var unavailableCode = await DeliveryUnavailableAsync(restaurant, address, catalog, areas, ct);
+        if (!pickup && !contractDraft && unavailableCode is not null)
+        {
+            return unavailableCode == "DELIVERY_UNAVAILABLE" ? OrderingErrors.DeliveryUnavailable : OrderingErrors.OutOfZone;
         }
 
         var foods = await catalog.FoodsForCheckoutAsync(
@@ -71,7 +73,8 @@ public static class CheckoutEvaluation
         var draftLines = draft.Lines ?? [];
         var lines = draftLines.Select(line => new DraftLine(line.FoodId, line.Qty, line.OptionIds ?? [])).ToArray();
         // Pickup carries no delivery fee: the customer takes the order from the restaurant.
-        var cart = new CartRestaurant(restaurant.Id, restaurant.AllowExtras, pickup ? 0 : restaurant.DeliveryFee);
+        var cart = new CartRestaurant(restaurant.Id, restaurant.AllowExtras,
+            pickup || unavailableCode is not null ? 0 : restaurant.DeliveryFee);
         var priced = OrderPricer.Price(cart, menu, lines, discount: 0);
         if (priced.IsFailure)
         {
@@ -123,10 +126,54 @@ public static class CheckoutEvaluation
             finalCart = discounted.Value;
         }
 
+        var courier = OrderFulfillmentText.Provider(restaurant.CourierForDelivery);
+        var pickupTotal = finalCart.ItemsTotal - finalCart.Discount;
+        var deliveryFee = unavailableCode is null ? restaurant.DeliveryFee : 0;
+        FulfillmentOptionDto[] options =
+        [
+            new("DELIVERY", courier, unavailableCode is null, unavailableCode, deliveryFee, pickupTotal + deliveryFee,
+                restaurant.EtaMin, restaurant.EtaMax),
+            new("PICKUP", null, true, null, 0, pickupTotal, restaurant.EtaMin, restaurant.EtaMax),
+        ];
         // Owner decision: there is no minimum order, so the restaurant's value is never enforced.
         return new EvaluatedCart(
-            new CheckoutQuote(finalCart, promo, restaurant.EtaMin, restaurant.EtaMax, payMethods, MinOrder: 0, BelowMinBy: 0),
-            restaurant, address, context, cashBlockedByDebt);
+            new CheckoutQuote(finalCart, promo, restaurant.EtaMin, restaurant.EtaMax, payMethods, MinOrder: 0, BelowMinBy: 0,
+                pickup ? "PICKUP" : "DELIVERY", pickup ? null : courier, options, DeliveryRadiusKm: restaurant.DeliveryRadiusKm),
+            restaurant, pickup ? null : address, context, cashBlockedByDebt);
+    }
+
+    private static async Task<string?> DeliveryUnavailableAsync(RestaurantCheckoutSnapshot restaurant, CustomerAddressSnapshot? address,
+        IRestaurantCatalog catalog, IServiceAreaQuery areas, CancellationToken ct)
+    {
+        if (restaurant.CourierForDelivery is null)
+        {
+            return "DELIVERY_UNAVAILABLE";
+        }
+
+        if (address is null)
+        {
+            return null;
+        }
+
+        var city = await areas.CityAtAsync(address.Location, ct);
+        if (city != restaurant.CityId)
+        {
+            return "OUT_OF_DELIVERY_RANGE";
+        }
+
+        var withinRadius = restaurant.DeliveryRadiusKm is { } radius
+            ? restaurant.Location.DistanceKmTo(address.Location) <= radius
+            : await catalog.DeliversToAsync(restaurant.Id, address.Location, ct);
+        return withinRadius ? null : "OUT_OF_DELIVERY_RANGE";
+    }
+
+    public static Result<(string Name, string Phone, string Mode)> PickupRecipient(RecipientDraft? recipient)
+    {
+        var name = recipient?.Name?.Trim();
+        var phone = PhoneNumber.Create(recipient?.Phone);
+        return name is { Length: >= 2 and <= 60 } && phone.IsSuccess
+            ? (name, phone.Value.Value, recipient?.Mode == "other" ? "other" : "self")
+            : InvalidRecipient;
     }
 
     /// <summary>self (or absent) copies the address recipient; other asks for a valid name and mobile.</summary>

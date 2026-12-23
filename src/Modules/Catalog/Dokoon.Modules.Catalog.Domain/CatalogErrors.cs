@@ -8,6 +8,8 @@ public static class CatalogErrors
     public static readonly Error NameInvalid = new("NAME_INVALID", "The name has an invalid length.", ErrorKind.Validation);
     public static readonly Error AddressInvalid = new("ADDRESS_INVALID", "The address is too short.", ErrorKind.Validation);
     public static readonly Error HoursInvalid = new("HOURS_INVALID", "The weekly hours are not valid.", ErrorKind.Validation);
+    public static readonly Error CourierAvailabilityInvalid = new("INVALID_TRANSITION", "The restaurant does not operate its own courier.", ErrorKind.Conflict);
+    public static readonly Error OwnCourierSettingsInvalid = new("OWN_COURIER_SETTINGS_INVALID", "An own courier needs a non-negative fee and a positive radius.", ErrorKind.Validation);
     public static readonly Error EtaInvalid = new("ETA_INVALID", "etaMin and etaMax must be 5..120 and etaMin <= etaMax.", ErrorKind.Validation);
     public static readonly Error CategoryNotEmpty = new("CATEGORY_NOT_EMPTY", "The category still has foods.", ErrorKind.Conflict);
     public static readonly Error CategoryUnknown = new("CATEGORY_UNKNOWN", "The category does not belong to this restaurant.", ErrorKind.Validation);

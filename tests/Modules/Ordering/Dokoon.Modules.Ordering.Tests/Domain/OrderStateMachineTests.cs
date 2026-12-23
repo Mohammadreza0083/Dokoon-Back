@@ -39,6 +39,17 @@ public sealed class OrderStateMachineTests
         order.DomainEvents.OfType<OrderCanceled>().Count().ShouldBe(1);
     }
 
+    [Fact]
+    public void An_existing_order_keeps_its_courier_when_the_ready_request_names_another_provider()
+    {
+        var order = OrderAt(OrderStatus.Preparing, Order.CourierOwn);
+
+        order.CourierMode.ShouldBe(Order.CourierOwn);
+        order.MarkReady(Order.CourierDokoon, PlacedAt.AddMinutes(2)).IsSuccess.ShouldBeTrue();
+        order.CourierMode.ShouldBe(Order.CourierOwn);
+        order.DeliveryFeeTo.ShouldBe("restaurant");
+    }
+
     [Theory]
     [MemberData(nameof(Matrix))]
     public void Only_the_documented_transitions_are_legal(OrderStatus from, Action action)
@@ -166,13 +177,13 @@ public sealed class OrderStateMachineTests
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 
-    private static Order OrderAt(OrderStatus status)
+    private static Order OrderAt(OrderStatus status, string? courierMode = null)
     {
         var location = GeoPoint.Create(35, 51).Value;
         var order = Order.Place(new OrderPlacement("1001", Ids.New(), Ids.New(), "Kitchen", location, 0,
             new OrderAddress(Ids.New(), "Home", "Main street 1", null, null, location, Ids.New()), "Sara", "09121234567",
             "self", [new OrderLine(Ids.New(), "Pizza", 1, 100_000, 100_000, [])], 100_000, 20_000, 0, 120_000,
-            20, 30, null, PlacedAt, Deadline));
+            20, 30, null, PlacedAt, Deadline, CourierMode: courierMode));
         var now = PlacedAt.AddSeconds(1);
         if (status is OrderStatus.Preparing or OrderStatus.Ready or OrderStatus.OnTheWay or OrderStatus.Delivered)
             order.Accept(15, 5, now).IsSuccess.ShouldBeTrue();

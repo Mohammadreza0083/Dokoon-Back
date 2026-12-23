@@ -64,7 +64,8 @@ public sealed class OrderingTestData(ApiStackFixture fx)
 public sealed record CheckoutFixture(HttpClient Customer, HttpClient Manager, SeededCity City, Restaurant Restaurant, Guid FoodId, Guid AddressId, Guid CustomerId,
     string Phone = "")
 {
-    public object Draft(Guid? addressId = null, long? clientPrice = null, string payMethod = "cash", string? promoCode = null)
+    public object Draft(Guid? addressId = null, long? clientPrice = null, string payMethod = "cash", string? promoCode = null,
+        string? fulfillmentType = null, string? quoteId = null)
         => new
         {
             restaurantId = Restaurant.Id,
@@ -72,5 +73,7 @@ public sealed record CheckoutFixture(HttpClient Customer, HttpClient Manager, Se
             lines = new[] { new { foodId = FoodId, qty = 2, optionIds = Array.Empty<Guid>(), clientUnitPrice = clientPrice } },
             payMethod,
             promoCode,
+            fulfillmentType,
+            quoteId,
         };
 }

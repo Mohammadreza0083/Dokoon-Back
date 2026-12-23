@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Domain.Orders;
 
 namespace Dokoon.Modules.Ordering.Application.CustomerOrders;
@@ -14,6 +15,8 @@ public sealed record CustomerOrderDto
     public RestaurantCardDto Restaurant { get; init; } = new();
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
     public string? CourierMode { get; init; }
+    public string? FulfillmentType => Fulfillment?.ToUpperInvariant();
+    public string? DeliveryProvider => OrderFulfillmentText.Provider(CourierMode);
     public CustomerOrderCourierDto? Courier { get; init; }
     public IReadOnlyList<CustomerOrderLineDto> Lines { get; init; } = [];
     public CustomerOrderAddressDto? Address { get; init; } = new();

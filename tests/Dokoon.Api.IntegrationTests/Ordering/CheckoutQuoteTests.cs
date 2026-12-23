@@ -37,6 +37,53 @@ public sealed class CheckoutQuoteTests(ApiStackFixture fx) : IClassFixture<ApiSt
     }
 
     [Fact]
+    public async Task Own_courier_fallback_requires_confirmation_of_the_new_provider_and_fee()
+    {
+        var fixture = await _data.CheckoutAsync(Ct);
+        await _data.Catalog.UpdateAsync(fixture.Restaurant.Id, restaurant =>
+            restaurant.UpdateSettings(true, true, 30, 45, "own", fallbackToDokoon: true,
+                ownCourierFee: 11_000, ownCourierRadiusKm: 6).IsSuccess.ShouldBeTrue(), Ct);
+        using var initial = await fixture.Customer.PostAsJsonAsync(OrderingTestData.QuotePath, fixture.Draft(fulfillmentType: "DELIVERY"), Ct);
+        initial.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var quote = await OrderingTestData.JsonAsync(initial, Ct);
+        quote.GetProperty("deliveryProvider").GetString().ShouldBe("RESTAURANT");
+        quote.GetProperty("deliveryFee").GetInt64().ShouldBe(11_000);
+        var originalId = quote.GetProperty("quoteId").GetString();
+
+        using var change = new HttpRequestMessage(HttpMethod.Put, "/v1/r/courier-availability")
+        {
+            Content = JsonContent.Create(new { available = false }),
+        };
+        change.Headers.Add("Idempotency-Key", Ids.New().ToString("N"));
+        using var changed = await fixture.Manager.SendAsync(change, Ct);
+        changed.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var obsolete = await PlaceAsync(fixture, originalId);
+        await OrderingTestData.ErrorAsync(obsolete, HttpStatusCode.Conflict, "FULFILLMENT_CHANGED", Ct);
+        var replacement = (await OrderingTestData.JsonAsync(obsolete, Ct)).GetProperty("details").GetProperty("quote");
+        replacement.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        replacement.GetProperty("deliveryFee").GetInt64().ShouldBe(20_000);
+        var replacementId = replacement.GetProperty("quoteId").GetString();
+        replacementId.ShouldNotBe(originalId);
+
+        using var placed = await PlaceAsync(fixture, replacementId);
+        placed.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var order = (await OrderingTestData.JsonAsync(placed, Ct)).GetProperty("order");
+        order.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        order.GetProperty("totals").GetProperty("fee").GetInt64().ShouldBe(20_000);
+    }
+
+    private static async Task<HttpResponseMessage> PlaceAsync(CheckoutFixture fixture, string? quoteId)
+    {
+        using var place = new HttpRequestMessage(HttpMethod.Post, "/v1/orders")
+        {
+            Content = JsonContent.Create(fixture.Draft(fulfillmentType: "DELIVERY", quoteId: quoteId)),
+        };
+        place.Headers.Add("Idempotency-Key", Ids.New().ToString("N"));
+        return await fixture.Customer.SendAsync(place, Ct);
+    }
+
+    [Fact]
     public async Task A_closed_restaurant_cannot_quote()
     {
         var fixture = await _data.CheckoutAsync(Ct, open: false);

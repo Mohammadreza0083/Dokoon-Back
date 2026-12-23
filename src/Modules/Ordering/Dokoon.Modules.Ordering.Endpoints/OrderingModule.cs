@@ -54,6 +54,7 @@ public sealed class OrderingModule : IModule
         services.AddSingleton<IAcceptDeadlinePolicy>(sp => sp.GetRequiredService<AcceptDeadlinePolicy>());
         services.AddSingleton<IOrderPolicyInfo>(sp => sp.GetRequiredService<AcceptDeadlinePolicy>());
         services.AddScoped<IOrderCheckoutEvaluator, OrderCheckoutEvaluator>();
+        services.AddScoped<ICheckoutQuoteStore, CheckoutQuoteStore>();
         services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
         services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
         services.AddScoped<IActiveOrders, ActiveOrders>();

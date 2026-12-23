@@ -88,4 +88,10 @@ public static class CatalogTime
 {
     public static TimeZoneInfo Tehran { get; } = TimeZoneInfo.FindSystemTimeZoneById(
         OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
+
+    public static DateTimeOffset NextMidnight(DateTimeOffset now)
+    {
+        var midnight = TimeZoneInfo.ConvertTime(now, Tehran).Date.AddDays(1);
+        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(Tehran.IsInvalidTime(midnight) ? midnight.AddHours(1) : midnight, Tehran));
+    }
 }

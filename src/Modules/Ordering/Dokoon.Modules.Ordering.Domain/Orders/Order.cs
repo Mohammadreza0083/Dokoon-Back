@@ -47,7 +47,7 @@ public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid Res
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
     int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline,
     string PayMethod = Order.Cash, string Fulfillment = Order.Delivery, DateTimeOffset? PaymentDeadline = null,
-    Guid? PromoId = null, string? PromoCode = null, Guid? OrderId = null);
+    Guid? PromoId = null, string? PromoCode = null, Guid? OrderId = null, string? CourierMode = null);
 
 /// <summary>
 /// B-33. The state machine lives here: only these methods change a status, and each legal transition
@@ -202,6 +202,7 @@ public sealed class Order : AggregateRoot<Guid>
             Step = 0,
             PayMethod = placement.PayMethod,
             Fulfillment = placement.Fulfillment,
+            CourierMode = placement.Fulfillment == Delivery ? placement.CourierMode : null,
             PaymentStatus = online ? "pending" : CashDue,
             PaymentDeadline = online ? placement.PaymentDeadline : null,
         };
@@ -318,7 +319,7 @@ public sealed class Order : AggregateRoot<Guid>
 
     /// <summary>
     /// Pickup never has a courier; delivery records who carries it (Dokoon's courier or the restaurant's).
-    /// The caller resolves the restaurant default, so a null mode means Dokoon here.
+    /// Delivery already has a courier snapshot except on legacy orders, where the caller resolves the default.
     /// </summary>
     public Result MarkReady(string? courierMode, DateTimeOffset now)
     {
@@ -343,7 +344,7 @@ public sealed class Order : AggregateRoot<Guid>
                 return CommonErrors.BadRequest;
             }
 
-            CourierMode = courierMode ?? CourierDokoon;
+            CourierMode ??= courierMode ?? CourierDokoon;
         }
 
         Record(OrderStatus.Preparing, OrderStatus.Ready, ActorRestaurant, now);

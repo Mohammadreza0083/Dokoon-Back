@@ -350,6 +350,12 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("eta_min");
 
+                    b.Property<bool>("FallbackToDokoon")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("fallback_to_dokoon");
+
                     b.Property<DateTimeOffset?>("ForcedClosedUntil")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("forced_closed_until");
@@ -379,6 +385,18 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("name");
+
+                    b.Property<long?>("OwnCourierFee")
+                        .HasColumnType("bigint")
+                        .HasColumnName("own_courier_fee");
+
+                    b.Property<double?>("OwnCourierRadiusKm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("own_courier_radius_km");
+
+                    b.Property<DateTimeOffset?>("OwnCourierUnavailableUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("own_courier_unavailable_until");
 
                     b.Property<string>("Phone")
                         .HasMaxLength(32)

@@ -60,6 +60,36 @@ public sealed class RestaurantTests
     }
 
     [Theory]
+    [InlineData(true, "dokoon")]
+    [InlineData(false, null)]
+    public void Own_courier_unavailability_ends_at_Tehran_midnight(bool fallback, string? temporaryProvider)
+    {
+        var restaurant = New();
+        restaurant.UpdateSettings(true, true, 30, 45, "own", fallback).IsSuccess.ShouldBeTrue();
+        restaurant.SetOwnCourierAvailability(false, Now).IsSuccess.ShouldBeTrue();
+        restaurant.SetOwnCourierAvailability(false, Now.AddMinutes(1)).IsSuccess.ShouldBeTrue();
+
+        var audit = restaurant.DomainEvents.OfType<OwnCourierAvailabilityChanged>().ShouldHaveSingleItem();
+        audit.ActorUserId.ShouldBe(Manager);
+        audit.Available.ShouldBeFalse();
+        var midnight = new DateTimeOffset(2026, 12, 7, 20, 30, 0, TimeSpan.Zero);
+        restaurant.DefaultCourier.ShouldBe("own");
+        restaurant.EffectiveCourierAt(midnight.AddTicks(-1)).ShouldBe(temporaryProvider);
+        restaurant.OwnCourierUnavailableUntilAt(Now).ShouldBe(midnight);
+        restaurant.EffectiveCourierAt(midnight).ShouldBe("own");
+        restaurant.OwnCourierUnavailableUntilAt(midnight).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_Dokoon_restaurant_cannot_toggle_its_own_courier()
+    {
+        var restaurant = New();
+
+        restaurant.SetOwnCourierAvailability(false, Now).Error.Code.ShouldBe("INVALID_TRANSITION");
+        restaurant.OwnCourierUnavailableUntilAt(Now).ShouldBeNull();
+    }
+
+    [Theory]
     [InlineData("A")]
     [InlineData("   ")]
     public void A_name_shorter_than_two_characters_is_refused(string name)
