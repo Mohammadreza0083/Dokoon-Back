@@ -49,7 +49,7 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         builder.Property(refund => refund.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(refund => refund.BankReference).HasMaxLength(64);
         builder.Property(refund => refund.FailureReason).HasMaxLength(64);
-        builder.HasIndex(refund => refund.PaymentId).IsUnique();
+        builder.HasIndex(refund => new { refund.PaymentId, refund.Reason }).IsUnique();
         builder.HasOne<Payment>().WithMany().HasForeignKey(refund => refund.PaymentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(refund => new { refund.Status, refund.CreatedAt, refund.Id });
     }

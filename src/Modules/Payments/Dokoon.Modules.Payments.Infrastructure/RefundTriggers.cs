@@ -9,8 +9,15 @@ namespace Dokoon.Modules.Payments.Infrastructure;
 
 public sealed class RefundTriggers(PaymentsDbContext db, RefundStore refunds, IOrderPaymentView orders, TimeProvider clock)
     : IIntegrationEventConsumer<OrderCanceled>, IIntegrationEventConsumer<OrderExpired>,
-        IIntegrationEventConsumer<OrderStatusChanged>, IIntegrationEventConsumer<OrderPaymentOrphaned>
+        IIntegrationEventConsumer<OrderStatusChanged>, IIntegrationEventConsumer<OrderPaymentOrphaned>,
+        IIntegrationEventConsumer<OrderPickupRefundRequested>
 {
+    public async Task HandleAsync(OrderPickupRefundRequested integrationEvent, CancellationToken ct)
+    {
+        await refunds.TryAddAsync(Refund.Request(integrationEvent.PaymentId, integrationEvent.OrderId,
+            integrationEvent.AmountToman, Refund.PickupReason, clock.GetUtcNow()), ct);
+    }
+
     public Task HandleAsync(OrderCanceled integrationEvent, CancellationToken ct)
         => RequestAsync(integrationEvent.OrderId, null, "canceled", ct);
 

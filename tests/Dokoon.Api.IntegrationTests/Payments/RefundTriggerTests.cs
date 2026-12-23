@@ -152,6 +152,27 @@ public sealed class RefundTriggerTests(ApiStackFixture fx) : IClassFixture<ApiSt
         refund.Reason.ShouldBe("rejected");
     }
 
+    [Fact]
+    public async Task Pickup_replay_and_subsequent_rejection_reserve_only_the_original_payment()
+    {
+        var checkout = await new OrderingTestData(fx).CheckoutAsync(Ct);
+        using var customer = checkout.Customer;
+        using var manager = checkout.Manager;
+        var (order, payment) = await _data.PaidOrderAsync(checkout, Ct);
+        var publisher = fx.Api.Services.GetRequiredService<IOutboxPublisher>();
+        var now = fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow();
+        var pickup = new OrderPickupRefundRequested(Ids.New(), now, order.Id, payment.Id, 100);
+        await Task.WhenAll(publisher.PublishAsync(pickup, Ct),
+            publisher.PublishAsync(pickup with { EventId = Ids.New() }, Ct));
+        (await _data.RefundsForOrderAsync(order.Id, Ct)).ShouldHaveSingleItem().AmountToman.ShouldBe(100L);
+
+        await _data.RejectAsync(manager, order.Id, Ct);
+        await RefundTestData.EventuallyAsync(async () =>
+            (await _data.RefundsForOrderAsync(order.Id, Ct)).Count == 2, Ct);
+        var refunds = await _data.RefundsForOrderAsync(order.Id, Ct);
+        refunds.Sum(value => value.AmountToman).ShouldBe(payment.AmountToman);
+    }
+
     private static void CheckRefund(Refund refund, Order order, Payment payment, string reason)
     {
         refund.OrderId.ShouldBe(order.Id);
