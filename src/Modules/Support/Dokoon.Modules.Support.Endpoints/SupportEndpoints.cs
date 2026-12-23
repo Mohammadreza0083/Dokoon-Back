@@ -16,9 +16,6 @@ internal static class SupportEndpoints
     public static void Map(IEndpointRouteBuilder v1)
     {
         var api = v1.MapGroup("").WithTags("support").RequireRateLimiting(RateLimitPolicies.General);
-        api.MapGet("/support/info", async (ISender sender, CancellationToken ct)
-                => (await sender.Send(new SettingsQuery(), ct)).ToHttpResult(TypedResults.Ok))
-            .AllowAnonymous().WithSummary("Get support contact settings").Produces<SettingsDto>();
         api.MapPost("/partner-requests", async (ApplyCommand body, ISender sender, CancellationToken ct)
                 => (await sender.Send(body, ct)).ToHttpResult(() => TypedResults.StatusCode(StatusCodes.Status201Created)))
             .AllowAnonymous().WithSummary("Apply as a partner").Produces(201).ProducesProblem(429);
