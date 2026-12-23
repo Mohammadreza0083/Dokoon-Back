@@ -4,6 +4,7 @@ using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Media.Contracts;
 using Dokoon.Modules.Onboarding.Application.Abstractions;
+using Dokoon.Modules.Onboarding.Application.Registration;
 using Dokoon.Modules.Onboarding.Domain;
 using Dokoon.SharedKernel;
 using FluentValidation;
@@ -21,7 +22,8 @@ public sealed record AdminRegistrationRow(Guid Id, string Kind, string Name, str
 public sealed record AdminRegistrationPage(int Page, int PageSize, int Total, IReadOnlyList<AdminRegistrationRow> Items);
 public sealed record AdminRegistrationDocument(string Key, string Label, string Type, string? Description);
 public sealed record AdminRegistrationDto(Guid Id, string Kind, string Name, string Applicant, string Phone, string Area,
-    DateTimeOffset SubmittedAt, string Status, Guid CityId, IReadOnlyList<AdminRegistrationDocument> Documents, string? RejectReason);
+    DateTimeOffset SubmittedAt, string Status, Guid CityId, IReadOnlyList<AdminRegistrationDocument> Documents, string? RejectReason,
+    string? AcceptedTermsVersion);
 public sealed record RegistrationDocumentUrl(string Url, DateTimeOffset ExpiresAt);
 
 public interface IAdminRestaurantApplications
@@ -101,7 +103,7 @@ public sealed class DecideRegistrationCommandValidator : AbstractValidator<Decid
 }
 
 public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminRestaurantApplications store, IPartnerDocuments documents,
-    IPartnerDocTypes types, IUploadQuery uploads, IUserDirectory users, IPublicCityNames cities, IAdminAuditLog audit, TimeProvider clock)
+    IPartnerDocTypes types, IUploadQuery uploads, IUserDirectory users, IPublicCityNames cities, IAdminAuditLog audit, TimeProvider clock, IRestaurantTermsAcceptance termsAcceptance)
     : IQueryHandler<ListRegistrationsQuery, Result<AdminRegistrationPage>>,
       IQueryHandler<GetRegistrationQuery, Result<AdminRegistrationDto>>,
       ICommandHandler<ViewRegistrationDocumentCommand, Result<RegistrationDocumentUrl>>,
@@ -238,7 +240,8 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
             .Select(type => new AdminRegistrationDocument(type.Key, type.Label,
                 type.Accept.All(format => format.StartsWith("image/", StringComparison.Ordinal)) ? "IMAGE" : "FILE", type.Hint)).ToArray();
         return new AdminRegistrationDto(row.Id, row.Kind, row.Name, row.Applicant, row.Phone, row.Area, row.SubmittedAt,
-            row.Status, row.CityId, list, app.RejectReason);
+            row.Status, row.CityId, list, app.RejectReason,
+            await termsAcceptance.RegistrationVersionAsync(app.ManagerUserId, ct));
     }
 
     private async ValueTask<AdminRegistrationRow> MapAsync(RestaurantApplication app, CancellationToken ct)

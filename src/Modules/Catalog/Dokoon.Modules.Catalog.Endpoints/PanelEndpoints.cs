@@ -33,6 +33,7 @@ internal sealed class ManagedRestaurantAuthorization(IManagedRestaurants restaur
 
 internal static class PanelEndpoints
 {
+    private sealed record AcceptTermsBody(string? Version);
     public static RouteGroupBuilder PanelGroup(IEndpointRouteBuilder v1)
         => v1.MapGroup("/r").WithTags("restaurant")
             .RequireAuthorization(AuthorizationPolicies.Restaurant, ManagedRestaurantRequirement.Policy)
@@ -41,6 +42,14 @@ internal static class PanelEndpoints
     public static void Map(IEndpointRouteBuilder v1)
     {
         var panel = PanelGroup(v1);
+        panel.MapPost("/terms/accept", async (AcceptTermsBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new AcceptPanelTermsCommand(AccessClaims.UserIdOf(user), body.Version ?? string.Empty), ct))
+                .ToHttpResult(TypedResults.Ok))
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithSummary("Accept the current restaurant partner terms")
+            .Produces<RestaurantProfileDto>()
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429);
+
         panel.MapGet("/me", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetPanelProfileQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Read the manager's restaurant profile").Produces<RestaurantProfileDto>().WithStandardErrors();

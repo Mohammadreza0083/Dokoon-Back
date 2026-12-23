@@ -30,7 +30,7 @@ public sealed record RestaurantCourierAvailabilityInput(bool? Available);
 public sealed record RestaurantProfileDto(Guid Id, string Name, string PhoneMasked, string Address, double Lat, double Lng,
     double Rating, int ReviewCount, bool Open, decimal CommissionPercent,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ShebaMasked,
-    bool PendingShebaChange);
+    bool PendingShebaChange, bool TermsAccepted, string TermsVersion);
 public sealed record RestaurantOpenDto(bool Open);
 public sealed record RestaurantHourDto(int Day, bool Open, string? From, string? To);
 public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int EtaMin, int EtaMax, int AcceptTimeoutSec,
@@ -40,6 +40,16 @@ public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int
     long? OwnCourierFee = null, double? OwnCourierRadiusKm = null);
 
 public sealed record GetPanelProfileQuery(Guid ManagerId) : IQuery<Result<RestaurantProfileDto>>;
+public sealed record AcceptPanelTermsCommand(Guid ManagerId, string Version) : ICommand<Result<RestaurantProfileDto>>;
+
+public sealed class AcceptPanelTermsValidator : AbstractValidator<AcceptPanelTermsCommand>
+{
+    public AcceptPanelTermsValidator()
+    {
+        RuleFor(command => command.ManagerId).NotEmpty();
+        RuleFor(command => command.Version).NotEmpty().MaximumLength(32);
+    }
+}
 public sealed record UpdatePanelProfileCommand(Guid ManagerId, RestaurantProfileInput Input) : ICommand<Result<RestaurantProfileDto>>;
 public sealed record SetRestaurantOpenCommand(Guid ManagerId, RestaurantOpenInput Input) : ICommand<Result<RestaurantOpenDto>>;
 public sealed record GetRestaurantHoursQuery(Guid ManagerId) : IQuery<Result<RestaurantHourDto[]>>;
@@ -123,8 +133,10 @@ public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestau
 
 public sealed class PanelHandlers(
     IManagedRestaurants restaurants, IUserDirectory users, CatalogLocationResolver locations, IOrderPolicyInfo orderPolicy,
-    Dokoon.Modules.Onboarding.Contracts.IRestaurantPayoutInfo payouts, TimeProvider clock)
+    Dokoon.Modules.Onboarding.Contracts.IRestaurantPayoutInfo payouts,
+    Dokoon.Modules.Onboarding.Contracts.IRestaurantTermsConfirmation terms, TimeProvider clock)
     : IQueryHandler<GetPanelProfileQuery, Result<RestaurantProfileDto>>,
+      ICommandHandler<AcceptPanelTermsCommand, Result<RestaurantProfileDto>>,
       ICommandHandler<UpdatePanelProfileCommand, Result<RestaurantProfileDto>>,
       ICommandHandler<SetRestaurantOpenCommand, Result<RestaurantOpenDto>>,
       IQueryHandler<GetRestaurantHoursQuery, Result<RestaurantHourDto[]>>,
@@ -137,6 +149,18 @@ public sealed class PanelHandlers(
     {
         var restaurant = await restaurants.FindAsync(query.ManagerId, cancellationToken);
         return restaurant is null ? CommonErrors.Forbidden : await ProfileAsync(restaurant, cancellationToken);
+    }
+
+    public async ValueTask<Result<RestaurantProfileDto>> Handle(AcceptPanelTermsCommand command, CancellationToken cancellationToken)
+    {
+        var restaurant = await restaurants.FindAsync(command.ManagerId, cancellationToken);
+        if (restaurant is null)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        var accepted = await terms.AcceptAsync(command.ManagerId, command.Version, cancellationToken);
+        return accepted.IsSuccess ? await ProfileAsync(restaurant, cancellationToken) : accepted.Error;
     }
 
     public async ValueTask<Result<RestaurantProfileDto>> Handle(UpdatePanelProfileCommand command, CancellationToken cancellationToken)
@@ -220,9 +244,10 @@ public sealed class PanelHandlers(
         var phone = await users.PhoneOfAsync(restaurant.ManagerUserId, ct);
         var masked = phone is { Length: >= 8 } ? phone[..4] + "***" + phone[^4..] : string.Empty;
         var payout = await payouts.ForManagerAsync(restaurant.ManagerUserId, ct);
+        var partnerTerms = await terms.GetAsync(restaurant.ManagerUserId, ct);
         return new RestaurantProfileDto(restaurant.Id, restaurant.Name, masked, restaurant.AddressText, restaurant.Lat, restaurant.Lng,
             restaurant.Rating, restaurant.ReviewCount, restaurant.IsOpenSwitch, restaurant.CommissionPercent,
-            payout?.ShebaMasked, payout?.PendingShebaChange ?? false);
+            payout?.ShebaMasked, payout?.PendingShebaChange ?? false, partnerTerms.Accepted, partnerTerms.Version);
     }
 
     public async ValueTask<Result<RestaurantSettingsDto>> Handle(SetRestaurantCourierAvailabilityCommand command, CancellationToken cancellationToken)
