@@ -5,6 +5,7 @@ using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Contracts;
+using Dokoon.Modules.Ordering.Domain;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.Modules.Promotions.Contracts;
@@ -15,15 +16,20 @@ namespace Dokoon.Modules.Ordering.Infrastructure;
 
 /// <summary>Strict checkout evaluation for placement, reusing the quote rules.</summary>
 public sealed class OrderCheckoutEvaluator(IRestaurantCatalog catalog, ICustomerAddressQuery addresses,
-    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions, ICustomerOrderHistory history) : IOrderCheckoutEvaluator
+    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions, ICustomerOrderHistory history, IRestaurantCashDebtGate? debtGate = null) : IOrderCheckoutEvaluator
 {
     public async Task<Result<EvaluatedCheckout>> EvaluateAsync(Guid userId, CheckoutDraft draft, CancellationToken ct)
     {
         var evaluated = await CheckoutEvaluation.EvaluateAsync(userId, draft, catalog, addresses, areas, payment,
-            promotions, ct, history);
+            promotions, ct, history, debtGate);
         if (evaluated.IsFailure)
         {
             return evaluated.Error;
+        }
+
+        if (draft.PayMethod == Order.Cash && evaluated.Value.CashBlockedByDebt)
+        {
+            return OrderingErrors.CashNotAllowed;
         }
 
         var details = await catalog.OrderInfoAsync(evaluated.Value.Restaurant.Id, ct);

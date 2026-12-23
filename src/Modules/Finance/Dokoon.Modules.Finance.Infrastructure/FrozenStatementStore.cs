@@ -1,3 +1,4 @@
+using System.Data;
 using Dokoon.Modules.Finance.Application;
 using Dokoon.Modules.Finance.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,22 @@ public sealed class FrozenStatementStore(FinanceDbContext db) : IFrozenStatement
 {
     public Task LockAsync(Guid id, CancellationToken ct)
         => db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({8233}, hashtext({id.ToString()}))", ct);
+
+    public async Task<DebtSnapshot> ReadDebtSnapshotAsync(Guid restaurantId, CancellationToken ct)
+    {
+        // The carry and exclusion set must be read from the same snapshot so a concurrent
+        // finalization cannot include the same order in both posted debt and live accrual.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var posted = await FinalizedOrdersAsync(restaurantId, ct);
+        var latest = await db.Statements.FromSqlInterpolated($"""
+            SELECT DISTINCT ON (city_id) *
+            FROM finance.restaurant_statements
+            WHERE restaurant_id = {restaurantId}
+            ORDER BY city_id, frozen_at DESC, id DESC
+            """).AsNoTracking().Where(row => row.Net < 0).ToDictionaryAsync(row => row.CityId, row => -row.Net, ct);
+        await transaction.CommitAsync(ct);
+        return new DebtSnapshot(posted, latest);
+    }
 
     public async Task<IReadOnlySet<Guid>> FinalizedOrdersAsync(Guid restaurantId, CancellationToken ct)
         => (await db.StatementOrders.Join(db.Statements.Where(statement => statement.RestaurantId == restaurantId),

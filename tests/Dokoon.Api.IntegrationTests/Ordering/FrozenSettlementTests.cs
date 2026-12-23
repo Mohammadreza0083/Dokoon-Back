@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.SharedKernel;
@@ -61,15 +62,43 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         restaurantStatement.GetProperty("status").GetString().ShouldBe("paid");
     }
 
-    private static async Task CompleteCashOrderAsync(CheckoutFixture data, CancellationToken ct)
+    [Theory]
+    [InlineData("delivery")]
+    [InlineData("pickup")]
+    public async Task Accrued_cash_debt_disables_checkout_cash_for_both_fulfillments(string fulfillment)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var data = await new OrderingTestData(fx).CheckoutAsync(ct);
+        using var customer = data.Customer;
+        using var manager = data.Manager;
+        await CompleteCashOrderAsync(data, ct, collectFullAmount: true);
+
+        using var host = fx.CreatePaymentApi(overrides: new Dictionary<string, string?> { ["Finance:Debt:DefaultCap"] = "1" });
+        using var buyer = host.Client();
+        buyer.DefaultRequestHeaders.Authorization = data.Customer.DefaultRequestHeaders.Authorization;
+        var draft = JsonSerializer.SerializeToNode(data.Draft())!.AsObject();
+        draft["fulfillment"] = fulfillment;
+
+        using var quote = await buyer.PostAsJsonAsync("/v1/checkout/quote", draft, ct);
+        quote.EnsureSuccessStatusCode();
+        var priced = await OrderingTestData.JsonAsync(quote, ct);
+        priced.GetProperty("payMethods").EnumerateArray().Select(item => item.GetString()).ShouldNotContain("cash");
+
+        using var rejected = await OrderingTestData.PlaceAsync(buyer, draft, ct);
+        await OrderingTestData.ErrorAsync(rejected, HttpStatusCode.UnprocessableEntity, "CASH_NOT_ALLOWED", ct);
+    }
+
+    private static async Task CompleteCashOrderAsync(CheckoutFixture data, CancellationToken ct, bool collectFullAmount = false)
     {
         using var placed = await OrderingTestData.PlaceAsync(data.Customer, data.Draft(), ct);
         placed.EnsureSuccessStatusCode();
-        var id = (await OrderingTestData.JsonAsync(placed, ct)).GetProperty("order").GetProperty("id").GetGuid();
+        var order = (await OrderingTestData.JsonAsync(placed, ct)).GetProperty("order");
+        var id = order.GetProperty("id").GetGuid();
+        var cashCollected = collectFullAmount ? order.GetProperty("totals").GetProperty("total").GetInt64() : 150_000;
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "accept", new { prepMinutes = 20 }, ct);
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "ready", new { courier = "own" }, ct);
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "handover", new { }, ct);
-        using var delivered = await FulfillmentOrderTestData.DeliverAsync(data.Manager, id, new { cashCollected = 150_000 }, ct);
+        using var delivered = await FulfillmentOrderTestData.DeliverAsync(data.Manager, id, new { cashCollected }, ct);
         delivered.EnsureSuccessStatusCode();
     }
 

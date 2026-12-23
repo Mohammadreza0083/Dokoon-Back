@@ -12,7 +12,7 @@ namespace Dokoon.Modules.Ordering.Application.Checkout;
 
 /// <summary>The shared result of pricing a draft: what the quote shows and what placement needs.</summary>
 public sealed record EvaluatedCart(CheckoutQuote Quote, RestaurantCheckoutSnapshot Restaurant, CustomerAddressSnapshot? Address,
-    PromoContext? Promotion = null);
+    PromoContext? Promotion = null, bool CashBlockedByDebt = false);
 
 /// <summary>
 /// One implementation of the checkout rules for both handlers: restaurant, address, service area,
@@ -22,7 +22,7 @@ public static class CheckoutEvaluation
 {
     public static async Task<Result<EvaluatedCart>> EvaluateAsync(Guid userId, CheckoutDraft? draft,
         IRestaurantCatalog catalog, ICustomerAddressQuery addresses, IServiceAreaQuery areas,
-        IPaymentAvailability payment, IPromoEvaluator promotions, CancellationToken ct, ICustomerOrderHistory? history = null)
+        IPaymentAvailability payment, IPromoEvaluator promotions, CancellationToken ct, ICustomerOrderHistory? history = null, IRestaurantCashDebtGate? debtGate = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(addresses);
@@ -88,8 +88,11 @@ public static class CheckoutEvaluation
         }
 
         var payMethods = new List<string>(2);
-        // Paying at the counter is always possible for pickup, even when the restaurant disallows cash delivery.
-        if (pickup || restaurant.AllowCash)
+        // Pickup can accept cash even if cash delivery is disabled, subject to the account debt cap.
+        var cashAllowedByRestaurant = pickup || restaurant.AllowCash;
+        var cashBlockedByDebt = cashAllowedByRestaurant && debtGate is not null
+            && await debtGate.BlocksCashAsync(restaurant.Id, restaurant.DebtCapOverride, ct);
+        if (cashAllowedByRestaurant && !cashBlockedByDebt)
         {
             payMethods.Add("cash");
         }
@@ -123,7 +126,7 @@ public static class CheckoutEvaluation
         // Owner decision: there is no minimum order, so the restaurant's value is never enforced.
         return new EvaluatedCart(
             new CheckoutQuote(finalCart, promo, restaurant.EtaMin, restaurant.EtaMax, payMethods, MinOrder: 0, BelowMinBy: 0),
-            restaurant, address, context);
+            restaurant, address, context, cashBlockedByDebt);
     }
 
     /// <summary>self (or absent) copies the address recipient; other asks for a valid name and mobile.</summary>

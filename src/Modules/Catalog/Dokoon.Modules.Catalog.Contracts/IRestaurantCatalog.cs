@@ -24,7 +24,7 @@ public interface IRestaurantCatalog
 public sealed record RestaurantOrderInfo(string Name, string Phone, GeoPoint Location, string Address);
 
 public sealed record RestaurantCheckoutSnapshot(Guid Id, Guid CityId, GeoPoint Location, bool Open, bool AllowCash,
-    bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent, string DefaultCourier = "dokoon");
+    bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent, string DefaultCourier = "dokoon", long? DebtCapOverride = null);
 
 public sealed record FoodCheckoutSnapshot(Guid Id, Guid RestaurantId, string Name, long BasePrice, long Price, bool Available,
     IReadOnlyList<CheckoutOptionGroup> Groups);

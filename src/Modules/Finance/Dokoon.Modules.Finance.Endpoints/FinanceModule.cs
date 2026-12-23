@@ -7,6 +7,7 @@ using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Finance.Application;
 using Dokoon.Modules.Finance.Infrastructure;
+using Dokoon.Modules.Ordering.Contracts;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -31,6 +32,10 @@ public sealed class FinanceModule : IModule
             FinanceDbContext.Schema, typeof(FinanceDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<FinanceDbContext>(sp.GetRequiredService<FinanceDbContext>()));
         services.AddScoped<IFrozenStatementStore, FrozenStatementStore>();
+        services.AddOptions<CashDebtOptions>().BindConfiguration("Finance:Debt")
+            .Validate(options => options.DefaultCap is null or >= 0, "The restaurant debt cap must be nonnegative.")
+            .ValidateOnStart();
+        services.AddScoped<IRestaurantCashDebtGate, RestaurantCashDebtGate>();
         services.AddScoped<RestaurantSettlementReader>();
         services.AddSingleton<IRestaurantInvoiceWriter, RestaurantInvoicePdf>();
     }

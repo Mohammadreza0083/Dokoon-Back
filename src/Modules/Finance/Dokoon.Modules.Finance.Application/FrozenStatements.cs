@@ -7,9 +7,12 @@ using Mediator;
 
 namespace Dokoon.Modules.Finance.Application;
 
+public sealed record DebtSnapshot(IReadOnlySet<Guid> FinalizedOrders, IReadOnlyDictionary<Guid, long> CarriedByCity);
+
 public interface IFrozenStatementStore
 {
     Task LockAsync(Guid id, CancellationToken ct);
+    Task<DebtSnapshot> ReadDebtSnapshotAsync(Guid restaurantId, CancellationToken ct);
     Task<IReadOnlySet<Guid>> FinalizedOrdersAsync(Guid restaurantId, CancellationToken ct);
     Task<long> OutstandingDebtAsync(Guid restaurantId, Guid cityId, CancellationToken ct);
     void Add(FrozenRestaurantStatement statement, IReadOnlyList<Guid> orderIds);
