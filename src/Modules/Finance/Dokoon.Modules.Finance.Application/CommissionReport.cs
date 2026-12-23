@@ -29,7 +29,7 @@ public sealed class GetCommissionReportQueryValidator : AbstractValidator<GetCom
         RuleFor(query => query.ActorUserId).NotEmpty();
         RuleFor(query => query.CityId).NotEqual(Guid.Empty);
         RuleFor(query => query.RestaurantId).NotEqual(Guid.Empty);
-        RuleFor(query => query.From).Must(from => from is { Year: >= 2000 });
+        RuleFor(query => query.From).Must(from => from is { Year: >= 2023 });
         RuleFor(query => query.To).Must((query, to) => to is { Year: <= 9998 } last && query.From is { } first
             && last.DayNumber - first.DayNumber is >= 0 and < 366);
     }
