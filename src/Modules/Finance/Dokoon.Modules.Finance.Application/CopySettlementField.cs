@@ -1,5 +1,6 @@
 using System.Globalization;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
@@ -8,6 +9,17 @@ using Mediator;
 namespace Dokoon.Modules.Finance.Application;
 
 public sealed record SettlementCopyDto(string Value);
+
+internal static class SettlementBankCopy
+{
+    public const string BlockedReason = "NO_VERIFIED_BANK_SNAPSHOT";
+
+    public static readonly Error Unavailable = new("PAYOUT_ACCOUNT_UNAVAILABLE",
+        "Bank details cannot be copied because the frozen statement has no verified bank snapshot.", ErrorKind.Conflict)
+    {
+        Details = new Dictionary<string, object?> { ["reason"] = BlockedReason },
+    };
+}
 
 public sealed record CopySettlementFieldCommand(Guid ActorUserId, Guid Id, string? Field)
     : ICommand<Result<SettlementCopyDto>>, IAdminRequest
@@ -25,7 +37,7 @@ public sealed class CopySettlementFieldValidator : AbstractValidator<CopySettlem
     }
 }
 
-public sealed class CopySettlementFieldHandler(IAdminCityScope scopes, IFrozenStatementStore store, IAdminAuditLog audit)
+public sealed class CopySettlementFieldHandler(IAdminCityScope scopes, IFrozenStatementStore store, IAdminAuditLog audit, ICourierStatementLedger? courierStatements = null)
     : ICommandHandler<CopySettlementFieldCommand, Result<SettlementCopyDto>>
 {
     public async ValueTask<Result<SettlementCopyDto>> Handle(CopySettlementFieldCommand command, CancellationToken cancellationToken)
@@ -38,22 +50,32 @@ public sealed class CopySettlementFieldHandler(IAdminCityScope scopes, IFrozenSt
         }
 
         var statement = await store.FindAsync(command.Id, scope.CityId, cancellationToken);
-        if (statement is null)
+        var courier = statement is null && courierStatements is not null
+            ? await courierStatements.FindAsync(command.Id, scope.CityId, cancellationToken)
+            : null;
+        var net = statement?.Net ?? courier?.Amount;
+        if (net is not { } amount)
         {
             return CommonErrors.NotFound;
         }
 
         if (command.Field != "AMOUNT")
         {
-            return new Error("PAYOUT_ACCOUNT_UNAVAILABLE", "The statement has no verified bank details.", ErrorKind.Conflict);
+            return SettlementBankCopy.Unavailable;
         }
 
-        if (statement.Net <= 0)
+        if (amount <= 0)
         {
             return new Error("NOT_PAYABLE", "The frozen statement has no payable amount.", ErrorKind.Conflict);
         }
 
-        await audit.WriteAsync(command.ActorUserId, "restaurant.settlement.amount.copied", statement.Id.ToString(), cancellationToken);
-        return new SettlementCopyDto(statement.Net.ToString(CultureInfo.InvariantCulture));
+        var action = courier switch
+        {
+            { IsFleet: true } => "fleet.settlement.amount.copied",
+            not null => "courier.settlement.amount.copied",
+            _ => "restaurant.settlement.amount.copied",
+        };
+        await audit.WriteAsync(command.ActorUserId, action, command.Id.ToString(), cancellationToken);
+        return new SettlementCopyDto(amount.ToString(CultureInfo.InvariantCulture));
     }
 }

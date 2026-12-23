@@ -1,4 +1,7 @@
+using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Dispatch.Contracts;
+using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Finance.Domain;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
@@ -25,9 +28,31 @@ public interface IFrozenStatementStore
         int skip, int take, CancellationToken ct);
 }
 
-public sealed record FrozenStatementDto(Guid Id, Guid RestaurantId, Guid CityId, string Kind, string Name, string Period,
-    string Status, int OrderCount, long GrossTotal, long OnlineSales, long CashSales, long Commission, long DokoonCourierFee,
-    long CashHeld, long PreviousBalance, long Carried, long Net, DateTimeOffset? PaidAt);
+public sealed record FrozenStatementDto(
+    Guid Id,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RestaurantId,
+    Guid CityId, string Kind, string Name, string Period, string Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OrderCount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? GrossTotal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? OnlineSales,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashSales,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Commission,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? DokoonCourierFee,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashHeld,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? PreviousBalance,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Carried,
+    long Net, DateTimeOffset? PaidAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? BeneficiaryId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsFleet = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Earned = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashInHand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null)
+{
+    public string HolderName { get; } = string.Empty;
+    public string Bank { get; } = string.Empty;
+    public string? ShebaMasked { get; }
+    public string BankCopyBlockedReason { get; } = SettlementBankCopy.BlockedReason;
+}
 public sealed record FrozenStatementPage(int Page, int PageSize, int Total, IReadOnlyList<FrozenStatementDto> Items);
 
 public sealed record FreezeRestaurantStatementCommand(Guid ActorUserId, Guid RestaurantId, Guid CityId, string? Reason, string? Password)
@@ -36,7 +61,7 @@ public sealed record FreezeRestaurantStatementCommand(Guid ActorUserId, Guid Res
     public string Permission => FinanceAdminPolicy.Manage;
 }
 
-public sealed record ConfirmRestaurantStatementPaidCommand(Guid ActorUserId, Guid Id, string? Reason, string? Password)
+public sealed record ConfirmFrozenStatementPaidCommand(Guid ActorUserId, Guid Id, string? Reason, string? Password)
     : ICommand<Result<FrozenStatementDto>>, IAdminRequest
 {
     public string Permission => FinanceAdminPolicy.Manage;
@@ -60,9 +85,9 @@ public sealed class FreezeRestaurantStatementValidator : AbstractValidator<Freez
     }
 }
 
-public sealed class ConfirmRestaurantStatementPaidValidator : AbstractValidator<ConfirmRestaurantStatementPaidCommand>
+public sealed class ConfirmFrozenStatementPaidValidator : AbstractValidator<ConfirmFrozenStatementPaidCommand>
 {
-    public ConfirmRestaurantStatementPaidValidator()
+    public ConfirmFrozenStatementPaidValidator()
     {
         RuleFor(command => command.ActorUserId).NotEmpty();
         RuleFor(command => command.Id).NotEmpty();
@@ -86,15 +111,13 @@ public sealed class ListFrozenStatementsValidator : AbstractValidator<ListFrozen
 }
 
 public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskConfirmation confirmation, IFrozenStatementStore store,
-    IRestaurantFinanceOrders orders, TimeProvider clock)
+    IRestaurantFinanceOrders orders, TimeProvider clock, ICourierStatementLedger courierStatements, ICourierStatementBeneficiaries beneficiaries)
     : ICommandHandler<FreezeRestaurantStatementCommand, Result<FrozenStatementDto>>,
-      ICommandHandler<ConfirmRestaurantStatementPaidCommand, Result<FrozenStatementDto>>,
+      ICommandHandler<ConfirmFrozenStatementPaidCommand, Result<FrozenStatementDto>>,
       IQueryHandler<ListFrozenStatementsQuery, Result<FrozenStatementPage>>
 {
     private static readonly Error NoOrders = new("NO_ELIGIBLE_ORDERS",
         "There are no previously unfinalized eligible orders for this city and restaurant.", ErrorKind.Conflict);
-    private static readonly Error CourierLedgerUnavailable = new("SETTLEMENTS_UNAVAILABLE",
-        "Courier statements are not yet available.", ErrorKind.Conflict);
 
     public async ValueTask<Result<FrozenStatementDto>> Handle(FreezeRestaurantStatementCommand command, CancellationToken cancellationToken)
     {
@@ -144,7 +167,7 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         return ToDto(statement);
     }
 
-    public async ValueTask<Result<FrozenStatementDto>> Handle(ConfirmRestaurantStatementPaidCommand command,
+    public async ValueTask<Result<FrozenStatementDto>> Handle(ConfirmFrozenStatementPaidCommand command,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -162,12 +185,16 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
 
         await store.LockAsync(command.Id, cancellationToken);
         var statement = await store.FindAsync(command.Id, scope.CityId, cancellationToken);
+        var now = clock.GetUtcNow();
         if (statement is null)
         {
-            return CommonErrors.NotFound;
+            var courier = await courierStatements.ConfirmPaidAsync(command.Id, scope.CityId, command.ActorUserId,
+                now, command.Reason!.Trim(), cancellationToken);
+            return courier.IsFailure ? courier.Error
+                : await CourierStatementPresentation.MapAsync(courier.Value, beneficiaries, cancellationToken);
         }
 
-        var paid = statement.ConfirmPaid(command.ActorUserId, command.Reason!.Trim(), clock.GetUtcNow());
+        var paid = statement.ConfirmPaid(command.ActorUserId, command.Reason!.Trim(), now);
         return paid.IsSuccess ? ToDto(statement) : paid.Error;
     }
 
@@ -180,12 +207,18 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
             return CommonErrors.Forbidden;
         }
 
+        var cityId = scope.CityId ?? query.CityId;
         if (query.Kind == "COURIER")
         {
-            return CourierLedgerUnavailable;
+            var courierPage = await courierStatements.ListAsync(cityId, query.Status?.ToLowerInvariant(), query.Search?.Trim(),
+                query.Page, query.PageSize, cancellationToken);
+            var ids = courierPage.Items.Select(CourierStatementPresentation.Beneficiary).Distinct().ToArray();
+            var names = await beneficiaries.DisplayNamesAsync(ids, cancellationToken);
+            return new FrozenStatementPage(query.Page, query.PageSize, courierPage.Total,
+                courierPage.Items.Select(row => CourierStatementPresentation.Map(row, names)).ToArray());
         }
 
-        var (total, rows) = await store.ListAsync(scope.CityId ?? query.CityId, query.Status, query.Search?.Trim(),
+        var (total, rows) = await store.ListAsync(cityId, query.Status, query.Search?.Trim(),
             (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
         return new FrozenStatementPage(query.Page, query.PageSize, total, rows.Select(row => ToDto(row)).ToArray());
     }

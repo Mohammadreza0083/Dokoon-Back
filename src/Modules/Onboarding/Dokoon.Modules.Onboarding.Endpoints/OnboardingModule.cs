@@ -41,6 +41,7 @@ public sealed class OnboardingModule : IModule
         services.AddScoped<IRestaurantPayoutInfo, RestaurantPayoutInfo>();
         services.AddScoped<ICourierDirectory, CourierDirectory>();
         services.AddScoped<IDashboardCourierRoster, DashboardCourierRoster>();
+        services.AddScoped<ICourierStatementBeneficiaries, CourierStatementBeneficiaries>();
         services.AddScoped<AdminCourierStore>();
         services.AddScoped<IAdminCourierStore>(sp => sp.GetRequiredService<AdminCourierStore>());
         services.AddScoped<IAdminCourierReviewStore>(sp => sp.GetRequiredService<AdminCourierStore>());
