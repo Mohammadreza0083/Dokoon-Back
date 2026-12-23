@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Security;
+using Dokoon.Modules.Content.Application.Abstractions;
 using Dokoon.Modules.Content.Application.Admin;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
@@ -35,6 +36,12 @@ internal static class AdminContentEndpoints
             => (await sender.Send(new ReadAdminContentPageQuery(AccessClaims.UserIdOf(user), slug), ct)).ToHttpResult(TypedResults.Ok))
             .Produces<AdminContentPage>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        admin.MapPut("/content/pages/partner-terms", async (PublishPartnerTermsInput body, ClaimsPrincipal user, ISender sender,
+                CancellationToken ct)
+            => (await sender.Send(new PublishPartnerTermsCommand(AccessClaims.UserIdOf(user), body), ct)).ToHttpResult(TypedResults.Ok))
+            .RequireIdempotencyKey()
+            .Produces<PageView>().ProducesProblem(400).ProducesProblem(409).ProducesProblem(422).ProducesProblem(423);
 
         admin.MapPut("/content/pages/{slug}", async (string slug, AdminContentPage body, ClaimsPrincipal user, ISender sender,
                 CancellationToken ct)

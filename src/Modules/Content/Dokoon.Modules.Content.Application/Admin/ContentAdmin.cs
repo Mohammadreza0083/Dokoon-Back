@@ -96,7 +96,7 @@ public sealed class ReplaceAdminContentPageCommandValidator : AbstractValidator<
     public ReplaceAdminContentPageCommandValidator()
     {
         RuleFor(command => command.ActorUserId).NotEmpty();
-        RuleFor(command => command.Slug).Must(slug => ContentKeys.TryParse(slug, out _));
+        RuleFor(command => command.Slug).Must(slug => ContentKeys.TryParse(slug, out var key) && key != ContentKey.PartnerTerms);
         RuleFor(command => command.Input.Title).NotEmpty().MaximumLength(ContentPage.MaxTitleLength);
         RuleFor(command => command.Input.Body).NotEmpty().MaximumLength(25_000);
         RuleFor(command => command.Input.Published).NotNull();
@@ -177,9 +177,13 @@ public sealed class ContentAdminHandler(IAdminCityScope scopes, IAdminContentSto
             return CommonErrors.Forbidden;
         }
 
-        ContentKeys.TryParse(query.Slug, out var key);
+        if (!ContentKeys.TryParse(query.Slug, out var key))
+        {
+            return ContentErrors.UnknownKey;
+        }
+
         var rows = await store.PagesAsync(key, cancellationToken);
-        return rows.FirstOrDefault() is { } page ? ToDto(page) : CommonErrors.NotFound;
+        return rows.Count > 0 ? ToDto(rows[0]) : CommonErrors.NotFound;
     }
 
     public async ValueTask<Result<AdminContentPage>> Handle(ReplaceAdminContentPageCommand command, CancellationToken cancellationToken)
@@ -190,7 +194,11 @@ public sealed class ContentAdminHandler(IAdminCityScope scopes, IAdminContentSto
             return CommonErrors.Forbidden;
         }
 
-        ContentKeys.TryParse(command.Slug, out var key);
+        if (!ContentKeys.TryParse(command.Slug, out var key) || key == ContentKey.PartnerTerms)
+        {
+            return ContentErrors.UnknownKey;
+        }
+
         await store.LockAsync(cancellationToken);
         var rows = await store.PagesAsync(key, cancellationToken);
         foreach (var old in rows)
@@ -199,7 +207,7 @@ public sealed class ContentAdminHandler(IAdminCityScope scopes, IAdminContentSto
         }
 
         var now = clock.GetUtcNow();
-        var page = rows.FirstOrDefault();
+        var page = rows.Count == 0 ? null : rows[0];
         var input = command.Input;
         var version = Ids.New().ToString("N");
         if (page is null)
