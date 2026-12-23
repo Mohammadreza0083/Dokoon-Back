@@ -14,3 +14,9 @@ public interface IOrderDispatchInfo
 {
     Task<OrderDispatchInfo?> GetAsync(Guid orderId, CancellationToken ct);
 }
+
+/// <summary>Checks the delivery city recorded on the order, including orders dispatched before statement freezing.</summary>
+public interface IOrderDispatchCityLookup
+{
+    Task<IReadOnlyList<Guid>> OrderIdsInCityAsync(IReadOnlyCollection<Guid> orderIds, Guid cityId, CancellationToken ct);
+}

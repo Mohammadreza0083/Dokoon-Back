@@ -13,7 +13,12 @@ internal sealed class CourierSettlementConfiguration : IEntityTypeConfiguration<
         builder.HasKey(row => row.Id);
         builder.Property(row => row.Id).ValueGeneratedNever();
         builder.Property(row => row.ShebaMasked).HasMaxLength(8);
-        builder.HasIndex(row => new { row.BeneficiaryId, row.IsFleet, row.PeriodStart }).IsUnique();
+        builder.Property(row => row.PaidAt).IsConcurrencyToken();
+        builder.Property(row => row.FreezeReason).HasMaxLength(500);
+        builder.Property(row => row.ConfirmationReason).HasMaxLength(500);
+        builder.HasIndex(row => new { row.BeneficiaryId, row.IsFleet, row.PeriodStart })
+            .IsUnique().HasFilter("city_id IS NULL");
+        builder.HasIndex(row => new { row.CityId, row.PeriodStart, row.Id });
     }
 }
 

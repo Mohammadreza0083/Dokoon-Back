@@ -1,0 +1,103 @@
+using Dokoon.Modules.Dispatch.Contracts;
+using Dokoon.Modules.Dispatch.Domain.Jobs;
+using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
+using Dokoon.Modules.Ordering.Domain.Orders;
+using Dokoon.Modules.Ordering.Infrastructure.Persistence;
+using Dokoon.SharedKernel;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dokoon.Api.IntegrationTests.Dispatch;
+
+public sealed class CourierStatementLedgerTests(ApiStackFixture fixture) : IClassFixture<ApiStackFixture>
+{
+    private static readonly DateOnly PeriodStart = new(2026, 12, 12);
+    private static readonly DateTimeOffset Completed = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Frozen = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Freeze_separates_own_work_from_fleet_work_and_confirms_only_the_requested_city_version()
+    {
+        await using var scope = fixture.Api.Services.CreateAsyncScope();
+        var ordering = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        var dispatch = scope.ServiceProvider.GetRequiredService<DispatchDbContext>();
+        var ledger = scope.ServiceProvider.GetRequiredService<ICourierStatementLedger>();
+        var city = Ids.New();
+        var outside = Ids.New();
+        var courier = Ids.New();
+        var fleet = Ids.New();
+        var actor = Ids.New();
+        var ownOrder = OrderInCity("90730101", city);
+        var fleetOrder = OrderInCity("90730102", city);
+        var outsideOrder = OrderInCity("90730103", outside);
+        ordering.Orders.AddRange(ownOrder, fleetOrder, outsideOrder);
+        await ordering.SaveChangesAsync(Ct);
+        dispatch.DeliveryJobs.AddRange(
+            Delivered(ownOrder.Id, courier, null, 12_000, 4_000),
+            Delivered(fleetOrder.Id, courier, fleet, 20_000, 5_000),
+            Delivered(outsideOrder.Id, courier, null, 50_000, 0));
+        await dispatch.SaveChangesAsync(Ct);
+
+        var request = new CourierStatementFreeze(courier, false, city, PeriodStart, actor, Frozen, "Closed weekly period");
+        await using var competing = fixture.Api.Services.CreateAsyncScope();
+        var competitor = competing.ServiceProvider.GetRequiredService<ICourierStatementLedger>();
+        var results = await Task.WhenAll(ledger.FreezeAsync(request, Ct), competitor.FreezeAsync(request, Ct));
+        var own = results.Where(result => result.IsSuccess).ShouldHaveSingleItem().Value;
+        results.Where(result => result.IsFailure).ShouldHaveSingleItem().Error.Code.ShouldBe("STATEMENT_ALREADY_FROZEN");
+        var team = (await ledger.FreezeAsync(request with { BeneficiaryId = fleet, IsFleet = true }, Ct)).Value;
+        own.Amount.ShouldBe(8_000);
+        team.Amount.ShouldBe(15_000);
+        own.DeliveryCount.ShouldBe(1);
+        team.DeliveryCount.ShouldBe(1);
+        (await ledger.FreezeAsync(request, Ct)).Error.Code.ShouldBe("STATEMENT_ALREADY_FROZEN");
+        (await ledger.ListAsync(city, "pending", courier.ToString(), 1, 20, Ct)).Items
+            .ShouldHaveSingleItem().Id.ShouldBe(own.Id);
+        (await ledger.FindAsync(own.Id, outside, Ct)).ShouldBeNull();
+        (await ledger.ConfirmPaidAsync(own.Id, outside, actor, Frozen, "Recorded externally", Ct))
+            .Error.Code.ShouldBe(CommonErrors.NotFound.Code);
+
+        var paid = (await ledger.ConfirmPaidAsync(own.Id, city, actor, Frozen, "Recorded externally", Ct)).Value;
+        paid.Id.ShouldBe(own.Id);
+        paid.Amount.ShouldBe(own.Amount);
+        paid.PaidAt.ShouldBe(Frozen);
+        (await ledger.FindAsync(team.Id, city, Ct))!.PaidAt.ShouldBeNull();
+
+        var lateOrder = OrderInCity("90730104", city);
+        ordering.Orders.Add(lateOrder);
+        await ordering.SaveChangesAsync(Ct);
+        dispatch.DeliveryJobs.Add(Delivered(lateOrder.Id, courier, null, 10_000, 0));
+        await dispatch.SaveChangesAsync(Ct);
+
+        var late = (await ledger.FreezeAsync(request with { Now = Frozen.AddMinutes(1) }, Ct)).Value;
+        late.Id.ShouldNotBe(own.Id);
+        late.Amount.ShouldBe(10_000);
+        late.DeliveryCount.ShouldBe(1);
+        (await ledger.FindAsync(own.Id, city, Ct))!.Amount.ShouldBe(8_000);
+        (await ledger.FreezeAsync(request, Ct)).Error.Code.ShouldBe("STATEMENT_ALREADY_FROZEN");
+    }
+
+    private static Order OrderInCity(string number, Guid city)
+    {
+        var location = GeoPoint.Create(35, 51).Value;
+        return Order.Place(new OrderPlacement(number, Ids.New(), Ids.New(), "Test Kitchen", location, 12m,
+            new OrderAddress(Ids.New(), "Home", "Example Street 1", null, null, location, city), "Recipient",
+            "09125432110", "self", [new OrderLine(Ids.New(), "Pizza", 1, 100_000, 100_000, [])], 100_000L,
+            20_000L, 0L, 120_000L, 20, 30, null, Completed, Completed.AddMinutes(5)));
+    }
+
+    private static DeliveryJob Delivered(Guid order, Guid courier, Guid? fleet, long earn, long cash)
+    {
+        var opened = Completed.AddHours(-1);
+        var job = DeliveryJob.Open(order, cash > 0, cash, earn, opened);
+        job.MirrorOrderStatus("READY");
+        var offer = job.StartWave([courier], opened, TimeSpan.FromMinutes(3)).Single();
+        job.Accept(offer.Id, courier, opened).IsSuccess.ShouldBeTrue();
+        job.AnnounceAssignment(Ids.New(), opened, fleet, "Courier", string.Empty);
+        var checklist = new[] { Ids.New() };
+        job.Advance(DeliveryStage.Pickup, [], checklist, "READY", opened.AddMinutes(10)).IsSuccess.ShouldBeTrue();
+        job.Advance(DeliveryStage.ToCust, checklist, checklist, "READY", opened.AddMinutes(15)).IsSuccess.ShouldBeTrue();
+        job.Advance(DeliveryStage.Handover, [], checklist, "ON_THE_WAY", opened.AddMinutes(50)).IsSuccess.ShouldBeTrue();
+        job.Deliver(courier, cash, Completed).IsSuccess.ShouldBeTrue();
+        return job;
+    }
+}

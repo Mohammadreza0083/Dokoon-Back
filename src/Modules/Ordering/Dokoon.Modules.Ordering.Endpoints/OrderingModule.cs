@@ -60,7 +60,9 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
         services.AddHostedService<AcceptDeadlineExpirer>();
         services.AddHostedService<PaymentDeadlineExpirer>();
-        services.AddScoped<IOrderDispatchInfo, OrderDispatchInfoReader>();
+        services.AddScoped<OrderDispatchInfoReader>();
+        services.AddScoped<IOrderDispatchInfo>(sp => sp.GetRequiredService<OrderDispatchInfoReader>());
+        services.AddScoped<IOrderDispatchCityLookup>(sp => sp.GetRequiredService<OrderDispatchInfoReader>());
         services.AddScoped<IIntegrationEventConsumer<CourierAssigned>, DispatchEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<CourierReleased>, DispatchEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<DeliveryStageChanged>, DispatchEventConsumers>();

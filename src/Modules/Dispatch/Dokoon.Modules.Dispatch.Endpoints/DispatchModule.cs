@@ -64,6 +64,7 @@ public sealed class DispatchModule : IModule
         services.AddScoped<CourierFinanceStore>();
         services.AddScoped<ICourierFinanceStore>(sp => sp.GetRequiredService<CourierFinanceStore>());
         services.AddScoped<ICourierCashReader>(sp => sp.GetRequiredService<CourierFinanceStore>());
+        services.AddScoped<ICourierStatementLedger, CourierStatementLedger>();
         services.AddScoped<OfferWaves>();
 
         services.AddScoped<OrderEventConsumers>();
