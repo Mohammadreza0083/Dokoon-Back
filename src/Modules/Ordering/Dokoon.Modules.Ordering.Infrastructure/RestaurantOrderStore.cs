@@ -133,7 +133,7 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
-        var delivered = owned.Value.DeliverByRestaurant(cashCollected is not null, at);
+        var delivered = owned.Value.DeliverByRestaurant(cashCollected, at);
         return delivered.IsFailure ? delivered.Error : owned.Value;
     }
 

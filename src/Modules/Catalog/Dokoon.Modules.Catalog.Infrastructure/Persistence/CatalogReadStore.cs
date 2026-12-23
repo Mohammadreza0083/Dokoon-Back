@@ -102,7 +102,7 @@ internal sealed class VisibleRestaurants : Specification<Restaurant>
             var local = TimeZoneInfo.ConvertTime(now, CatalogTime.Tehran);
             var day = WeeklySchedule.DayIndexOf(local.DayOfWeek);
             var time = TimeOnly.FromDateTime(local.DateTime);
-            Where(r => r.IsOpenSwitch && CatalogSql.ScheduledOpen(r.Schedule, day, time));
+            Where(r => r.IsOpenSwitch && (r.ForcedClosedUntil == null || r.ForcedClosedUntil <= now) && CatalogSql.ScheduledOpen(r.Schedule, day, time));
         }
     }
 }

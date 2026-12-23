@@ -16,8 +16,13 @@ namespace Dokoon.Modules.Ordering.Infrastructure;
 /// stored city ID. The full address and customer contact details are available for active deliveries.
 /// </summary>
 public sealed class OrderDispatchInfoReader(OrderingDbContext db, IRestaurantCatalog catalog, IPublicCityNames cityNames)
-    : IOrderDispatchInfo
+    : IOrderDispatchInfo, IOrderDispatchCityLookup
 {
+    public async Task<IReadOnlyList<Guid>> OrderIdsInCityAsync(IReadOnlyCollection<Guid> orderIds, Guid cityId, CancellationToken ct)
+        => await db.Orders.AsNoTracking()
+            .Where(order => orderIds.Contains(order.Id) && order.Address.CityId == cityId)
+            .Select(order => order.Id).ToArrayAsync(ct);
+
     public async Task<OrderDispatchInfo?> GetAsync(Guid orderId, CancellationToken ct)
     {
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(value => value.Id == orderId, ct);

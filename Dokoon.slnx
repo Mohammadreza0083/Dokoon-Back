@@ -38,6 +38,12 @@
     <Project Path="src/Modules/Dispatch/Dokoon.Modules.Dispatch.Endpoints/Dokoon.Modules.Dispatch.Endpoints.csproj" />
     <Project Path="src/Modules/Dispatch/Dokoon.Modules.Dispatch.Infrastructure/Dokoon.Modules.Dispatch.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Finance/">
+    <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Application/Dokoon.Modules.Finance.Application.csproj" />
+    <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Domain/Dokoon.Modules.Finance.Domain.csproj" />
+    <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Endpoints/Dokoon.Modules.Finance.Endpoints.csproj" />
+    <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Infrastructure/Dokoon.Modules.Finance.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Geo/">
     <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Application/Dokoon.Modules.Geo.Application.csproj" />
     <Project Path="src/Modules/Geo/Dokoon.Modules.Geo.Contracts/Dokoon.Modules.Geo.Contracts.csproj" />
@@ -132,6 +138,9 @@
   </Folder>
   <Folder Name="/tests/Modules/Dispatch/">
     <Project Path="tests/Modules/Dispatch/Dokoon.Modules.Dispatch.Tests/Dokoon.Modules.Dispatch.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/Finance/">
+    <Project Path="tests/Modules/Finance/Dokoon.Modules.Finance.Tests/Dokoon.Modules.Finance.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/Geo/">
     <Project Path="tests/Modules/Geo/Dokoon.Modules.Geo.IntegrationTests/Dokoon.Modules.Geo.IntegrationTests.csproj" />

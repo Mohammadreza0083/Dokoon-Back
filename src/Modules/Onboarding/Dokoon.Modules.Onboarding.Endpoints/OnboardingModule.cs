@@ -4,6 +4,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Onboarding.Application;
 using Dokoon.Modules.Onboarding.Application.Abstractions;
+using Dokoon.Modules.Onboarding.Application.Admin;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Onboarding.Infrastructure.Partners;
 using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
@@ -30,6 +31,7 @@ public sealed class OnboardingModule : IModule
             typeof(OnboardingDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OnboardingDbContext>(sp.GetRequiredService<OnboardingDbContext>()));
         services.AddScoped<IRestaurantApplications, RestaurantApplications>();
+        services.AddScoped<IAdminRestaurantApplications, AdminRestaurantApplications>();
         services.AddScoped<IPartnerDocuments, PartnerDocuments>();
         services.AddScoped<ICouriers, Couriers>();
         services.AddScoped<IFleets, Fleets>();
@@ -38,6 +40,13 @@ public sealed class OnboardingModule : IModule
         services.AddScoped<IFleetManagerQuery, FleetManagerQuery>();
         services.AddScoped<IRestaurantPayoutInfo, RestaurantPayoutInfo>();
         services.AddScoped<ICourierDirectory, CourierDirectory>();
+        services.AddScoped<IDashboardCourierRoster, DashboardCourierRoster>();
+        services.AddScoped<ICourierStatementBeneficiaries, CourierStatementBeneficiaries>();
+        services.AddScoped<AdminCourierStore>();
+        services.AddScoped<IAdminCourierStore>(sp => sp.GetRequiredService<AdminCourierStore>());
+        services.AddScoped<IAdminCourierReviewStore>(sp => sp.GetRequiredService<AdminCourierStore>());
+        services.AddScoped<ICityCourierRoster>(sp => sp.GetRequiredService<AdminCourierStore>());
+        services.AddScoped<AdminCourierDocuments>();
         services.AddScoped<ICourierDocumentExpiryStore, CourierDocumentExpiryStore>();
         services.AddScoped<CourierDocumentExpiryScanner>();
         services.AddHostedService<CourierDocumentExpiryJob>();
@@ -45,5 +54,10 @@ public sealed class OnboardingModule : IModule
     }
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1) => OnboardingEndpoints.Map(v1);
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        OnboardingEndpoints.Map(v1);
+        AdminCourierEndpoints.Map(v1);
+        AdminRegistrationEndpoints.Map(v1);
+    }
 }

@@ -228,7 +228,8 @@ internal sealed class DispatchOfferTestData(ApiStackFixture fx)
     {
         await using var db = OnboardingDbContext.Create(fx.AppConnection);
         var courier = await db.Couriers.SingleAsync(row => row.UserId == courierId, Ct);
-        courier.Suspend();
+        var now = fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow();
+        courier.Suspend(now).IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(Ct);
     }
 

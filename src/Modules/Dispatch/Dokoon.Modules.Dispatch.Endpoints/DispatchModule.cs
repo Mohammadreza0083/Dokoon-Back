@@ -5,6 +5,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Infrastructure.Realtime;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Dispatch.Application.Abstractions;
+using Dokoon.Modules.Dispatch.Application.Finance;
 using Dokoon.Modules.Dispatch.Application.History;
 using Dokoon.Modules.Dispatch.Application.Presence;
 using Dokoon.Modules.Dispatch.Application.Realtime;
@@ -54,12 +55,18 @@ public sealed class DispatchModule : IModule
             .AddScheme<AuthenticationSchemeOptions, CourierStreamAuthentication>(
                 CourierStreamAuthentication.SchemeName, null);
         services.AddScoped<ICourierPresenceStore, CourierPresenceStore>();
+        services.AddScoped<IDashboardCourierPresence, DashboardCourierPresence>();
         services.AddScoped<DeliveryJobStore>();
         services.AddScoped<IDeliveryJobStore>(sp => sp.GetRequiredService<DeliveryJobStore>());
         services.AddScoped<INearbyCouriers, NearbyCouriers>();
         services.AddScoped<ICourierNotifier, CourierRealtimeNotifier>();
         services.AddScoped<ICourierEarningPolicy, DefaultEarningPolicy>();
         services.AddScoped<ICourierHistoryStore, CourierHistoryStore>();
+        services.AddScoped<ICourierActivityReader, CourierActivityReader>();
+        services.AddScoped<CourierFinanceStore>();
+        services.AddScoped<ICourierFinanceStore>(sp => sp.GetRequiredService<CourierFinanceStore>());
+        services.AddScoped<ICourierCashReader>(sp => sp.GetRequiredService<CourierFinanceStore>());
+        services.AddScoped<ICourierStatementLedger, CourierStatementLedger>();
         services.AddScoped<OfferWaves>();
 
         services.AddScoped<OrderEventConsumers>();
@@ -80,5 +87,6 @@ public sealed class DispatchModule : IModule
         CourierStreamEndpoints.Map(v1);
         ActiveDeliveryEndpoints.Map(v1);
         CourierHistoryEndpoints.Map(v1);
+        CourierFinanceEndpoints.Map(v1);
     }
 }
