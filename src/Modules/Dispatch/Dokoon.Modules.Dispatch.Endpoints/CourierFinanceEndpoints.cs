@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Dispatch.Application.Finance;
 using Mediator;
@@ -29,6 +30,7 @@ internal static class CourierFinanceEndpoints
         group.MapGet("/settlements", async (ISender sender, CancellationToken ct)
                 => (await sender.Send(new CourierSettlementsQuery(), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("The signed-in courier's latest weekly payouts")
-            .Produces<IReadOnlyList<CourierSettlementDto>>();
+            .Produces<IReadOnlyList<CourierSettlementDto>>()
+            .ExemptFromPaging("At most 52 recent courier settlements are shown.");
     }
 }
