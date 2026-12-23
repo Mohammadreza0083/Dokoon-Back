@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Support.Application;
@@ -22,10 +23,18 @@ public sealed class SupportModule : IModule
         services.AddDbContext<SupportDbContext>((_, builder) => builder.UseDokoonPostgres(
             configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
             SupportDbContext.SchemaName, typeof(SupportDbContext).Assembly));
+        services.AddOutboxDispatcher<SupportDbContext>();
+        services.AddScoped<TicketAttachments>();
+        services.AddScoped<ISupportSettings, SupportSettingsStore>();
+        services.AddScoped<IAdminInbox, AdminInbox>();
         services.AddScoped<ISupportStore, SupportStore>();
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<SupportDbContext>(sp.GetRequiredService<SupportDbContext>()));
     }
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1) => SupportEndpoints.Map(v1);
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        SupportEndpoints.Map(v1);
+        AdminInboxEndpoints.Map(v1);
+    }
 }

@@ -175,6 +175,10 @@ namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("active_order");
 
+                    b.Property<Guid?>("CityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("city_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -186,6 +190,10 @@ namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("OrderId")
                         .HasColumnType("uuid")
                         .HasColumnName("order_id");
+
+                    b.Property<string>("OrderNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("order_number");
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid")
@@ -208,6 +216,9 @@ namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_tickets");
 
+                    b.HasIndex("CityId", "IsArchived", "ActiveOrder")
+                        .HasDatabaseName("ix_tickets_city_id_is_archived_active_order");
+
                     b.HasIndex("Role", "OwnerId", "Id")
                         .HasDatabaseName("ix_tickets_role_owner_id_id");
 
@@ -219,6 +230,15 @@ namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.PrimitiveCollection<Guid[]>("AttachmentIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("attachment_ids");
+
+                    b.Property<Guid?>("AttachmentOwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attachment_owner_id");
 
                     b.Property<string>("Author")
                         .IsRequired()
@@ -245,6 +265,37 @@ namespace Dokoon.Modules.Support.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_ticket_message_ticket_id");
 
                     b.ToTable("ticket_message", "support");
+                });
+
+            modelBuilder.Entity("Dokoon.Modules.Support.Infrastructure.SupportRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_revisions");
+
+                    b.ToTable("revisions", "support");
                 });
 
             modelBuilder.Entity("Dokoon.Modules.Support.Domain.TicketMessage", b =>

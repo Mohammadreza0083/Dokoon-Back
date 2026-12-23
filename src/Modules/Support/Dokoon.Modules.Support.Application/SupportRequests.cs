@@ -60,25 +60,34 @@ public sealed class ApplyHandler(ISupportStore store, TimeProvider clock) : ICom
 }
 
 public sealed record FileRules(int MaxCount, int MaxBytes, IReadOnlyList<string> Types);
-public sealed record SettingsDto(string? Phone, string? WorkingHours, int ActiveOrderGraceMinutes, FileRules Attachments);
-public sealed record SettingsQuery : IQuery<Result<SettingsDto>>;
-public sealed class SettingsHandler : IQueryHandler<SettingsQuery, Result<SettingsDto>>
+public sealed record SettingsDto(string? Phone, Hours? WorkingHours, int ActiveOrderGraceMinutes, FileRules Attachments, string? RestaurantPriorityPhone, Faq[]? Faqs);
+public sealed record SettingsQuery(bool Restaurant = false) : IQuery<Result<SettingsDto>>;
+public sealed class SettingsQueryValidator : AbstractValidator<SettingsQuery>
 {
-    public ValueTask<Result<SettingsDto>> Handle(SettingsQuery request, CancellationToken cancellationToken)
-        => ValueTask.FromResult<Result<SettingsDto>>(new SettingsDto(null, null, 15, new(0, 5242880, [])));
+    public SettingsQueryValidator() => RuleFor(x => x.Restaurant).NotNull();
 }
 
-public sealed record ReasonDto(string Code, string Label, bool OrderRequired = false);
+public sealed class SettingsHandler(ISupportSettings settings) : IQueryHandler<SettingsQuery, Result<SettingsDto>>
+{
+    public async ValueTask<Result<SettingsDto>> Handle(SettingsQuery request, CancellationToken cancellationToken)
+    {
+        var row = await settings.ReadAsync(cancellationToken);
+        return new SettingsDto(row.Phone, row.WorkingHours, row.ActiveOrderGraceMinutes, row.Attachments,
+            request.Restaurant ? row.RestaurantPriorityPhone : null, request.Restaurant ? row.RestaurantFaq : null);
+    }
+}
+
+public sealed record ReasonDto(string Code, string Label, bool OrderRequired = false, bool Active = true);
 public sealed record ReasonsQuery(string Role) : IQuery<Result<ReasonDto[]>>;
 public sealed class ReasonsValidator : AbstractValidator<ReasonsQuery>
 {
     public ReasonsValidator() => RuleFor(x => x.Role).Must(x => x is "CUSTOMER" or "RESTAURANT" or "COURIER");
 }
 
-public sealed class ReasonsHandler : IQueryHandler<ReasonsQuery, Result<ReasonDto[]>>
+public sealed class ReasonsHandler(ISupportSettings settings) : IQueryHandler<ReasonsQuery, Result<ReasonDto[]>>
 {
-    public ValueTask<Result<ReasonDto[]>> Handle(ReasonsQuery request, CancellationToken cancellationToken)
-        => ValueTask.FromResult<Result<ReasonDto[]>>(Reasons.For(request.Role));
+    public async ValueTask<Result<ReasonDto[]>> Handle(ReasonsQuery request, CancellationToken cancellationToken)
+        => (await settings.ReadAsync(cancellationToken)).Reasons[request.Role].Where(r => r.Active).ToArray();
 }
 
 internal static class Reasons

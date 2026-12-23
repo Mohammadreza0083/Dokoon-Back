@@ -1,6 +1,6 @@
 namespace Dokoon.Modules.Media.Contracts;
 
-public sealed record UploadInfo(Guid Id, string StorageKey, string ContentType);
+public sealed record UploadInfo(Guid Id, string StorageKey, string ContentType, long Bytes = 0, bool ForTicket = false);
 
 /// <summary>
 /// How other modules (food photos B-26, partner documents B-28) use an upload: only the owner's own

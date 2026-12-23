@@ -357,7 +357,7 @@ public sealed class UploadRepository(MediaDbContext db, IObjectStorage storage) 
     async Task<UploadInfo?> IUploadQuery.GetOwnedAsync(Guid uploadId, Guid ownerId, CancellationToken ct)
     {
         var upload = await db.Uploads.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uploadId && u.OwnerId == ownerId, ct);
-        return upload is null ? null : new UploadInfo(upload.Id, upload.StorageKey, upload.Format.ContentType());
+        return upload is null ? null : new UploadInfo(upload.Id, upload.StorageKey, upload.Format.ContentType(), upload.SizeBytes, upload.ForTicket);
     }
 
     /// <summary>E3 T6: owner-scoped like <see cref="GetOwnedAsync"/>, signed for <see cref="MediaPolicy.SignedUrlLifetime"/>.</summary>

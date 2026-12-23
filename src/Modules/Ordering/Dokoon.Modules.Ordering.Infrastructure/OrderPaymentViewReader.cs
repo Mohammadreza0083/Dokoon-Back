@@ -22,9 +22,11 @@ public sealed class OrderPaymentViewReader(OrderingDbContext db) : IOrderPayment
                 order.PaymentStatus,
                 order.CustomerUserId,
                 order.Total,
+                order.Address.CityId,
+                order.Number,
                 order.PaymentDeadline
             }).ToListAsync(ct);
         return rows.Select(order => new OrderPaymentView(order.Id, order.Status.ToContract(), order.PaymentStatus,
-            order.CustomerUserId, order.Total, order.PaymentDeadline)).ToArray();
+            order.CustomerUserId, order.Total, order.PaymentDeadline, order.CityId, order.Number)).ToArray();
     }
 }

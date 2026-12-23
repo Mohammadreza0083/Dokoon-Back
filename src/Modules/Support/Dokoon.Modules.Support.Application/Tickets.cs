@@ -10,7 +10,7 @@ using Mediator;
 namespace Dokoon.Modules.Support.Application;
 
 public sealed record Owner(Guid UserId, string Role);
-public sealed record MessageDto(Guid Id, string Author, string Text, DateTimeOffset CreatedAt);
+public sealed record MessageDto(Guid Id, string Author, string Text, DateTimeOffset CreatedAt, IReadOnlyList<AttachmentDto>? Attachments = null);
 public sealed record TicketDto(Guid Id, string Number, string RequesterRole, Guid? OrderId, string ReasonCode,
     string Status, string Priority, DateTimeOffset CreatedAt, IReadOnlyList<MessageDto> Messages);
 public sealed record TicketActivity(Ticket Ticket, DateTimeOffset UpdatedAt);
@@ -44,7 +44,7 @@ public sealed class SendMessageValidator : AbstractValidator<SendMessageCommand>
     {
         RuleFor(x => x.Owner).NotNull().SetValidator(new OwnerValidator());
         RuleFor(x => x.Id).NotEmpty();
-        RuleFor(x => x.AttachmentIds).Empty();
+        RuleFor(x => x.AttachmentIds).Must(TicketAttachments.Distinct);
         RuleFor(x => x.Text).NotEmpty().MaximumLength(1000);
     }
 }
@@ -55,8 +55,8 @@ public sealed class CreateTicketValidator : AbstractValidator<CreateTicketComman
     {
         RuleFor(x => x.Owner).NotNull().SetValidator(new OwnerValidator());
         RuleFor(x => x.ReasonCode).NotEmpty().MaximumLength(40)
-            .Must((x, code) => x.Owner is not null && Reasons.For(x.Owner.Role).Any(r => r.Code == code && (!r.OrderRequired || x.OrderId.HasValue)));
-        RuleFor(x => x.AttachmentIds).Empty();
+            .Matches(@"\A[a-z0-9_]+\z");
+        RuleFor(x => x.AttachmentIds).Must(TicketAttachments.Distinct);
         RuleFor(x => x.Text).NotEmpty().MaximumLength(1000);
     }
 }
@@ -83,7 +83,7 @@ internal static class TicketMapping
 {
     public static TicketDto Map(Ticket row) => new(row.Id, row.Id.ToString("N"), row.Role, row.OrderId, row.ReasonCode,
         row.Status switch { TicketStatus.Submitted => "SUBMITTED", TicketStatus.Answered => "ANSWERED", _ => "IN_REVIEW" },
-        row.ActiveOrder ? "ACTIVE_ORDER" : "NORMAL", row.CreatedAt, row.Messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
+        row.ActiveOrder ? "ACTIVE_ORDER" : "NORMAL", row.CreatedAt, row.PublicMessages.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
             .Select(m => new MessageDto(m.Id, m.Author, m.Text, m.CreatedAt)).ToArray());
 }
 
@@ -97,33 +97,40 @@ public sealed class ListTicketsHandler(ISupportStore store) : IQueryHandler<List
     }
 }
 
-public sealed class GetTicketHandler(ISupportStore store) : IQueryHandler<GetTicketQuery, Result<TicketDto>>
+public sealed class GetTicketHandler(ISupportStore store, TicketAttachments files) : IQueryHandler<GetTicketQuery, Result<TicketDto>>
 {
     public async ValueTask<Result<TicketDto>> Handle(GetTicketQuery request, CancellationToken cancellationToken)
     {
         var ticket = await store.FindAsync(request.Owner, request.Id, cancellationToken);
-        return ticket is null ? CommonErrors.NotFound : TicketMapping.Map(ticket);
+        return ticket is null ? CommonErrors.NotFound : await files.DetailAsync(ticket, cancellationToken);
     }
 }
 
-public sealed class SendMessageHandler(ISupportStore store, TimeProvider clock) : ICommandHandler<SendMessageCommand, Result<TicketDto>>
+public sealed class SendMessageHandler(ISupportStore store, TimeProvider clock, TicketAttachments files) : ICommandHandler<SendMessageCommand, Result<TicketDto>>
 {
     public async ValueTask<Result<TicketDto>> Handle(SendMessageCommand request, CancellationToken cancellationToken)
     {
         var ticket = await store.FindAsync(request.Owner, request.Id, cancellationToken);
         if (ticket is null) return CommonErrors.NotFound;
         ticket.Messages.Add(new(Ids.New(), ticket.Id, "me", request.Text, clock.GetUtcNow()));
+        var bound = await files.BindAsync(ticket.Messages[^1], request.Owner.UserId, request.AttachmentIds, cancellationToken);
+        if (bound.IsFailure) return bound.Error;
         ticket.FollowUp();
         await store.SaveAsync(ticket, false, cancellationToken);
-        return TicketMapping.Map(ticket);
+        return await files.DetailAsync(ticket, cancellationToken);
     }
 }
 
 public sealed class CreateTicketHandler(ISupportStore store, TimeProvider clock, IOrderPaymentView orders,
-    IRestaurantCatalog catalog, IOrderDispatchInfo dispatch, ICourierOrderAccess courier) : ICommandHandler<CreateTicketCommand, Result<TicketDto>>
+    IRestaurantCatalog catalog, IOrderDispatchInfo dispatch, ICourierOrderAccess courier, ISupportSettings settings, TicketAttachments files) : ICommandHandler<CreateTicketCommand, Result<TicketDto>>
 {
     public async ValueTask<Result<TicketDto>> Handle(CreateTicketCommand request, CancellationToken cancellationToken)
     {
+        var options = await settings.ReadAsync(cancellationToken);
+        if (!options.Reasons[request.Owner.Role].Any(r => r.Active && r.Code == request.ReasonCode && (!r.OrderRequired || request.OrderId.HasValue)))
+            return CommonErrors.Validation(new Dictionary<string, string[]> { ["reasonCode"] = ["Invalid ticket reason."] });
+        Guid? cityId = null;
+        string? number = null;
         var active = false;
         if (request.OrderId is { } orderId)
         {
@@ -138,11 +145,15 @@ public sealed class CreateTicketHandler(ISupportStore store, TimeProvider clock,
                 _ => false,
             };
             if (!owned) return CommonErrors.NotFound;
+            cityId = order.CityId;
+            number = order.Number;
             active = order.Status is not ("DELIVERED" or "CANCELED_BY_CUSTOMER" or "PAYMENT_FAILED" or "REJECTED" or "EXPIRED");
         }
-        var ticket = new Ticket { ActiveOrder = active, OrderId = request.OrderId, OwnerId = request.Owner.UserId, Role = request.Owner.Role, ReasonCode = request.ReasonCode, CreatedAt = clock.GetUtcNow() };
+        var ticket = new Ticket { CityId = cityId, OrderNumber = number, ActiveOrder = active, OrderId = request.OrderId, OwnerId = request.Owner.UserId, Role = request.Owner.Role, ReasonCode = request.ReasonCode, CreatedAt = clock.GetUtcNow() };
         ticket.Messages.Add(new(Ids.New(), ticket.Id, "me", request.Text, ticket.CreatedAt));
+        var bound = await files.BindAsync(ticket.Messages[^1], request.Owner.UserId, request.AttachmentIds, cancellationToken);
+        if (bound.IsFailure) return bound.Error;
         await store.SaveAsync(ticket, true, cancellationToken);
-        return TicketMapping.Map(ticket);
+        return await files.DetailAsync(ticket, cancellationToken);
     }
 }

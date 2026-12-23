@@ -22,6 +22,21 @@ public sealed class Ticket
     public TicketStatus Status { get; private set; } = TicketStatus.Submitted;
     public bool IsArchived { get; private set; }
 
+    public Guid? CityId { get; init; }
+    public string? OrderNumber { get; init; }
+    public IEnumerable<TicketMessage> PublicMessages => Messages.Where(x => x.Author != "note");
+
+    public void Open()
+    {
+        if (Status == TicketStatus.Submitted) Status = TicketStatus.InReview;
+    }
+
+    public void AddAdminMessage(string text, bool note, DateTimeOffset now)
+    {
+        Messages.Add(new(Ids.New(), Id, note ? "note" : "support", text, now));
+        if (!note) Reply();
+    }
+
     public void SetArchived(bool archived) => IsArchived = archived;
 
     public void Reply()
