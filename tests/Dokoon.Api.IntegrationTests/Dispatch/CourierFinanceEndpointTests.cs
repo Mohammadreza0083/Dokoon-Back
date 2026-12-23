@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Catalog;
 using Dokoon.Api.IntegrationTests.Onboarding;
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Dispatch.Domain.Finance;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
@@ -54,6 +55,13 @@ public sealed class CourierFinanceEndpointTests(ApiStackFixture fx) : IClassFixt
         earnings.GetProperty("cashHeld").GetInt64().ShouldBe(58_000);
         earnings.GetProperty("dokoonOwes").GetInt64().ShouldBe(92_000);
         earnings.GetProperty("chart").EnumerateArray().Sum(point => point.GetProperty("amount").GetInt64()).ShouldBe(14_000);
+
+        var cashReader = scope.ServiceProvider.GetRequiredService<ICourierCashReader>();
+        (await cashReader.CashHeldAsync(courierId, now, Ct)).ShouldBe(58_000L);
+
+        var monthly = (await GetAsync(courier, Earnings + "?period=month")).GetProperty("chart").EnumerateArray().ToArray();
+        monthly.Length.ShouldBeInRange(1, 5);
+        monthly.Sum(point => point.GetProperty("amount").GetInt64()).ShouldBe(14_000);
 
         var settlements = (await GetAsync(courier, Settlements)).EnumerateArray().ToArray();
         settlements.Select(row => row.GetProperty("id").GetGuid()).ShouldBe([pending.Id, paid.Id]);

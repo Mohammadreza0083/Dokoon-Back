@@ -1,10 +1,11 @@
 using Dokoon.Modules.Dispatch.Application.Finance;
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 
-public sealed class CourierFinanceStore(DispatchDbContext db) : ICourierFinanceStore
+public sealed class CourierFinanceStore(DispatchDbContext db) : ICourierFinanceStore, ICourierCashReader
 {
     private const int SettlementPageSize = 52;
 
@@ -34,6 +35,9 @@ public sealed class CourierFinanceStore(DispatchDbContext db) : ICourierFinanceS
                 group.Sum(job => job.CashOrder ? job.CashCollectedToman ?? 0 : 0)))
             .SingleOrDefaultAsync(ct) ?? new CourierOpenBalance(0, 0, 0);
     }
+
+    public async Task<long> CashHeldAsync(Guid courierUserId, DateTimeOffset through, CancellationToken ct)
+        => (await OpenBalanceAsync(courierUserId, through, ct)).CashHeld;
 
     public async Task<IReadOnlyList<CourierSettlementDto>> SettlementsAsync(Guid beneficiaryId, bool isFleet, CancellationToken ct)
         => await db.CourierSettlements.AsNoTracking()

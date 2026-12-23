@@ -179,7 +179,7 @@ components:
           description: Unsettled independent earnings before cash offset.
         chart:
           type: array
-          maxItems: 31
+          maxItems: 24
           items: { $ref: '#/components/schemas/EarningsChartPoint' }
     EarningsChartPoint:
       type: object

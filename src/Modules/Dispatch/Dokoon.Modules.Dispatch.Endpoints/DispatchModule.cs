@@ -61,7 +61,9 @@ public sealed class DispatchModule : IModule
         services.AddScoped<ICourierNotifier, CourierRealtimeNotifier>();
         services.AddScoped<ICourierEarningPolicy, DefaultEarningPolicy>();
         services.AddScoped<ICourierHistoryStore, CourierHistoryStore>();
-        services.AddScoped<ICourierFinanceStore, CourierFinanceStore>();
+        services.AddScoped<CourierFinanceStore>();
+        services.AddScoped<ICourierFinanceStore>(sp => sp.GetRequiredService<CourierFinanceStore>());
+        services.AddScoped<ICourierCashReader>(sp => sp.GetRequiredService<CourierFinanceStore>());
         services.AddScoped<OfferWaves>();
 
         services.AddScoped<OrderEventConsumers>();
