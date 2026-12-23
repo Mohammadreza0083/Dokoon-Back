@@ -78,7 +78,7 @@ public static class RestaurantOrderText
         OrderStatus.Delivered => "done",
         OrderStatus.Rejected => "rejected",
         OrderStatus.Expired => "expired",
-        OrderStatus.CanceledByCustomer => "cancelled",
+        OrderStatus.CanceledByCustomer or OrderStatus.CanceledByAdmin => "cancelled",
         _ => "new",
     };
 
