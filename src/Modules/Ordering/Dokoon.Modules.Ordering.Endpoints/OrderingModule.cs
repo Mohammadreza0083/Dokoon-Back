@@ -40,6 +40,7 @@ public sealed class OrderingModule : IModule
         services.AddSingleton<IRouteEstimator, RouteEstimator>();
         services.AddScoped<IPaymentAvailability, PaymentAvailability>();
         services.AddScoped<OrderHistoryReader>();
+        services.AddScoped<IAdminCustomerOrders, AdminCustomerOrderReader>();
         services.AddScoped<ICustomerOrderHistory>(sp => sp.GetRequiredService<OrderHistoryReader>());
         services.AddScoped<ICustomerFoodHistory>(sp => sp.GetRequiredService<OrderHistoryReader>());
         services.AddScoped<IOrderNotificationInfo>(sp => sp.GetRequiredService<OrderHistoryReader>());

@@ -5,6 +5,7 @@ namespace Dokoon.Modules.Customers.Domain;
 /// <summary>Stable codes; the apps show their own text by code.</summary>
 public static class CustomerErrors
 {
+    public static readonly Error InvalidOrderBlockExpiration = new("VALIDATION", "The block expiration must be in the future.", ErrorKind.Validation);
     public static readonly Error NameInvalid = new("NAME_INVALID", "The name must be 1 to 60 characters.", ErrorKind.Validation);
 
     /// <summary>A referral code can be set once, and only before the first order.</summary>

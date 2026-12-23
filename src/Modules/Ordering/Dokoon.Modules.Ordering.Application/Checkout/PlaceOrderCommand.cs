@@ -74,7 +74,7 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
 }
 
 public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPlacementWriter orders,
-    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, ICustomerContactQuery customerContacts,
+    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, ICustomerContactQuery customerContacts, ICustomerOrderAccess orderAccess,
     IPaymentInitiator? payments = null, IPromoReservations? promoReservations = null,
     IPromoQuoteState? promoQuotes = null, ICustomerOrderHistory? history = null)
     : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
@@ -123,6 +123,11 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
 
         // Serialize placements through the order commit so a competing placement can see the new order.
         await using var customerLock = await orders.LockCustomerAsync(command.UserId, cancellationToken);
+        if (!await orderAccess.CanPlaceOrderAsync(command.UserId, cancellationToken))
+        {
+            return new Error("CUSTOMER_BLOCKED", "This customer cannot place orders.", ErrorKind.Forbidden);
+        }
+
         var orderId = Ids.New();
         var code = command.Draft.PromoCode;
         PromoEvaluation? reservedPromo = null;
