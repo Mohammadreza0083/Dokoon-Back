@@ -48,7 +48,7 @@ public sealed partial class SubmitReviewCommandHandler(
         var flags = ReviewTextFilter.Inspect(text, text is null ? [] : await bannedTerms.GetAsync(cancellationToken));
         var authorName = await names.ReviewerNameAsync(request.UserId, cancellationToken);
         var review = FoodReview.Submit(request.FoodId, restaurantId.Value, request.UserId, authorName, request.Stars, text,
-            flags, settings.AutoApprove, clock.GetUtcNow());
+            flags, await settings.AutoApproveAsync(cancellationToken), clock.GetUtcNow());
         var result = await reviews.AddAsync(review, cancellationToken);
         if (result.IsSuccess)
         {
