@@ -223,13 +223,21 @@ public sealed class AdminEndpointTests(AdminApiFixture fx) : IClassFixture<Admin
             e.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull(e.RoutePattern.RawText);
         }
 
-        // The pipeline check: every admin request outside the three anonymous sign-in steps names its actor and permission.
-        string[] anonymous = [nameof(RequestAdminOtpCommand), nameof(AdminSignInCommand), nameof(SetAdminPasswordCommand)];
+        // Every admin request outside the explicit pre-session authentication flows names its actor and permission.
+        Type[] preSessionAuthentication =
+        [
+            typeof(RequestAdminOtpCommand),
+            typeof(AdminSignInCommand),
+            typeof(SetAdminPasswordCommand),
+            typeof(BeginAdminWebLoginCommand),
+            typeof(VerifyAdminWebLoginCommand),
+            typeof(ResendAdminWebLoginCommand),
+        ];
         var requests = AppDomain.CurrentDomain.GetAssemblies()
             .Where(a => a.GetName().Name?.StartsWith("Dokoon.Modules.", StringComparison.Ordinal) == true && a.GetName().Name!.EndsWith(".Application", StringComparison.Ordinal))
             .SelectMany(a => a.GetTypes())
             .Where(t => t.Namespace?.Contains(".Admin", StringComparison.Ordinal) == true && !t.IsAbstract
-                        && typeof(Mediator.IMessage).IsAssignableFrom(t) && !anonymous.Contains(t.Name))
+                        && typeof(Mediator.IMessage).IsAssignableFrom(t) && !preSessionAuthentication.Contains(t))
             .ToList();
         requests.ShouldNotBeEmpty();
         requests.ShouldAllBe(t => typeof(IAdminRequest).IsAssignableFrom(t));

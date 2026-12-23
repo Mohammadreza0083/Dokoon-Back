@@ -25,6 +25,7 @@ public interface IAdminUserRepository
 public interface IAdminLockout
 {
     Task<bool> IsLockedAsync(Guid adminId, DateTimeOffset now, CancellationToken ct);
+    Task<DateTimeOffset?> GetLockedUntilAsync(Guid adminId, DateTimeOffset now, CancellationToken ct);
     Task RecordFailureAsync(Guid adminId, DateTimeOffset now, CancellationToken ct);
     Task ResetAsync(Guid adminId, CancellationToken ct);
 }

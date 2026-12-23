@@ -35,6 +35,13 @@ public sealed class SessionTests
         => Start(Audience.Admin).RefreshExpiresAt.ShouldBe(Now.AddHours(12));
 
     [Fact]
+    public void Browser_sessions_refuse_rotation_at_the_inactivity_deadline()
+    {
+        var session = Session.Start(UserId, Audience.Admin, "access", "refresh", SessionPolicy.AdminBrowserDeviceId, Now);
+        session.Rotate("new-access", "new-refresh", Now.AddMinutes(15)).Error.ShouldBe(SessionErrors.RefreshExpired);
+    }
+
+    [Fact]
     public void Every_login_starts_its_own_family()
         => Start().FamilyId.ShouldNotBe(Start().FamilyId);
 

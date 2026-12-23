@@ -33,6 +33,7 @@ public sealed class AdminHandlerTests
     private readonly IAdminSetupTokens _setup = Substitute.For<IAdminSetupTokens>();
     private readonly ISessionRevoker _revoker = Substitute.For<ISessionRevoker>();
     private readonly IAuditLog _audit = Substitute.For<IAuditLog>();
+    private readonly IAdminWebProfiles _profiles = Substitute.For<IAdminWebProfiles>();
     private readonly FakeTimeProvider _clock = new(Now.AddSeconds(20));
     private readonly OtpChallenge _challenge = OtpChallenge.Issue(Phone, "hashed-4821", null, null, Now);
     private readonly AdminUser _admin = AdminUser.Create(Phone, [AdminPermissions.UsersView], null, Now).Value;
@@ -45,11 +46,43 @@ public sealed class AdminHandlerTests
         _tokens.NewToken().Returns("plain-access", "plain-refresh");
         _tokens.Hash(Arg.Any<string>()).Returns(call => "h:" + call.Arg<string>());
         _admin.SetPasswordHash("stored-hash", Now);
+        _profiles.GetAsync(_admin, Arg.Any<CancellationToken>()).Returns(new AdminWebProfile(_admin.Id, "Admin", "admin@example.invalid", "super", null));
         _admins.GetByPhoneAsync(Arg.Is<PhoneNumber>(p => p.Value == RawPhone), Arg.Any<CancellationToken>()).Returns(_admin);
         _admins.GetByIdAsync(_admin.Id, Arg.Any<CancellationToken>()).Returns(_admin);
         _passwords.Verify(Password, "stored-hash").Returns(true);
         _passwords.Hash(Arg.Any<string>()).Returns(call => "hashed:" + call.Arg<string>().Length);
         _setup.IssueAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns("setup-token");
+    }
+
+    [Fact]
+    public async Task Browser_login_rejects_the_wrong_password_without_sending_a_code()
+    {
+        var handler = new BeginAdminWebLoginHandler(_admins, new AdminPasswordCheck(_passwords), _lockout,
+            _challenges, _generator, _otpHasher, _protector, _clock, _profiles);
+        var ct = TestContext.Current.CancellationToken;
+
+        var result = await handler.Handle(new BeginAdminWebLoginCommand(RawPhone, "incorrect", null), ct);
+
+        result.Error.Code.ShouldBe("INVALID_CREDENTIALS");
+        _challenges.DidNotReceive().Add(Arg.Any<OtpChallenge>());
+        await _lockout.Received(1).RecordFailureAsync(_admin.Id, _clock.GetUtcNow(), ct);
+    }
+
+    [Fact]
+    public async Task Browser_login_issues_a_dedicated_challenge_after_a_valid_password()
+    {
+        var handler = new BeginAdminWebLoginHandler(_admins, new AdminPasswordCheck(_passwords), _lockout,
+            _challenges, _generator, _otpHasher, _protector, _clock, _profiles);
+        var ct = TestContext.Current.CancellationToken;
+        _generator.NextAdminCode().Returns("384210");
+        _otpHasher.Hash("384210").Returns("stored-test-hash");
+        _protector.Protect("384210").Returns("protected-test-code");
+
+        var result = await handler.Handle(new BeginAdminWebLoginCommand(RawPhone, Password, null), ct);
+
+        result.IsSuccess.ShouldBeTrue();
+        _challenges.Received(1).Add(Arg.Is<OtpChallenge>(challenge =>
+            challenge.Id == result.Value.ChallengeId && challenge.Purpose == Dokoon.Modules.Identity.Contracts.OtpPurpose.AdminWebLogin));
     }
 
     private AdminSignInCommandHandler SignInHandler() => new(

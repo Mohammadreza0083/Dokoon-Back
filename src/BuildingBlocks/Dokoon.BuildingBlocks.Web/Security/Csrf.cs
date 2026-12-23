@@ -23,6 +23,10 @@ public static class SessionCookie
     public const string RestaurantName = "__Host-dokoon_restaurant_session";
     public const string CustomerRefreshName = "__Host-dokoon_customer_refresh";
     public const string FleetName = "__Host-dokoon_fleet_session";
+    public const string AdminName = "__Host-dokoon_admin_session";
+    public const string AdminRefreshName = "__Host-dokoon_admin_refresh";
+    internal const string AdminRefreshCsrfName = "__Host-dokoon_admin_refresh_xsrf";
+    private static readonly TimeSpan AdminBrowserMaxAge = TimeSpan.FromHours(12);
     public const string FleetRefreshName = "__Host-dokoon_fleet_refresh";
 
     /// <summary>Holds the refresh token of a browser client. Never readable by script.</summary>
@@ -37,8 +41,9 @@ public static class SessionCookie
     {
         ArgumentNullException.ThrowIfNull(response);
         var (session, refresh) = Names(response.HttpContext.Request.Path);
-        response.Cookies.Append(session, accessToken, Options(MaxAge));
-        response.Cookies.Append(refresh, refreshToken, Options(MaxAge));
+        var maxAge = session == AdminName ? AdminBrowserMaxAge : MaxAge;
+        response.Cookies.Append(session, accessToken, Options(maxAge));
+        response.Cookies.Append(refresh, refreshToken, Options(maxAge));
     }
 
     /// <summary>Expires both session cookies (logout).</summary>
@@ -54,6 +59,10 @@ public static class SessionCookie
     {
         Clear(response);
         response.Cookies.Delete(ReadableCsrfCookie, ReadableOptions(response.HttpContext));
+        if (Names(response.HttpContext.Request.Path).Session == AdminName)
+        {
+            response.Cookies.Delete(AdminRefreshCsrfName, Options(maxAge: null));
+        }
     }
 
     /// <summary>Sets the session and issues an antiforgery token for the caller it authenticates.</summary>
@@ -89,20 +98,30 @@ public static class SessionCookie
         return Read(request, Names(request.Path).Refresh);
     }
 
+    public static string? ReadAdminBrowserRefresh(HttpRequest request)
+        => IsAdminBrowserRefresh(request) ? ReadRefresh(request) : null;
+
+    internal static bool IsAdminBrowserRefresh(HttpRequest request)
+        => string.Equals(request.Path.Value?.TrimEnd('/'), "/v1/admin/auth/refresh", StringComparison.OrdinalIgnoreCase)
+            && IsSiteClient(request, request.Headers[ClientHeader].ToString());
+
     internal static string? ReadAccess(HttpRequest request) => Read(request, Names(request.Path).Session);
 
     private static string? Read(HttpRequest request, string name)
         => request.Cookies.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
 
     private static (string Session, string Refresh) Names(PathString path)
-        => path.StartsWithSegments("/v1/r") ? (RestaurantName, RestaurantRefreshName)
+        => path.StartsWithSegments("/v1/admin") ? (AdminName, AdminRefreshName)
+            : path.StartsWithSegments("/v1/r") ? (RestaurantName, RestaurantRefreshName)
             : path.StartsWithSegments("/v1/f") ? (FleetName, FleetRefreshName)
             : path.StartsWithSegments("/v1") && !path.StartsWithSegments("/v1/c") ? (CustomerName, CustomerRefreshName)
             : (Name, RefreshName);
 
     /// <summary>True when the advertised browser client matches the sign-in surface.</summary>
     public static bool IsSiteClient(HttpRequest request, string? client)
-        => request.Path.StartsWithSegments("/v1/r/auth")
+        => request.Path.StartsWithSegments("/v1/admin/auth")
+            ? string.Equals(client, "admin-web", StringComparison.Ordinal)
+            : request.Path.StartsWithSegments("/v1/r/auth")
             ? string.Equals(client, "restaurant-web", StringComparison.Ordinal)
             : request.Path.StartsWithSegments("/v1/f/auth")
                 ? string.Equals(client, "fleet-web", StringComparison.Ordinal)
@@ -133,6 +152,11 @@ public static class SessionCookie
     {
         var token = antiforgery.GetAndStoreTokens(context).RequestToken!;
         context.Response.Cookies.Append(ReadableCsrfCookie, token, ReadableOptions(context));
+        if (Names(context.Request.Path).Session == AdminName)
+        {
+            context.Response.Cookies.Append(AdminRefreshCsrfName, token, Options(AdminBrowserMaxAge));
+        }
+
         return token;
     }
 
@@ -202,7 +226,7 @@ public sealed class NativeClientCsrfAttribute : Attribute;
 public sealed partial class CookieCsrfFilter(
     IAntiforgery antiforgery, IConfiguration configuration, ILogger<CookieCsrfFilter> logger) : IEndpointFilter
 {
-    private enum Authority { None, Session, Refresh }
+    private enum Authority { None, Session, Refresh, AdminRefresh }
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -234,6 +258,11 @@ public sealed partial class CookieCsrfFilter(
         if (!unsafeMethod)
         {
             return Authority.None;
+        }
+
+        if (SessionCookie.IsAdminBrowserRefresh(request))
+        {
+            return SessionCookie.ReadRefresh(request) is not null ? Authority.AdminRefresh : Authority.None;
         }
 
         if (SessionCookie.IsCookieRefresh(request))
@@ -269,6 +298,19 @@ public sealed partial class CookieCsrfFilter(
         }
 
         var hasBody = request.ContentLength > 0 || !string.IsNullOrEmpty(request.ContentType);
+        if (authority == Authority.AdminRefresh)
+        {
+            if (hasBody && !request.HasJsonContentType())
+            {
+                return "content type is not JSON";
+            }
+
+            var valid = SessionCookie.AuthenticatedWithCookie(context)
+                ? await antiforgery.IsRequestValidAsync(context)
+                : HasMatchingCsrfCookie(request, SessionCookie.AdminRefreshCsrfName);
+            return valid ? null : "antiforgery token missing or invalid";
+        }
+
         if (authority == Authority.Refresh)
         {
             if (hasBody && !request.HasJsonContentType())
@@ -306,8 +348,13 @@ public sealed partial class CookieCsrfFilter(
             return await antiforgery.IsRequestValidAsync(context);
         }
 
-        var header = context.Request.Headers[SessionCookie.CsrfHeader].ToString();
-        var cookie = context.Request.Cookies[SessionCookie.ReadableCsrfCookie];
+        return HasMatchingCsrfCookie(context.Request, SessionCookie.ReadableCsrfCookie);
+    }
+
+    private static bool HasMatchingCsrfCookie(HttpRequest request, string cookieName)
+    {
+        var header = request.Headers[SessionCookie.CsrfHeader].ToString();
+        var cookie = request.Cookies[cookieName];
         if (string.IsNullOrEmpty(header) || string.IsNullOrEmpty(cookie))
         {
             return false;

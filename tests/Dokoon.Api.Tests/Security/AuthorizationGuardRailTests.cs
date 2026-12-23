@@ -26,8 +26,12 @@ public sealed class AuthorizationGuardRailTests
         _ = f.CreateClient();
         var endpoints = f.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>();
 
-        // The only anonymous admin routes: the three sign-in steps (E3 T4). Nothing else may join this list.
-        string[] signIn = ["v1/admin/auth/otp/request", "v1/admin/auth/verify", "v1/admin/auth/password"];
+        // Only credential and refresh entry points may run before access-token authentication.
+        string[] signIn =
+        [
+            "v1/admin/auth/otp/request", "v1/admin/auth/verify", "v1/admin/auth/password",
+            "v1/admin/auth/login", "v1/admin/auth/otp/verify", "v1/admin/auth/otp/resend", "v1/admin/auth/refresh",
+        ];
         var routes = endpoints.ToArray();
         foreach (var path in signIn)
         {

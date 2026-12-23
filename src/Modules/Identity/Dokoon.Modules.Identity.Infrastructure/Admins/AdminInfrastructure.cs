@@ -97,9 +97,13 @@ public sealed class AdminUserRepository(IdentityDbContext db) : IAdminUserReposi
 public sealed class AdminLockout(IDbContextFactory<IdentityDbContext> contexts) : IAdminLockout
 {
     public async Task<bool> IsLockedAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)
+        => await GetLockedUntilAsync(adminId, now, ct) is not null;
+
+    public async Task<DateTimeOffset?> GetLockedUntilAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)
     {
         await using var db = await contexts.CreateDbContextAsync(ct);
-        return await db.Set<AdminLockoutRow>().AnyAsync(row => row.AdminId == adminId && row.LockedUntil > now, ct);
+        return await db.Set<AdminLockoutRow>().Where(row => row.AdminId == adminId && row.LockedUntil > now)
+            .Select(row => row.LockedUntil).SingleOrDefaultAsync(ct);
     }
 
     public async Task RecordFailureAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)

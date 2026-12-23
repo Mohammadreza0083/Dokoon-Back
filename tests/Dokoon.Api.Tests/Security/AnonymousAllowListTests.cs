@@ -50,6 +50,10 @@ public sealed class AnonymousAllowListTests
         ["POST /v1/admin/auth/otp/request"] = "admin sign-in step 1",
         ["POST /v1/admin/auth/verify"] = "admin sign-in step 2 (code and password)",
         ["POST /v1/admin/auth/password"] = "first admin password with the one-time setup token",
+        ["POST /v1/admin/auth/login"] = "browser admin sign-in starts with a valid password",
+        ["POST /v1/admin/auth/otp/verify"] = "browser admin sign-in requires the issued SMS challenge and its code",
+        ["POST /v1/admin/auth/otp/resend"] = "browser admin resend requires a current challenge from the password step",
+        ["POST /v1/admin/auth/refresh"] = "browser admin refresh requires the refresh cookie and CSRF proof",
     };
 
     private static string Describe(RouteEndpoint e)
