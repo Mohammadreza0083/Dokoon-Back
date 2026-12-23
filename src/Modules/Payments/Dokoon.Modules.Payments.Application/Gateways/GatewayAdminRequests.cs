@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Payments.Application.Abstractions;
 using Dokoon.Modules.Payments.Contracts;
@@ -22,17 +23,24 @@ public interface IGatewaySettingsStore
     void Remove(PaymentGatewaySetting setting);
 }
 
-public sealed record ListGatewaysQuery() : IQuery<Result<IReadOnlyList<GatewayDto>>>;
+public sealed record ListGatewaysQuery(Guid AdminUserId) : IQuery<Result<IReadOnlyList<GatewayDto>>>;
 
 public sealed class ListGatewaysQueryValidator : AbstractValidator<ListGatewaysQuery>
 {
+    public ListGatewaysQueryValidator() => RuleFor(query => query.AdminUserId).NotEmpty();
 }
 
-public sealed class ListGatewaysQueryHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways)
+public sealed class ListGatewaysQueryHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways)
     : IQueryHandler<ListGatewaysQuery, Result<IReadOnlyList<GatewayDto>>>
 {
     public async ValueTask<Result<IReadOnlyList<GatewayDto>>> Handle(ListGatewaysQuery request, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        if (await scope.GetAsync(request.AdminUserId, cancellationToken) is not { CityId: null })
+        {
+            return CommonErrors.Forbidden;
+        }
+
         var rows = await settings.ListAsync(cancellationToken);
         return Result<IReadOnlyList<GatewayDto>>.Success(
             rows.Select(row => GatewayMapping.ToDto(row, gateways)).ToArray());
@@ -52,12 +60,17 @@ public sealed class AddGatewayCommandValidator : AbstractValidator<AddGatewayCom
     }
 }
 
-public sealed class AddGatewayCommandHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
+public sealed class AddGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
     IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<AddGatewayCommand, Result<GatewayDto>>
 {
     public async ValueTask<Result<GatewayDto>> Handle(AddGatewayCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (await scope.GetAsync(request.AdminUserId, cancellationToken) is not { CityId: null })
+        {
+            return CommonErrors.Forbidden;
+        }
+
         var added = PaymentGatewaySetting.Add(request.Kind, request.Priority, clock.GetUtcNow());
         if (added.IsFailure)
         {
@@ -92,12 +105,17 @@ public sealed class UpdateGatewayCommandValidator : AbstractValidator<UpdateGate
     }
 }
 
-public sealed class UpdateGatewayCommandHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
+public sealed class UpdateGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
     IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<UpdateGatewayCommand, Result<GatewayDto>>
 {
     public async ValueTask<Result<GatewayDto>> Handle(UpdateGatewayCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (await scope.GetAsync(request.AdminUserId, cancellationToken) is not { CityId: null })
+        {
+            return CommonErrors.Forbidden;
+        }
+
         var setting = await settings.FindAsync(request.Id, cancellationToken);
         if (setting is null)
         {
@@ -146,12 +164,17 @@ public sealed class DeleteGatewayCommandValidator : AbstractValidator<DeleteGate
     }
 }
 
-public sealed class DeleteGatewayCommandHandler(IGatewaySettingsStore settings, IAdminAuditLog audit)
+public sealed class DeleteGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IAdminAuditLog audit)
     : ICommandHandler<DeleteGatewayCommand, Result<Unit>>
 {
     public async ValueTask<Result<Unit>> Handle(DeleteGatewayCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (await scope.GetAsync(request.AdminUserId, cancellationToken) is not { CityId: null })
+        {
+            return CommonErrors.Forbidden;
+        }
+
         var setting = await settings.FindAsync(request.Id, cancellationToken);
         if (setting is null)
         {
