@@ -9,6 +9,18 @@ public sealed class RefundTests
     private static readonly DateTimeOffset Now = new(2026, 12, 12, 8, 0, 0, TimeSpan.Zero);
 
     [Theory]
+    [InlineData(120, 0, 20, true, 20)]
+    [InlineData(120, 20, 20, true, 0)]
+    [InlineData(120, 20, 120, false, 100)]
+    [InlineData(120, 120, 120, false, 0)]
+    [InlineData(120, 0, 121, true, 0)]
+    [InlineData(120, 0, -1, true, 0)]
+    [InlineData(120, 0, 50, false, 0)]
+    public void Reservations_never_duplicate_pickup_or_exceed_the_payment(long paid, long reserved,
+        long requested, bool pickup, long expected)
+        => Refund.ReservableAmount(paid, reserved, requested, pickup).ShouldBe(expected);
+
+    [Theory]
     [InlineData(4)]
     [InlineData(64)]
     public void Complete_moves_a_manual_refund_to_succeeded_and_raises_payment_refunded(int referenceLength)

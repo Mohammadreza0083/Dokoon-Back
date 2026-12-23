@@ -260,9 +260,9 @@ namespace Dokoon.Modules.Payments.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_refunds");
 
-                    b.HasIndex("PaymentId")
+                    b.HasIndex("PaymentId", "Reason")
                         .IsUnique()
-                        .HasDatabaseName("ix_refunds_payment_id");
+                        .HasDatabaseName("ix_refunds_payment_id_reason");
 
                     b.HasIndex("Status", "CreatedAt", "Id")
                         .HasDatabaseName("ix_refunds_status_created_at_id");

@@ -35,6 +35,23 @@ public sealed class Refund : AggregateRoot<Guid>
             UpdatedAt = now
         };
 
+    public const string PickupReason = "pickup_fee";
+
+    public static long ReservableAmount(long paid, long reserved, long requested, bool pickup)
+    {
+        if (reserved < 0 || paid <= reserved || requested <= 0 || requested > paid)
+        {
+            return 0;
+        }
+
+        if (pickup)
+        {
+            return reserved == 0 ? requested : 0;
+        }
+
+        return requested == paid ? paid - reserved : 0;
+    }
+
     public void RequireManual(DateTimeOffset now)
     {
         if (Status == RefundStatus.Pending)

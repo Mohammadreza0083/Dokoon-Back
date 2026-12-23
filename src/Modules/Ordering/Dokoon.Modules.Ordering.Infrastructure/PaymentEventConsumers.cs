@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Dokoon.Modules.Ordering.Infrastructure;
 
 /// <summary>Applies the payment module's outcome events to the order that owns the payment.</summary>
-public sealed class PaymentEventConsumers(OrderingDbContext db, IAcceptDeadlinePolicy deadlinePolicy)
+public sealed class PaymentEventConsumers(OrderingDbContext db, IAcceptDeadlinePolicy deadlinePolicy, IRefundCoverage coverage)
     : IIntegrationEventConsumer<PaymentSucceeded>, IIntegrationEventConsumer<PaymentFailed>,
         IIntegrationEventConsumer<PaymentRefunded>
 {
@@ -49,6 +49,12 @@ public sealed class PaymentEventConsumers(OrderingDbContext db, IAcceptDeadlineP
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var order = await db.Orders.SingleOrDefaultAsync(value => value.Id == integrationEvent.OrderId, ct);
         if (order is null)
+        {
+            return;
+        }
+
+        if (order.PaidPaymentId != integrationEvent.PaymentId
+            || !await coverage.IsFullyRefundedAsync(integrationEvent.PaymentId, order.Id, ct))
         {
             return;
         }
