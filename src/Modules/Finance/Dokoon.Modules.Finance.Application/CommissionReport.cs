@@ -29,8 +29,8 @@ public sealed class GetCommissionReportQueryValidator : AbstractValidator<GetCom
         RuleFor(query => query.ActorUserId).NotEmpty();
         RuleFor(query => query.CityId).NotEqual(Guid.Empty);
         RuleFor(query => query.RestaurantId).NotEqual(Guid.Empty);
-        RuleFor(query => query.From).Must(from => from is { Year: >= 2023 });
-        RuleFor(query => query.To).Must((query, to) => to is { Year: <= 9998 } last && query.From is { } first
+        RuleFor(query => query.From).Must(from => from is { } day && day > DateOnly.MinValue);
+        RuleFor(query => query.To).Must((query, to) => to is { } last && last < DateOnly.MaxValue && query.From is { } first
             && last.DayNumber - first.DayNumber is >= 0 and < 366);
     }
 }
@@ -70,5 +70,13 @@ public sealed class GetCommissionReportHandler(IAdminCityScope scopes,
     }
 
     private static DateTimeOffset StartOfDay(DateOnly day)
-        => new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), Tehran));
+    {
+        var local = day.ToDateTime(TimeOnly.MinValue);
+        while (Tehran.IsInvalidTime(local))
+        {
+            local = local.AddMinutes(1);
+        }
+
+        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, Tehran));
+    }
 }
