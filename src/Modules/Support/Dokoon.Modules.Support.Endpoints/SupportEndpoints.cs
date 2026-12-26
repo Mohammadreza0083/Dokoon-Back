@@ -21,10 +21,13 @@ internal static class SupportEndpoints
             .AllowAnonymous().WithSummary("Apply as a partner").Produces(201).ProducesProblem(429);
         api.MapPut("/c/consent", async (ConsentBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ConsentCommand(AccessClaims.UserIdOf(user), body.Performance, body.Analytics), ct)).ToHttpResult(TypedResults.NoContent))
-            .RequireAuthorization(AuthorizationPolicies.Courier).WithSummary("Save courier cookie choices").Produces(204);
+            .RequireAuthorization(AuthorizationPolicies.Courier)
+            .WithMetadata(new NativeClientCsrfAttribute())
+            .WithSummary("Save courier cookie choices").Produces(204);
         MapTickets(api.MapGroup("/support").RequireAuthorization(AuthorizationPolicies.Customer), "CUSTOMER");
         var restaurant = api.MapGroup("/r/support").RequireAuthorization(AuthorizationPolicies.Restaurant);
-        var courier = api.MapGroup("/c/support").RequireAuthorization(AuthorizationPolicies.Courier);
+        var courier = api.MapGroup("/c/support").RequireAuthorization(AuthorizationPolicies.Courier)
+            .WithMetadata(new NativeClientCsrfAttribute());
         MapSettings(restaurant);
         MapSettings(courier);
         MapTickets(restaurant, "RESTAURANT");
