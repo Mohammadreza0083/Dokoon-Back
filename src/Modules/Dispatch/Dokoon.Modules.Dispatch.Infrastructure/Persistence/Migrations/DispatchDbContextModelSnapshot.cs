@@ -90,6 +90,71 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", "dispatch");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Finance.CourierSettlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BeneficiaryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beneficiary_id");
+
+                    b.Property<bool>("IsFleet")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_fleet");
+
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<DateOnly>("PeriodEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("period_end");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date")
+                        .HasColumnName("period_start");
+
+                    b.Property<string>("ShebaMasked")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("sheba_masked");
+
+                    b.HasKey("Id")
+                        .HasName("pk_courier_settlements");
+
+                    b.HasIndex("BeneficiaryId", "IsFleet", "PeriodStart")
+                        .IsUnique()
+                        .HasDatabaseName("ix_courier_settlements_beneficiary_id_is_fleet_period_start");
+
+                    b.ToTable("courier_settlements", "dispatch");
+                });
+
+            modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Finance.CourierSettlementDelivery", b =>
+                {
+                    b.Property<Guid>("DeliveryJobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_job_id");
+
+                    b.Property<Guid>("SettlementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("settlement_id");
+
+                    b.HasKey("DeliveryJobId")
+                        .HasName("pk_courier_settlement_deliveries");
+
+                    b.HasIndex("SettlementId")
+                        .HasDatabaseName("ix_courier_settlement_deliveries_settlement_id");
+
+                    b.ToTable("courier_settlement_deliveries", "dispatch");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryIssue", b =>
                 {
                     b.Property<Guid>("Id")
@@ -219,6 +284,10 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_delivery_jobs_order_id");
 
+                    b.HasIndex("CourierUserId", "DeliveredAt")
+                        .HasDatabaseName("ix_delivery_jobs_courier_user_id_delivered_at")
+                        .HasFilter("status = 'delivered'");
+
                     b.HasIndex("Status", "OpenedAt")
                         .HasDatabaseName("ix_delivery_jobs_status_opened_at");
 
@@ -311,6 +380,23 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                     b.ToTable("courier_presence", "dispatch");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Finance.CourierSettlementDelivery", b =>
+                {
+                    b.HasOne("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryJob", null)
+                        .WithOne()
+                        .HasForeignKey("Dokoon.Modules.Dispatch.Domain.Finance.CourierSettlementDelivery", "DeliveryJobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_courier_settlement_deliveries_delivery_jobs_delivery_job_id");
+
+                    b.HasOne("Dokoon.Modules.Dispatch.Domain.Finance.CourierSettlement", null)
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_courier_settlement_deliveries_courier_settlements_settlemen");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryIssue", b =>
                 {
                     b.HasOne("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryJob", null)
@@ -323,12 +409,19 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryOffer", b =>
                 {
-                    b.HasOne("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryJob", null)
-                        .WithMany()
+                    b.HasOne("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryJob", "Job")
+                        .WithMany("Offers")
                         .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_delivery_offers_delivery_jobs_job_id");
+
+                    b.Navigation("Job");
+                });
+
+            modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryJob", b =>
+                {
+                    b.Navigation("Offers");
                 });
 #pragma warning restore 612, 618
         }

@@ -27,6 +27,7 @@ internal sealed class DeliveryJobConfiguration : IEntityTypeConfiguration<Delive
         builder.HasIndex(job => job.CourierUserId)
             .HasDatabaseName("ux_jobs_active_courier").IsUnique().HasFilter("status = 'assigned'");
         builder.HasIndex(job => new { job.Status, job.OpenedAt });
+        builder.HasIndex(job => new { job.CourierUserId, job.DeliveredAt }).HasFilter("status = 'delivered'");
     }
 }
 
