@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text.Json;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.BuildingBlocks.Infrastructure.Realtime;
 using Dokoon.Modules.Notifications.Contracts;
 using Dokoon.Modules.Notifications.Domain;
 using Dokoon.Modules.Notifications.Infrastructure.Persistence;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
+using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,7 +29,13 @@ public sealed class RestaurantStreamTests(ApiStackFixture fx) : IClassFixture<Ap
         await using var second = separateApiInstance ? fx.CreateSiblingApi() : null;
         var receiver = second ?? fx.Api;
         if (second is not null)
+        {
             second.Services.GetServices<IHostedService>().OfType<OutboxDispatcher<OrderingDbContext>>().ShouldBeEmpty();
+            // Finish the receiver's first Redis subscription before starting the ticket clock.
+            var bus = second.Services.GetRequiredService<IRealtimeBus>();
+            await using var warmup = await bus.SubscribeAsync(RealtimeChannels.Restaurant(Ids.New()), Ct);
+        }
+
         var ticket = await TicketAsync(data.Manager);
         ticket.ExpiresInSec.ShouldBe(30);
         using var socket = await ConnectAsync(receiver, ticket.Value);
