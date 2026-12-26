@@ -35,10 +35,16 @@ public sealed class RestaurantFinanceTests(ApiStackFixture fx) : IClassFixture<A
         settlements[0].GetProperty("net").GetInt64().ShouldBe(gross - commission - 150_000);
         var id = settlements[0].GetProperty("id").GetString();
         var path = $"/v1/r/settlements/{id}";
+        var detail = await manager.GetFromJsonAsync<JsonElement>(path, ct);
+        detail.GetProperty("id").GetString().ShouldBe(id);
+        detail.GetProperty("net").GetInt64().ShouldBe(settlements[0].GetProperty("net").GetInt64());
+
         using var invoice = await manager.GetAsync($"{path}/invoice", ct);
         invoice.StatusCode.ShouldBe(HttpStatusCode.OK);
         invoice.Content.Headers.ContentType?.MediaType.ShouldBe("application/pdf");
-        (await invoice.Content.ReadAsStringAsync(ct)).ShouldStartWith("%PDF-1.4");
+        var pdf = await invoice.Content.ReadAsStringAsync(ct);
+        pdf.ShouldStartWith("%PDF-1.4");
+        pdf.ShouldContain("Cash received by restaurant: 150,000 toman");
 
         using var forbidden = await customer.GetAsync(path, ct);
         forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
