@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Dokoon.Modules.Finance.Application/Dokoon.Modules.Finance.Application.csproj" />
+  </ItemGroup>
+</Project>

@@ -79,7 +79,7 @@ public sealed class Order : AggregateRoot<Guid>
         };
 
     /// <summary>The restaurant closes a delivery it carried itself: only its own courier, already on the way.</summary>
-    public Result DeliverByRestaurant(bool cashCollected, DateTimeOffset now)
+    public Result DeliverByRestaurant(long? cashCollected, DateTimeOffset now)
     {
         if (Status != OrderStatus.OnTheWay || CourierMode != CourierOwn)
         {
@@ -91,9 +91,10 @@ public sealed class Order : AggregateRoot<Guid>
         DeliveredAt = now;
         ClosedAt = now;
         Step = 4;
-        if (cashCollected && PayMethod == Cash)
+        if (cashCollected is { } amount && PayMethod == Cash)
         {
             PaymentStatus = CashCollected;
+            RestaurantCashCollected = amount;
         }
 
         RaiseStatus(now);
@@ -124,6 +125,7 @@ public sealed class Order : AggregateRoot<Guid>
     public int Step { get; private set; }
     public string PayMethod { get; private set; } = Cash;
     public string PaymentStatus { get; private set; } = CashDue;
+    public long? RestaurantCashCollected { get; private set; }
     public OrderAddress Address { get; private set; } = null!;
     public IReadOnlyList<OrderLine> Lines => _lines.AsReadOnly();
     public string RecipientName { get; private set; } = string.Empty;

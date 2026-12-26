@@ -268,6 +268,10 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("reject_reason_label");
 
+                    b.Property<long?>("RestaurantCashCollected")
+                        .HasColumnType("bigint")
+                        .HasColumnName("restaurant_cash_collected");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid")
                         .HasColumnName("restaurant_id");

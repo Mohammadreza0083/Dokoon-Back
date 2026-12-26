@@ -74,7 +74,8 @@ public sealed class OrderFulfillmentTests
         order.HandOver(Advance()).IsSuccess.ShouldBeTrue();
         order.PaymentStatus.ShouldBe("cash_due");
 
-        order.DeliverByRestaurant(true, Advance()).IsSuccess.ShouldBeTrue();
+        order.DeliverByRestaurant(12345, Advance()).IsSuccess.ShouldBeTrue();
+        order.RestaurantCashCollected.ShouldBe(12345);
 
         order.Status.ShouldBe(OrderStatus.Delivered);
         order.Step.ShouldBe(4);
@@ -91,7 +92,7 @@ public sealed class OrderFulfillmentTests
         order.HandOver(Advance()).IsSuccess.ShouldBeTrue();
         order.Status.ShouldBe(OrderStatus.OnTheWay);
 
-        order.DeliverByRestaurant(true, Advance()).Error.Code.ShouldBe("ORDER_STATE_CONFLICT");
+        order.DeliverByRestaurant(12345, Advance()).Error.Code.ShouldBe("ORDER_STATE_CONFLICT");
 
         order.Status.ShouldBe(OrderStatus.OnTheWay);
         order.PaymentStatus.ShouldBe("cash_due");
