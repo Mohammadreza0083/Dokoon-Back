@@ -13,6 +13,7 @@ using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
 using Dokoon.Modules.Promotions.Infrastructure.Persistence;
 using Dokoon.Modules.Reviews.Infrastructure.Persistence;
+using Dokoon.Modules.Support.Infrastructure;
 using Dokoon.Tests.Fixtures;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -99,6 +100,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var promotions = PromotionsDbContext.Create(owner)) await promotions.Database.MigrateAsync();
         await using (var reviews = ReviewsDbContext.Create(owner)) await reviews.Database.MigrateAsync();
         await using (var notifications = NotificationsDbContext.Create(owner)) await notifications.Database.MigrateAsync();
+        await using (var support = SupportDbContext.Create(owner)) await support.Database.MigrateAsync();
         await using (var payments = PaymentsDbContext.Create(owner)) await payments.Database.MigrateAsync();
     }
 

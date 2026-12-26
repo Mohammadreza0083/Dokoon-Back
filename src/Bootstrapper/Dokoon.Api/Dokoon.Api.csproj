@@ -14,6 +14,7 @@
     <ProjectReference Include="$(DokoonRoot)src/Modules/Promotions/Dokoon.Modules.Promotions.Endpoints/Dokoon.Modules.Promotions.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Reviews/Dokoon.Modules.Reviews.Endpoints/Dokoon.Modules.Reviews.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Endpoints/Dokoon.Modules.Notifications.Endpoints.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Support/Dokoon.Modules.Support.Endpoints/Dokoon.Modules.Support.Endpoints.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Payments/Dokoon.Modules.Payments.Endpoints/Dokoon.Modules.Payments.Endpoints.csproj" />
   </ItemGroup>
   <ItemGroup>

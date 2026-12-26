@@ -36,6 +36,8 @@ using Dokoon.Modules.Promotions.Application.Promos;
 using Dokoon.Modules.Promotions.Endpoints;
 using Dokoon.Modules.Reviews.Application;
 using Dokoon.Modules.Reviews.Endpoints;
+using Dokoon.Modules.Support.Application;
+using Dokoon.Modules.Support.Endpoints;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
@@ -69,7 +71,7 @@ if (builder.Configuration["DataProtection:KeyRingPath"] is { Length: > 0 } keyRi
 }
 
 // Real modules are listed here, one line each.
-IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule(), new CatalogModule(), new OnboardingModule(), new OrderingModule(), new DispatchModule(), new PromotionsModule(), new ReviewsModule(), new NotificationsModule(), new PaymentsModule()];
+IModule[] modules = [new IdentityModule(), new GeoModule(), new ContentModule(), new MediaModule(), new CustomersModule(), new CatalogModule(), new OnboardingModule(), new OrderingModule(), new DispatchModule(), new PromotionsModule(), new ReviewsModule(), new NotificationsModule(), new SupportModule(), new PaymentsModule()];
 
 builder.Services.AddProblemDetails(DokoonProblemDetails.Configure);
 // Binding failures answer 400 through the status-code pages instead of throwing.
@@ -86,7 +88,7 @@ builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly, typeof(GetCitiesQuery).Assembly, typeof(GetAppConfigQuery).Assembly,
     typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly, typeof(ListRestaurantsQuery).Assembly, typeof(SubmitRestaurantRegistrationCommand).Assembly,
-    typeof(QuoteCheckoutQuery).Assembly, typeof(SetCourierStatusCommand).Assembly, typeof(ListPromosQuery).Assembly, typeof(GetFoodReviewsQuery).Assembly, typeof(ListNotificationsQuery).Assembly, typeof(ListGatewaysQuery).Assembly);
+    typeof(QuoteCheckoutQuery).Assembly, typeof(SetCourierStatusCommand).Assembly, typeof(ListPromosQuery).Assembly, typeof(GetFoodReviewsQuery).Assembly, typeof(ListNotificationsQuery).Assembly, typeof(GetTicketQuery).Assembly, typeof(ListGatewaysQuery).Assembly);
 builder.Services.AddDokoonSettings();
 builder.Services.AddScoped(sp => PlatformDbContext.Create(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString!));
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
