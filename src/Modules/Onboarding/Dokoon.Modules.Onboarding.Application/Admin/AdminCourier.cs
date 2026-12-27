@@ -98,7 +98,7 @@ public sealed class AdminCourierHandler(IAdminCityScope scopes, IAdminCourierSto
     public async ValueTask<Result<AdminCourierPage>> Handle(ListAdminCouriers request, CancellationToken cancellationToken)
     {
         var scope = await scopes.GetAsync(request.ActorUserId, cancellationToken);
-        if (scope is null || (request.CityId is { } cityId && !scope.Allows(cityId)))
+        if (scope is null)
         {
             return CommonErrors.Forbidden;
         }

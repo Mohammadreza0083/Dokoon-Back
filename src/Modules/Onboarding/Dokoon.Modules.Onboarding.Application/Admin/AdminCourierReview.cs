@@ -11,7 +11,7 @@ namespace Dokoon.Modules.Onboarding.Application.Admin;
 
 public sealed record CourierReviewInput(bool? Approved, Guid? CityId, string? Reason);
 public sealed record CourierDocumentReviewInput(bool? Approved, DateOnly? ExpiresAt, string? Reason);
-public sealed record AdminFleetInput(Guid CityId, string? Name, string? Type, string? ManagerPhone, string? Password)
+public sealed record AdminFleetInput(Guid CityId, string? Name, string? Type, string? ManagerPhone, string? Password, string? Reason)
 {
     public override string ToString() => nameof(AdminFleetInput);
 }
@@ -69,18 +69,17 @@ public sealed class CreateAdminFleetValidator : AbstractValidator<CreateAdminFle
         RuleFor(x => x.Input.Type).Must(value => value is "taxi" or "motor_team");
         RuleFor(x => x.Input.ManagerPhone).NotEmpty().MaximumLength(32);
         RuleFor(x => x.Input.Password).NotEmpty().MaximumLength(256);
+        RuleFor(x => (x.Input.Reason ?? string.Empty).Trim()).Length(10, 500);
     }
 }
 
 public sealed class AdminCourierReviewHandler(IAdminCityScope scopes, IAdminCourierReviewStore reviews,
-    IAdminCourierStore couriers, IPartnerDocTypes docTypes, IUserProvisioning users, ICityDirectory cities,
+    IAdminCourierStore couriers, IndependentCourierReviewer reviewer, IUserProvisioning users, ICityDirectory cities,
     IAdminRiskConfirmation confirmation, IAdminAuditLog audit, TimeProvider clock)
     : ICommandHandler<ReviewIndependentCourier, Result>, ICommandHandler<ReviewCourierDocument, Result>,
       ICommandHandler<CreateAdminFleet, Result<AdminFleetDto>>
 {
     private static readonly Error UnknownCity = new("CITY_UNKNOWN", "The city is not active.", ErrorKind.Validation);
-    private static readonly Error DocumentsIncomplete = new("DOCUMENTS_INCOMPLETE",
-        "Approve the required documents before approving the courier.", ErrorKind.Conflict);
     private static readonly Error ExistingFleet = new("FLEET_MANAGER_EXISTS",
         "This account already manages a fleet.", ErrorKind.Conflict);
 
@@ -98,40 +97,7 @@ public sealed class AdminCourierReviewHandler(IAdminCityScope scopes, IAdminCour
             return CommonErrors.NotFound;
         }
 
-        var now = clock.GetUtcNow();
-        if (request.Input.Approved == true && request.Input.CityId is { } cityId)
-        {
-            if (!await cities.IsActiveAsync(cityId, cancellationToken))
-            {
-                return UnknownCity;
-            }
-
-            var definitions = await docTypes.ActiveAsync(PartnerKind.Courier, cancellationToken);
-            var documents = await couriers.DocumentsAsync(courier.UserId, cancellationToken);
-            var approved = documents.Where(doc => doc.Status == PartnerDocumentStatus.Approved)
-                .Select(doc => doc.DocTypeId).ToHashSet();
-            if (definitions.Any(type => type.Required && !approved.Contains(type.Id)))
-            {
-                return DocumentsIncomplete;
-            }
-
-            courier.AssignCity(cityId);
-            var result = courier.Approve(now);
-            if (result.IsSuccess)
-            {
-                await audit.WriteAsync(request.ActorUserId, "courier.approved", request.Id.ToString(), cancellationToken);
-            }
-
-            return result;
-        }
-
-        var rejected = courier.Reject(request.Input.Reason!, now);
-        if (rejected.IsSuccess)
-        {
-            await audit.WriteAsync(request.ActorUserId, "courier.rejected", request.Id.ToString(), cancellationToken);
-        }
-
-        return rejected;
+        return await reviewer.DecideAsync(courier, request.ActorUserId, request.Input, cancellationToken);
     }
 
     public async ValueTask<Result> Handle(ReviewCourierDocument request, CancellationToken cancellationToken)
@@ -220,5 +186,62 @@ public sealed class AdminCourierReviewHandler(IAdminCityScope scopes, IAdminCour
         reviews.AddFleet(fleet.Value);
         await audit.WriteAsync(request.ActorUserId, "fleet.created", fleet.Value.Id.ToString(), cancellationToken);
         return AdminFleetDto.From(fleet.Value);
+    }
+}
+
+public sealed class IndependentCourierReviewer(IAdminCourierStore couriers, IPartnerDocTypes docTypes, ICityDirectory cities,
+    IAdminAuditLog audit, TimeProvider clock)
+{
+    private static readonly Error UnknownCity = new("CITY_UNKNOWN", "The city is not active.", ErrorKind.Validation);
+    private static readonly Error CityRequired = new("COURIER_CITY_REQUIRED",
+        "Assign the courier to an active city before approval.", ErrorKind.Conflict);
+    private static readonly Error DocumentsIncomplete = new("DOCUMENTS_INCOMPLETE",
+        "Approve the required documents before approving the courier.", ErrorKind.Conflict);
+
+    public async Task<Result> DecideAsync(Domain.Courier courier, Guid actor, CourierReviewInput decision, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(courier);
+        ArgumentNullException.ThrowIfNull(decision);
+        if (courier.Status != CourierStatus.Pending)
+        {
+            return OnboardingErrors.AlreadyRegistered;
+        }
+
+        var now = clock.GetUtcNow();
+        var approved = decision.Approved == true;
+        var result = approved ? await ApproveAsync(courier, decision.CityId, now, ct) : courier.Reject(decision.Reason!, now);
+        if (result.IsSuccess)
+        {
+            await audit.WriteAsync(actor, approved ? "courier.approved" : "courier.rejected", courier.Id.ToString(), ct);
+        }
+
+        return result;
+    }
+
+    private async Task<Result> ApproveAsync(Domain.Courier courier, Guid? city, DateTimeOffset now, CancellationToken ct)
+    {
+        if (city is not { } cityId)
+        {
+            return CityRequired;
+        }
+
+        if (!await cities.IsActiveAsync(cityId, ct))
+        {
+            return UnknownCity;
+        }
+
+        var definitions = await docTypes.ActiveAsync(PartnerKind.Courier, ct);
+        var documents = await couriers.DocumentsAsync(courier.UserId, ct);
+        var today = OnboardingTime.Today(now);
+        var approved = documents.Where(doc => doc.Status == PartnerDocumentStatus.Approved
+                && (doc.ExpiresAt is null || doc.ExpiresAt >= today))
+            .Select(doc => doc.DocTypeId).ToHashSet();
+        if (definitions.Any(type => type.Required && !approved.Contains(type.Id)))
+        {
+            return DocumentsIncomplete;
+        }
+
+        courier.AssignCity(cityId);
+        return courier.Approve(now);
     }
 }

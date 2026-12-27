@@ -1,4 +1,8 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Dokoon.Api.IntegrationTests.Payments;
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Onboarding.Application.Admin;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Onboarding.Domain;
@@ -11,6 +15,41 @@ namespace Dokoon.Api.IntegrationTests.Onboarding;
 public sealed class AdminCourierAccessTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Shared_registration_queue_pages_couriers_and_denies_outside_city_details()
+    {
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OnboardingDbContext>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        var city = Ids.New();
+        var outsideCity = Ids.New();
+        var within = Independent("Local shared registration", now, approve: false);
+        var outside = Independent("Outside shared registration", now, approve: false);
+        within.AssignCity(city);
+        outside.AssignCity(outsideCity);
+        db.Couriers.AddRange(within, outside);
+        await db.SaveChangesAsync(Ct);
+
+        var (signedIn, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, Ct, "partners.review");
+        using var actor = signedIn;
+        using var host = fx.CreatePaymentApi(configureServices: services =>
+            services.AddSingleton<IAdminCityScope>(new RegistrationScope(city)));
+        using var admin = host.Client();
+        admin.DefaultRequestHeaders.Authorization = actor.DefaultRequestHeaders.Authorization;
+
+        var page = await admin.GetFromJsonAsync<JsonElement>(
+            $"/v1/admin/registration-requests?kind=COURIER&cityId={outsideCity}&q=shared%20registration", Ct);
+        page.GetProperty("total").GetInt32().ShouldBe(1);
+        var item = page.GetProperty("items")[0];
+        item.GetProperty("kind").GetString().ShouldBe("COURIER");
+        item.GetProperty("id").GetGuid().ShouldBe(within.Id);
+
+        var detail = await admin.GetFromJsonAsync<JsonElement>($"/v1/admin/registration-requests/{within.Id}", Ct);
+        detail.GetProperty("documents").GetArrayLength().ShouldBe(0);
+        using var other = await admin.GetAsync($"/v1/admin/registration-requests/{outside.Id}", Ct);
+        other.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
 
     [Fact]
     public async Task City_scoped_reads_use_the_fleets_city_and_never_return_other_or_unassigned_couriers()
@@ -97,12 +136,21 @@ public sealed class AdminCourierAccessTests(ApiStackFixture fx) : IClassFixture<
         wrongAudience.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
-    private static Courier Independent(string name, DateTimeOffset at)
+    private static Courier Independent(string name, DateTimeOffset at, bool approve = true)
     {
         var registration = new IndependentCourierRegistration(name, NationalId.Create("1234567891").Value, "AB-1234",
             VehicleType.Car, Sheba.Create("IR890000000000000012344567").Value);
         var courier = Courier.RegisterIndependent(Ids.New(), registration, at).Value;
-        courier.Approve(at).IsSuccess.ShouldBeTrue();
+        if (approve)
+        {
+            courier.Approve(at).IsSuccess.ShouldBeTrue();
+        }
         return courier;
+    }
+
+    private sealed class RegistrationScope(Guid cityId) : IAdminCityScope
+    {
+        public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct)
+            => Task.FromResult<AdminCityScope?>(new AdminCityScope(cityId));
     }
 }
