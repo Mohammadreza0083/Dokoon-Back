@@ -51,6 +51,7 @@ public sealed class OnboardingModule : IModule
         services.AddScoped<ICityCourierRoster>(sp => sp.GetRequiredService<AdminCourierStore>());
         services.AddScoped<AdminCourierDocuments>();
         services.AddScoped<IAdminCourierDirectory, CourierDirectory>();
+        services.AddScoped<IndependentCourierReviewer>();
         services.AddScoped<ICourierDocumentExpiryStore, CourierDocumentExpiryStore>();
         services.AddScoped<CourierDocumentExpiryScanner>();
         services.AddHostedService<CourierDocumentExpiryJob>();

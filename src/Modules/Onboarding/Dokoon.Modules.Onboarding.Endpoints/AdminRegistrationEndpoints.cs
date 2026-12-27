@@ -46,7 +46,7 @@ internal static class AdminRegistrationEndpoints
                 ISender sender, CancellationToken ct)
             => (await sender.Send(new DecideRegistrationCommand(AccessClaims.UserIdOf(user), id, body.Decision, body.Reason), ct))
                 .ToHttpResult(TypedResults.Ok))
-            .AcceptIdempotencyKey()
+            .RequireIdempotencyKey()
             .Produces<AdminRegistrationDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);

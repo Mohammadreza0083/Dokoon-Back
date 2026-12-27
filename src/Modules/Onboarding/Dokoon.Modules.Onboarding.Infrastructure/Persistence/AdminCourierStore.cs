@@ -63,6 +63,33 @@ public sealed class AdminCourierStore(OnboardingDbContext db) : IAdminCourierSto
         => db.Couriers.SingleOrDefaultAsync(row => row.Id == id && row.Status == CourierStatus.Pending
             && row.FleetId == null && (cityId == null || row.CityId == cityId), ct);
 
+    public async Task<(int Total, IReadOnlyList<Domain.Courier> Rows)> RegistrationPageAsync(Guid? cityId,
+        CourierStatus status, string? search, int skip, int take, CancellationToken ct)
+    {
+        var rows = Registrations(cityId).AsNoTracking().Where(courier => courier.Status == status
+            || (status == CourierStatus.Approved && courier.Status == CourierStatus.Suspended));
+        if (!string.IsNullOrEmpty(search))
+        {
+            var escaped = search.Replace("!", "!!", StringComparison.Ordinal)
+                .Replace("%", "!%", StringComparison.Ordinal).Replace("_", "!_", StringComparison.Ordinal);
+            rows = rows.Where(courier => EF.Functions.ILike(courier.Name, $"%{escaped}%", "!"));
+        }
+
+        var total = await rows.CountAsync(ct);
+        var page = await rows.OrderByDescending(courier => courier.CreatedAt).ThenByDescending(courier => courier.Id)
+            .Skip(skip).Take(take).ToArrayAsync(ct);
+        return (total, page);
+    }
+
+    public Task<Domain.Courier?> FindRegistrationAsync(Guid id, Guid? cityId, bool tracked, CancellationToken ct)
+    {
+        var rows = Registrations(cityId);
+        return (tracked ? rows : rows.AsNoTracking()).SingleOrDefaultAsync(courier => courier.Id == id, ct);
+    }
+
+    private IQueryable<Domain.Courier> Registrations(Guid? cityId)
+        => db.Couriers.Where(courier => courier.FleetId == null && (cityId == null || courier.CityId == cityId));
+
     public Task<PartnerDocument?> DocumentAsync(Guid userId, Guid documentId, CancellationToken ct)
         => db.PartnerDocuments.SingleOrDefaultAsync(row => row.Id == documentId && row.OwnerUserId == userId
             && row.Kind == DocumentOwner.Courier, ct);

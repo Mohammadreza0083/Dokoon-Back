@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Content.Contracts;
 using Dokoon.Modules.Geo.Contracts;
@@ -18,12 +19,12 @@ public static class RegistrationAdminPolicy
 }
 
 public sealed record AdminRegistrationRow(Guid Id, string Kind, string Name, string Applicant, string Phone, string Area,
-    DateTimeOffset SubmittedAt, string Status, Guid CityId);
+    DateTimeOffset SubmittedAt, string Status, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CityId);
 public sealed record AdminRegistrationPage(int Page, int PageSize, int Total, IReadOnlyList<AdminRegistrationRow> Items);
 public sealed record AdminRegistrationDocument(string Key, string Label, string Type, string? Description);
 public sealed record AdminRegistrationDto(Guid Id, string Kind, string Name, string Applicant, string Phone, string Area,
-    DateTimeOffset SubmittedAt, string Status, Guid CityId, IReadOnlyList<AdminRegistrationDocument> Documents, string? RejectReason,
-    string? AcceptedTermsVersion);
+    DateTimeOffset SubmittedAt, string Status, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CityId,
+    IReadOnlyList<AdminRegistrationDocument> Documents, string? RejectReason, string? AcceptedTermsVersion);
 public sealed record RegistrationDocumentUrl(string Url, DateTimeOffset ExpiresAt);
 
 public interface IAdminRestaurantApplications
@@ -62,7 +63,7 @@ public sealed class ListRegistrationsQueryValidator : AbstractValidator<ListRegi
     {
         RuleFor(query => query.ActorUserId).NotEmpty();
         RuleFor(query => query.CityId).NotEqual(Guid.Empty);
-        RuleFor(query => query.Kind).Equal("RESTAURANT", StringComparer.Ordinal).NotEmpty();
+        RuleFor(query => query.Kind).Must(kind => kind is "RESTAURANT" or "COURIER");
         RuleFor(query => query.Status).Must(status => status is "PENDING" or "APPROVED" or "REJECTED");
         RuleFor(query => query.Search).MaximumLength(100);
         RuleFor(query => query.Page).InclusiveBetween(1, int.MaxValue / 100);
@@ -103,7 +104,8 @@ public sealed class DecideRegistrationCommandValidator : AbstractValidator<Decid
 }
 
 public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminRestaurantApplications store, IPartnerDocuments documents,
-    IPartnerDocTypes types, IUploadQuery uploads, IUserDirectory users, IPublicCityNames cities, IAdminAuditLog audit, TimeProvider clock, IRestaurantTermsAcceptance termsAcceptance)
+    IPartnerDocTypes types, IUploadQuery uploads, IUserDirectory users, IPublicCityNames cities, IAdminAuditLog audit, TimeProvider clock,
+    IAdminCourierReviewStore courierStore, IndependentCourierReviewer courierReviewer, IRestaurantTermsAcceptance termsAcceptance)
     : IQueryHandler<ListRegistrationsQuery, Result<AdminRegistrationPage>>,
       IQueryHandler<GetRegistrationQuery, Result<AdminRegistrationDto>>,
       ICommandHandler<ViewRegistrationDocumentCommand, Result<RegistrationDocumentUrl>>,
@@ -113,9 +115,31 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
     {
         ArgumentNullException.ThrowIfNull(query);
         var scope = await scopes.GetAsync(query.ActorUserId, cancellationToken);
-        if (scope is null || query.CityId is { } requested && !scope.Allows(requested))
+        if (scope is null)
         {
             return CommonErrors.Forbidden;
+        }
+
+        var city = scope.CityId ?? query.CityId;
+        var skip = (query.Page - 1) * query.PageSize;
+        var search = query.Search?.Trim();
+        if (query.Kind == "COURIER")
+        {
+            var courierStatus = query.Status switch
+            {
+                "APPROVED" => CourierStatus.Approved,
+                "REJECTED" => CourierStatus.Rejected,
+                _ => CourierStatus.Pending,
+            };
+            var (count, couriers) = await courierStore.RegistrationPageAsync(city, courierStatus, search, skip, query.PageSize,
+                cancellationToken);
+            var entries = new List<AdminRegistrationRow>(couriers.Count);
+            foreach (var courier in couriers)
+            {
+                entries.Add(await MapAsync(Registration.From(courier), cancellationToken));
+            }
+
+            return new AdminRegistrationPage(query.Page, query.PageSize, count, entries);
         }
 
         var status = query.Status switch
@@ -124,12 +148,11 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
             "REJECTED" => RestaurantApplicationStatus.Rejected,
             _ => RestaurantApplicationStatus.Pending,
         };
-        var (total, rows) = await store.ListAsync(scope.CityId ?? query.CityId, status, query.Search?.Trim(),
-            (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
+        var (total, rows) = await store.ListAsync(city, status, search, skip, query.PageSize, cancellationToken);
         var items = new List<AdminRegistrationRow>(rows.Count);
         foreach (var row in rows)
         {
-            items.Add(await MapAsync(row, cancellationToken));
+            items.Add(await MapAsync(Registration.From(row), cancellationToken));
         }
 
         return new AdminRegistrationPage(query.Page, query.PageSize, total, items);
@@ -151,11 +174,12 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
             return found.Error;
         }
 
-        var available = await types.ActiveAsync(PartnerKind.Restaurant, cancellationToken);
+        var registration = found.Value;
+        var available = await types.ActiveAsync(registration.Kind, cancellationToken);
         var typeId = available.SingleOrDefault(type => type.Key == command.DocKey)?.Id;
-        var owner = found.Value.ManagerUserId;
+        var owner = registration.UserId;
         var document = typeId is { } id
-            ? await documents.FindAsync(owner, DocumentOwner.Restaurant, id, cancellationToken)
+            ? await documents.FindAsync(owner, registration.DocumentOwner, id, cancellationToken)
             : null;
         if (document is null)
         {
@@ -169,7 +193,8 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
             return CommonErrors.NotFound;
         }
 
-        await audit.WriteAsync(command.ActorUserId, "restaurant.registration.document.viewed", document.Id.ToString(), cancellationToken);
+        await audit.WriteAsync(command.ActorUserId, registration.Courier is null
+            ? "restaurant.registration.document.viewed" : "courier.registration.document.viewed", document.Id.ToString(), cancellationToken);
         return new RegistrationDocumentUrl(url.AbsoluteUri, issuedAt.AddMinutes(10));
     }
 
@@ -182,14 +207,22 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
             return found.Error;
         }
 
-        var application = found.Value;
+        var registration = found.Value;
+        var approve = command.Decision == "APPROVE";
+        if (registration.Courier is { } courier)
+        {
+            var outcome = await courierReviewer.DecideAsync(courier, command.ActorUserId,
+                new CourierReviewInput(approve, courier.CityId, command.Reason), cancellationToken);
+            return outcome.IsFailure ? outcome.Error : await DetailAsync(Registration.From(courier), cancellationToken);
+        }
+
+        var application = registration.Restaurant!;
         if (application.Status != RestaurantApplicationStatus.Pending)
         {
             return OnboardingErrors.AlreadyRegistered;
         }
 
         var now = clock.GetUtcNow();
-        var approve = command.Decision == "APPROVE";
         if (approve)
         {
             var available = await types.ActiveAsync(PartnerKind.Restaurant, cancellationToken);
@@ -215,10 +248,10 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
 
         await audit.WriteAsync(command.ActorUserId, approve ? "restaurant.registration.approved" : "restaurant.registration.rejected",
             application.Id.ToString(), cancellationToken);
-        return await DetailAsync(application, cancellationToken);
+        return await DetailAsync(Registration.From(application), cancellationToken);
     }
 
-    private async ValueTask<Result<RestaurantApplication>> FindAsync(Guid actor, Guid id, bool track, CancellationToken ct)
+    private async ValueTask<Result<Registration>> FindAsync(Guid actor, Guid id, bool track, CancellationToken ct)
     {
         var scope = await scopes.GetAsync(actor, ct);
         if (scope is null)
@@ -227,29 +260,50 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
         }
 
         var application = await store.FindAsync(id, scope.CityId, track, ct);
-        return application is null ? CommonErrors.NotFound : application;
+        if (application is not null)
+        {
+            return Registration.From(application);
+        }
+
+        var courier = await courierStore.FindRegistrationAsync(id, scope.CityId, track, ct);
+        return courier is null ? CommonErrors.NotFound : Registration.From(courier);
     }
 
-    private async ValueTask<AdminRegistrationDto> DetailAsync(RestaurantApplication app, CancellationToken ct)
+    private async ValueTask<AdminRegistrationDto> DetailAsync(Registration registration, CancellationToken ct)
     {
-        var row = await MapAsync(app, ct);
-        var available = await types.ActiveAsync(PartnerKind.Restaurant, ct);
-        var uploaded = await documents.ListAsync(app.ManagerUserId, DocumentOwner.Restaurant, ct);
+        var row = await MapAsync(registration, ct);
+        var available = await types.ActiveAsync(registration.Kind, ct);
+        var uploaded = await documents.ListAsync(registration.UserId, registration.DocumentOwner, ct);
         var uploadedIds = uploaded.Select(doc => doc.DocTypeId).ToHashSet();
         var list = available.Where(type => uploadedIds.Contains(type.Id))
             .Select(type => new AdminRegistrationDocument(type.Key, type.Label,
                 type.Accept.All(format => format.StartsWith("image/", StringComparison.Ordinal)) ? "IMAGE" : "FILE", type.Hint)).ToArray();
+        var termsVersion = registration.Kind == PartnerKind.Restaurant
+            ? await termsAcceptance.RegistrationVersionAsync(registration.UserId, ct)
+            : null;
         return new AdminRegistrationDto(row.Id, row.Kind, row.Name, row.Applicant, row.Phone, row.Area, row.SubmittedAt,
-            row.Status, row.CityId, list, app.RejectReason,
-            await termsAcceptance.RegistrationVersionAsync(app.ManagerUserId, ct));
+            row.Status, row.CityId, list, registration.RejectReason, termsVersion);
     }
 
-    private async ValueTask<AdminRegistrationRow> MapAsync(RestaurantApplication app, CancellationToken ct)
+    private async ValueTask<AdminRegistrationRow> MapAsync(Registration registration, CancellationToken ct)
     {
-        var phone = await users.PhoneOfAsync(app.ManagerUserId, ct);
-        var city = await cities.GetNameAsync(app.CityId, ct);
-        var status = app.Status == RestaurantApplicationStatus.Active ? "APPROVED" : app.Status.ToString().ToUpperInvariant();
-        return new AdminRegistrationRow(app.Id, "RESTAURANT", app.Name, app.Name,
-            phone is { Length: >= 4 } ? $"*******{phone[^4..]}" : "", city ?? "", app.SubmittedAt, status, app.CityId);
+        var phone = await users.PhoneOfAsync(registration.UserId, ct);
+        var city = registration.CityId is { } cityId ? await cities.GetNameAsync(cityId, ct) : null;
+        return new AdminRegistrationRow(registration.Id, registration.Kind == PartnerKind.Courier ? "COURIER" : "RESTAURANT",
+            registration.Name, registration.Name, phone is { Length: >= 4 } ? $"*******{phone[^4..]}" : "", city ?? "",
+            registration.SubmittedAt, registration.Status, registration.CityId);
+    }
+
+    private sealed record Registration(Guid Id, Guid UserId, Guid? CityId, string Name, string Status,
+        DateTimeOffset SubmittedAt, string? RejectReason, PartnerKind Kind, DocumentOwner DocumentOwner,
+        RestaurantApplication? Restaurant, Domain.Courier? Courier)
+    {
+        public static Registration From(RestaurantApplication app) => new(app.Id, app.ManagerUserId, app.CityId, app.Name,
+            app.Status == RestaurantApplicationStatus.Active ? "APPROVED" : app.Status.ToString().ToUpperInvariant(),
+            app.SubmittedAt, app.RejectReason, PartnerKind.Restaurant, Domain.DocumentOwner.Restaurant, app, null);
+
+        public static Registration From(Domain.Courier courier) => new(courier.Id, courier.UserId, courier.CityId, courier.Name,
+            courier.Status == CourierStatus.Suspended ? "APPROVED" : courier.Status.ToString().ToUpperInvariant(),
+            courier.CreatedAt, courier.RejectReason, PartnerKind.Courier, Domain.DocumentOwner.Courier, null, courier);
     }
 }

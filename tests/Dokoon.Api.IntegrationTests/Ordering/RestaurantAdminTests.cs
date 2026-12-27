@@ -33,11 +33,12 @@ public sealed class RestaurantAdminTests(ApiStackFixture fx) : IClassFixture<Api
         detail.GetProperty("id").GetGuid().ShouldBe(data.Restaurant.Id);
         detail.GetProperty("menu")[0].GetProperty("count").GetInt32().ShouldBe(1);
         var other = await new OrderingTestData(fx).Catalog.CityAsync(ct);
-        using var outside = await cityAdmin.GetAsync($"/v1/admin/restaurants?cityId={other.CityId}", ct);
-        outside.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        var registrations = await cityAdmin.GetFromJsonAsync<JsonElement>("/v1/admin/registration-requests?kind=RESTAURANT", ct);
+        var scopedRestaurants = await cityAdmin.GetFromJsonAsync<JsonElement>($"/v1/admin/restaurants?cityId={other.CityId}", ct);
+        scopedRestaurants.GetProperty("total").GetInt32().ShouldBe(1);
+        scopedRestaurants.GetProperty("items")[0].GetProperty("id").GetGuid().ShouldBe(data.Restaurant.Id);
+        var registrations = await cityAdmin.GetFromJsonAsync<JsonElement>($"/v1/admin/registration-requests?kind=RESTAURANT&cityId={other.CityId}", ct);
         registrations.GetProperty("total").GetInt32().ShouldBe(0);
-        var photos = await cityAdmin.GetFromJsonAsync<JsonElement>("/v1/admin/dish-photos", ct);
+        var photos = await cityAdmin.GetFromJsonAsync<JsonElement>($"/v1/admin/dish-photos?cityId={other.CityId}", ct);
         photos.GetProperty("total").GetInt32().ShouldBe(0);
     }
 
