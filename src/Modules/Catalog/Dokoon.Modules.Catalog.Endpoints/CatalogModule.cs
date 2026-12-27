@@ -2,6 +2,7 @@ using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Catalog.Application.Admin;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Application.Panel;
 using Dokoon.Modules.Catalog.Application.Photos;
@@ -38,6 +39,8 @@ public sealed class CatalogModule : IModule
                 "Catalog:MaxDeliveryKm must be a positive distance.")
             .ValidateOnStart();
         services.AddScoped<ICatalogReads, CatalogReadStore>();
+        services.AddScoped<IAdminRestaurants, AdminRestaurants>();
+        services.AddScoped<IAdminDishPhotos, AdminDishPhotos>();
         services.AddScoped<CatalogLocationResolver>();
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
         services.AddScoped<CatalogPresentation>();
@@ -69,6 +72,8 @@ public sealed class CatalogModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         DiscoveryEndpoints.Map(v1);
+        AdminRestaurantEndpoints.Map(v1);
+        AdminDishPhotoEndpoints.Map(v1);
         ExploreEndpoints.Map(v1);
         PanelEndpoints.Map(v1);
         MenuEndpoints.Map(v1);
