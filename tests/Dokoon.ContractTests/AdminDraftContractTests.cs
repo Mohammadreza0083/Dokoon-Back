@@ -5,6 +5,42 @@ namespace Dokoon.ContractTests;
 
 public sealed class AdminDraftContractTests
 {
+    [Theory]
+    [InlineData("Frontend", "contracts/admin.yaml")]
+    [InlineData("Supplement", "docs/contracts/dokoon-admin-additions.draft.yaml")]
+    [InlineData("Legacy payments", "docs/contracts/dokoon-admin-payments.draft.yaml")]
+    public void Admin_operation_matrix_matches_the_versioned_contracts(string source, string contract)
+    {
+        var root = RepoRoot();
+        var matrix = File.ReadLines(Path.Combine(root, "docs", "contracts", "dokoon-admin-operation-matrix.md"))
+            .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
+            .Where(row => row.Length == 9 && row[1] == source)
+            .ToDictionary(row => row[2].Trim('`'), row => row[3..8], StringComparer.Ordinal);
+
+        var expected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (path, definition) in Load(Path.Combine(root, contract))["paths"]!.AsObject())
+        {
+            foreach (var (method, operation) in definition!.AsObject())
+            {
+                if (method is not ("get" or "put" or "post" or "delete" or "options" or "head" or "patch" or "trace"))
+                    continue;
+
+                var key = $"{method.ToUpperInvariant()} {path}";
+                expected.Add(key);
+                matrix.ContainsKey(key).ShouldBeTrue(key);
+                var fields = matrix[key];
+                fields[0].ShouldStartWith("KAN-");
+                fields[1].ShouldNotBeNullOrWhiteSpace(key);
+                fields[2].ShouldNotBeNullOrWhiteSpace(key);
+                var responses = operation!["responses"]!.AsObject().Select(response => response.Key);
+                fields[3].Trim('`').Split(',').ShouldBe(responses.Order(StringComparer.Ordinal).ToArray(), key);
+                fields[4].ShouldNotBeNullOrWhiteSpace(key);
+            }
+        }
+
+        matrix.Keys.Order(StringComparer.Ordinal).ShouldBe(expected.Order(StringComparer.Ordinal).ToArray());
+    }
+
     [Fact]
     public void Supplemental_admin_operations_require_explicit_permission_and_document_security_errors()
     {
@@ -64,14 +100,19 @@ public sealed class AdminDraftContractTests
         }
     }
 
-    private static JsonObject Load()
+    private static JsonObject Load() => Load(Path.Combine(RepoRoot(), "docs", "contracts", "dokoon-admin-additions.draft.yaml"));
+
+    private static string RepoRoot()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Dokoon.slnx")))
             root = root.Parent;
 
-        var directory = root?.FullName ?? throw new DirectoryNotFoundException("Dokoon.slnx not found");
-        var path = Path.Combine(directory, "docs", "contracts", "dokoon-admin-additions.draft.yaml");
+        return root?.FullName ?? throw new DirectoryNotFoundException("Dokoon.slnx not found");
+    }
+
+    private static JsonObject Load(string path)
+    {
         using var reader = File.OpenText(path);
         var yaml = new DeserializerBuilder().WithDuplicateKeyChecking().WithAttemptingUnquotedStringTypeDeserialization()
             .Build().Deserialize<object>(reader);
