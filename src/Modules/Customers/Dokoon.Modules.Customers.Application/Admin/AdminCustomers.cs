@@ -67,6 +67,20 @@ public sealed record RequestCustomerDeletionCommand(Guid ActorUserId, Guid Custo
     public override string ToString() => nameof(RequestCustomerDeletionCommand);
 }
 
+public sealed record CheckAdminCustomerMutationScope(Guid ActorUserId, Guid CustomerId) : IQuery<Result<string>>, IAdminRequest
+{
+    public string Permission => ChangeCustomerBlockCommand.RequiredPermission;
+}
+
+public sealed class CheckAdminCustomerMutationScopeValidator : AbstractValidator<CheckAdminCustomerMutationScope>
+{
+    public CheckAdminCustomerMutationScopeValidator()
+    {
+        RuleFor(x => x.ActorUserId).NotEmpty();
+        RuleFor(x => x.CustomerId).NotEmpty();
+    }
+}
+
 public sealed class ListAdminCustomersValidator : AbstractValidator<ListAdminCustomersQuery>
 {
     public ListAdminCustomersValidator()
@@ -128,8 +142,25 @@ public sealed class AdminCustomerQueries(IAdminCityScope cities, IAdminCustomerS
     IAdminCustomerOrders orders, AdminCustomerProjection projection, TimeProvider clock)
     : IQueryHandler<ListAdminCustomersQuery, Result<AdminCustomerPage>>,
         IQueryHandler<GetAdminCustomerQuery, Result<AdminCustomerProfile>>,
-        IQueryHandler<ListAdminCustomerOrdersQuery, Result<AdminCustomerOrderPage>>
+        IQueryHandler<ListAdminCustomerOrdersQuery, Result<AdminCustomerOrderPage>>,
+        IQueryHandler<CheckAdminCustomerMutationScope, Result<string>>
 {
+    public async ValueTask<Result<string>> Handle(CheckAdminCustomerMutationScope query, CancellationToken cancellationToken)
+    {
+        var scope = await cities.GetAsync(query.ActorUserId, cancellationToken);
+        if (scope is null)
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        if (await customers.GetAsync(query.CustomerId, scope.CityId, false, cancellationToken) is null)
+        {
+            return CommonErrors.NotFound;
+        }
+
+        return scope.CityId?.ToString("D") ?? "global";
+    }
+
     public async ValueTask<Result<AdminCustomerPage>> Handle(ListAdminCustomersQuery query, CancellationToken cancellationToken)
     {
         var scope = await cities.GetAsync(query.ActorUserId, cancellationToken);

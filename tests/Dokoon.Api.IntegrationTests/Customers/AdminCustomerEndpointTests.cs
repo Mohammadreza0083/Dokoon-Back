@@ -62,9 +62,10 @@ public sealed class AdminCustomerEndpointTests(ApiStackFixture fx) : IClassFixtu
         var (admin, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "users.ban");
         using var original = admin;
         var password = Ids.New().ToString("N");
+        var assignment = new AssignedCity(city);
         await using var app = fx.Api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IAdminCityScope>(new AssignedCity(city));
+            services.AddSingleton<IAdminCityScope>(assignment);
             services.AddSingleton<IAdminRiskConfirmation>(new TestConfirmation(password));
         }));
         using var scoped = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
@@ -80,6 +81,9 @@ public sealed class AdminCustomerEndpointTests(ApiStackFixture fx) : IClassFixtu
         blocked.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var replay = await SendBlockAsync(scoped, target.Id, key, password, ct);
         replay.StatusCode.ShouldBe(HttpStatusCode.OK);
+        assignment.CityId = Ids.New();
+        using var afterReassignment = await SendBlockAsync(scoped, target.Id, key, password, ct);
+        afterReassignment.StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
@@ -166,8 +170,10 @@ public sealed class AdminCustomerEndpointTests(ApiStackFixture fx) : IClassFixtu
 
     private sealed class AssignedCity(Guid cityId) : IAdminCityScope
     {
+        public Guid CityId { get; set; } = cityId;
+
         public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct)
-            => Task.FromResult<AdminCityScope?>(new AdminCityScope(cityId));
+            => Task.FromResult<AdminCityScope?>(new AdminCityScope(CityId));
     }
 
     private sealed class TestConfirmation(string expected) : IAdminRiskConfirmation

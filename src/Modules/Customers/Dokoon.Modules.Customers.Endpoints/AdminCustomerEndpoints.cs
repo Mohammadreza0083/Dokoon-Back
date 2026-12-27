@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Customers.Application.Admin;
+using Dokoon.SharedKernel;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -47,7 +48,7 @@ internal static class AdminCustomerEndpoints
                 => (await sender.Send(new ChangeCustomerBlockCommand(AccessClaims.UserIdOf(user), id, body.Blocked,
                         body.BlockedUntil, body.Reason ?? string.Empty, body.Password ?? string.Empty), ct)).ToHttpResult(TypedResults.Ok))
             .RequireAuthorization(PermissionPolicies.For(ChangeCustomerBlockCommand.RequiredPermission))
-            .RequireIdempotencyKey()
+            .RequireIdempotencyKey(AuthorizeMutation)
             .WithSummary("Block or unblock a customer's future orders")
             .Produces<AdminCustomerProfile>().ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404)
             .ProducesProblem(409).ProducesProblem(422).ProducesProblem(429);
@@ -56,9 +57,13 @@ internal static class AdminCustomerEndpoints
                 => (await sender.Send(new RequestCustomerDeletionCommand(AccessClaims.UserIdOf(user), id, body.Reason ?? string.Empty,
                         body.Password ?? string.Empty), ct)).ToHttpResult(request => TypedResults.Json(request, statusCode: StatusCodes.Status202Accepted)))
             .RequireAuthorization(PermissionPolicies.For(ChangeCustomerBlockCommand.RequiredPermission))
-            .RequireIdempotencyKey()
+            .RequireIdempotencyKey(AuthorizeMutation)
             .WithSummary("Record an auditable request to delete a customer account")
             .Produces<AdminCustomerDeletionRequest>(202).ProducesProblem(400).ProducesProblem(401).ProducesProblem(403)
             .ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429);
     }
+
+    private static ValueTask<Result<string>> AuthorizeMutation(EndpointFilterInvocationContext request)
+        => request.GetArgument<ISender>(3).Send(new CheckAdminCustomerMutationScope(
+            AccessClaims.UserIdOf(request.HttpContext.User), request.GetArgument<Guid>(0)), request.HttpContext.RequestAborted);
 }
