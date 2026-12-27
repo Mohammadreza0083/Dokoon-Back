@@ -6,6 +6,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Promotions.Application;
+using Dokoon.Modules.Promotions.Application.Admin;
 using Dokoon.Modules.Promotions.Contracts;
 using Dokoon.Modules.Promotions.Infrastructure;
 using Dokoon.Modules.Promotions.Infrastructure.Persistence;
@@ -41,6 +42,7 @@ public sealed class PromotionsModule : IModule
         services.AddScoped<IPromoReservations, PromoReservations>();
         services.AddSingleton<IPromoQuoteState, PromoQuoteState>();
         services.AddScoped<IPromotionReads, PromotionReads>();
+        services.AddScoped<IAdminDiscountCodes, AdminDiscountCodes>();
         services.AddScoped<ICampaignBanners, CampaignBanners>();
         services.AddScoped<IRestaurantHighlights, RestaurantHighlights>();
         services.AddScoped<IIntegrationEventConsumer<OrderCanceled>, ReservationReleaseConsumers>();
@@ -55,6 +57,7 @@ public sealed class PromotionsModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         PromoEndpoints.Map(v1);
+        AdminDiscountEndpoints.Map(v1);
         CampaignEndpoints.Map(v1);
     }
 }

@@ -35,6 +35,8 @@ public sealed class City : AggregateRoot<Guid>
         };
     }
 
+    public void Rename(string name) => Name = GeoNames.Clean(name, MaxNameLength, nameof(name));
+
     public void Deactivate() => IsActive = false;
 
     public void Activate() => IsActive = true;
