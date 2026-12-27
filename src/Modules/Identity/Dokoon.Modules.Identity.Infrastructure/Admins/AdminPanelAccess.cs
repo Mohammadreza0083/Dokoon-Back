@@ -116,7 +116,9 @@ public sealed class AdminPanelAccess(IOptions<AdminPanelOptions> settings, IAdmi
         }
 
         await lockout.RecordFailureAsync(admin.Id, now, ct);
-        return AdminActionErrors.InvalidPassword;
+        return await lockout.GetLockedUntilAsync(admin.Id, now, ct) is { } nextLock
+            ? AdminActionErrors.Locked(nextLock, now)
+            : AdminActionErrors.InvalidPassword;
     }
 
     private async Task<AdminUser?> FindAsync(Guid actorUserId, CancellationToken ct)

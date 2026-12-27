@@ -7,6 +7,8 @@ using Dokoon.Modules.Identity.Domain.Admins;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Domain.Sessions;
 using Dokoon.Modules.Identity.Domain.Users;
+using Dokoon.Modules.Identity.Infrastructure.Admins;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Dokoon.Modules.Identity.Tests.Application;
@@ -83,6 +85,27 @@ public sealed class AdminHandlerTests
         result.IsSuccess.ShouldBeTrue();
         _challenges.Received(1).Add(Arg.Is<OtpChallenge>(challenge =>
             challenge.Id == result.Value.ChallengeId && challenge.Purpose == Dokoon.Modules.Identity.Contracts.OtpPurpose.AdminWebLogin));
+    }
+
+    [Fact]
+    public async Task Sensitive_confirmation_returns_the_lock_when_the_failure_reaches_the_limit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = _clock.GetUtcNow();
+        var actor = User.Register(Phone, now);
+        _users.GetByIdAsync(actor.Id, ct).Returns(actor);
+        _lockout.GetLockedUntilAsync(_admin.Id, now, ct).Returns((DateTimeOffset?)null, now + AdminPasswordPolicy.LockDuration);
+        var options = Options.Create(new AdminPanelOptions
+        {
+            Assignments = { [_admin.Id.ToString()] = new AdminPanelAssignment { Role = "super" } },
+        });
+        var access = new AdminPanelAccess(options, _admins, _users, new AdminPasswordCheck(_passwords), _lockout, _clock);
+
+        var result = await access.VerifyAsync(actor.Id, "incorrect", ct);
+
+        result.Error.Code.ShouldBe("LOCKED");
+        result.Error.RetryAfterSec.ShouldBe((int)AdminPasswordPolicy.LockDuration.TotalSeconds);
+        await _lockout.Received(1).RecordFailureAsync(_admin.Id, now, ct);
     }
 
     private AdminSignInCommandHandler SignInHandler() => new(
