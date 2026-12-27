@@ -22,8 +22,8 @@ internal static class AdminGatewayEndpoints
         group.MapDelete("/{id:guid}", Delete);
     }
 
-    private static async Task<IResult> List(ISender sender, CancellationToken ct)
-        => (await sender.Send(new ListGatewaysQuery(), ct)).ToHttpResult(Results.Ok);
+    private static async Task<IResult> List(ClaimsPrincipal user, ISender sender, CancellationToken ct)
+        => (await sender.Send(new ListGatewaysQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(Results.Ok);
 
     private static async Task<IResult> Add(AddGatewayBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
         => (await sender.Send(new AddGatewayCommand(AccessClaims.UserIdOf(user), body.Kind, body.Priority), ct))
