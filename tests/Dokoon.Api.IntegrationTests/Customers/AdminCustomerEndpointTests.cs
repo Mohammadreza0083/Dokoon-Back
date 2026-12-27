@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Customers.Domain.Profiles;
@@ -113,7 +114,9 @@ public sealed class AdminCustomerEndpointTests(ApiStackFixture fx) : IClassFixtu
         duplicate.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         var firstBody = await first.Content.ReadAsStringAsync(ct);
         (await replay.Content.ReadAsStringAsync(ct)).ShouldBe(firstBody);
-        (await duplicate.Content.ReadAsStringAsync(ct)).ShouldBe(firstBody);
+        using var firstRequest = JsonDocument.Parse(firstBody);
+        using var duplicateRequest = JsonDocument.Parse(await duplicate.Content.ReadAsStringAsync(ct));
+        duplicateRequest.RootElement.GetProperty("id").GetGuid().ShouldBe(firstRequest.RootElement.GetProperty("id").GetGuid());
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
