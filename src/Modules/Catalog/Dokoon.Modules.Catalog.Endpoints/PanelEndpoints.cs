@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.OpenApi;
 using Dokoon.BuildingBlocks.Web.Paging;
@@ -71,6 +72,14 @@ internal static class PanelEndpoints
         panel.MapPut("/settings", async (RestaurantSettingsInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new SetRestaurantSettingsCommand(AccessClaims.UserIdOf(user), body), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Update cash, extras and preparation settings").Produces<RestaurantSettingsDto>().WithStandardErrors()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        panel.MapPut("/courier-availability", async (RestaurantCourierAvailabilityInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new SetRestaurantCourierAvailabilityCommand(AccessClaims.UserIdOf(user), body), ct)).ToHttpResult(TypedResults.Ok))
+            .RequireIdempotencyKey()
+            .WithSummary("Set own courier availability until the next Tehran midnight")
+            .Produces<RestaurantSettingsDto>().WithStandardErrors()
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
     }
 }

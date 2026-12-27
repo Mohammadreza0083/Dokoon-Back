@@ -61,6 +61,10 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
     // TDD skeleton (E7)
     public string DefaultCourier { get; private set; } = "dokoon";
+    public bool FallbackToDokoon { get; private set; } = true;
+    public long? OwnCourierFee { get; private set; }
+    public double? OwnCourierRadiusKm { get; private set; }
+    public DateTimeOffset? OwnCourierUnavailableUntil { get; private set; }
     public int EtaMin { get; private set; }
     public int EtaMax { get; private set; }
 
@@ -181,7 +185,8 @@ public sealed class Restaurant : AggregateRoot<Guid>
     public void SetSchedule(WeeklySchedule schedule) => Schedule = schedule ?? throw new ArgumentNullException(nameof(schedule));
 
     /// <returns><c>ETA_INVALID</c> unless 5 &lt;= etaMin &lt;= etaMax &lt;= 120; a bad courier is a bad request.</returns>
-    public Result UpdateSettings(bool allowCash, bool allowExtras, int etaMin, int etaMax, string? defaultCourier = null)
+    public Result UpdateSettings(bool allowCash, bool allowExtras, int etaMin, int etaMax, string? defaultCourier = null,
+        bool? fallbackToDokoon = null, long? ownCourierFee = null, double? ownCourierRadiusKm = null)
     {
         if (etaMin < EtaLowerBound || etaMax > EtaUpperBound || etaMin > etaMax)
         {
@@ -193,14 +198,53 @@ public sealed class Restaurant : AggregateRoot<Guid>
             return CommonErrors.BadRequest;
         }
 
+        if (ownCourierFee is < 0 || ownCourierRadiusKm is { } radius && (!double.IsFinite(radius) || radius <= 0))
+        {
+            return CatalogErrors.OwnCourierSettingsInvalid;
+        }
+
         (AllowCash, AllowExtras, EtaMin, EtaMax) = (allowCash, allowExtras, etaMin, etaMax);
         if (defaultCourier is not null)
         {
             DefaultCourier = defaultCourier;
         }
 
+        if (DefaultCourier == "own")
+        {
+            FallbackToDokoon = fallbackToDokoon ?? FallbackToDokoon;
+            OwnCourierFee = ownCourierFee ?? OwnCourierFee;
+            OwnCourierRadiusKm = ownCourierRadiusKm ?? OwnCourierRadiusKm;
+        }
+        else
+        {
+            OwnCourierUnavailableUntil = null;
+        }
+
         return Result.Success();
     }
+
+    public Result SetOwnCourierAvailability(bool available, DateTimeOffset now)
+    {
+        if (DefaultCourier != "own")
+        {
+            return CatalogErrors.CourierAvailabilityInvalid;
+        }
+
+        var until = available ? (DateTimeOffset?)null : CatalogTime.NextMidnight(now);
+        if (OwnCourierUnavailableUntil != until)
+        {
+            OwnCourierUnavailableUntil = until;
+            Raise(new OwnCourierAvailabilityChanged(Ids.New(), now, Id, ManagerUserId, available, until, FallbackToDokoon));
+        }
+
+        return Result.Success();
+    }
+
+    public DateTimeOffset? OwnCourierUnavailableUntilAt(DateTimeOffset now)
+        => DefaultCourier == "own" && OwnCourierUnavailableUntil > now ? OwnCourierUnavailableUntil : null;
+
+    public string? EffectiveCourierAt(DateTimeOffset now)
+        => OwnCourierUnavailableUntilAt(now) is null ? DefaultCourier : FallbackToDokoon ? "dokoon" : null;
 
     public void SetCuisines(IEnumerable<Guid> cuisineIds)
     {

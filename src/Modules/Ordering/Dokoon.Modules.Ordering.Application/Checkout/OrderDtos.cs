@@ -10,7 +10,11 @@ public sealed record PlacedOrderDto(Guid Id, string Number, string Status, int S
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? Fulfillment = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? CourierMode = null);
+    string? CourierMode = null)
+{
+    public string? FulfillmentType => Fulfillment?.ToUpperInvariant();
+    public string? DeliveryProvider => OrderFulfillmentText.Provider(CourierMode);
+}
 
 public sealed record CreateOrderResultDto(PlacedOrderDto Order, PaymentInitDto? Payment = null);
 

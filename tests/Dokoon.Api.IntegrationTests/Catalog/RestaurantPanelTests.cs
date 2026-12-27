@@ -27,6 +27,7 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
     {
         { "GET", "/v1/r/me" }, { "PATCH", "/v1/r/me" }, { "PUT", "/v1/r/open" },
         { "GET", "/v1/r/hours" }, { "PUT", "/v1/r/hours" }, { "GET", "/v1/r/settings" }, { "PUT", "/v1/r/settings" },
+        { "PUT", "/v1/r/courier-availability" },
     };
 
     private static HttpRequestMessage Call(string method, string path)
@@ -151,6 +152,39 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
         var (client, _) = await _data.ManagerAsync(city, Ct);
 
         (await client.PatchAsJsonAsync("/v1/r/me", body, Ct)).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task Own_courier_availability_requires_idempotency_and_is_saved_for_the_managed_restaurant()
+    {
+        var city = await _data.CityAsync(Ct);
+        var (client, _) = await _data.ManagerAsync(city, Ct);
+        var payload = new { available = false };
+        using var missingKey = await client.PutAsJsonAsync("/v1/r/courier-availability", payload, Ct);
+        missingKey.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        using var invalidMode = new HttpRequestMessage(HttpMethod.Put, "/v1/r/courier-availability") { Content = JsonContent.Create(payload) };
+        invalidMode.Headers.Add("Idempotency-Key", Dokoon.SharedKernel.Ids.New().ToString("N"));
+        using var conflict = await client.SendAsync(invalidMode, Ct);
+        conflict.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await Code(conflict)).ShouldBe("INVALID_TRANSITION");
+
+        await Ok(client.PutAsJsonAsync("/v1/r/settings", new
+        {
+            allowCash = true, allowExtras = true, etaMin = 25, etaMax = 40, deliveryProvider = "RESTAURANT",
+            fallbackToDokoon = false, ownCourierFee = 25_000, ownCourierRadiusKm = 3,
+        }, Ct));
+
+        using var toggle = new HttpRequestMessage(HttpMethod.Put, "/v1/r/courier-availability") { Content = JsonContent.Create(payload) };
+        toggle.Headers.Add("Idempotency-Key", Dokoon.SharedKernel.Ids.New().ToString("N"));
+        var settings = await Ok(client.SendAsync(toggle, Ct));
+        settings.GetProperty("deliveryProvider").GetString().ShouldBe("RESTAURANT");
+        settings.GetProperty("fallbackToDokoon").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("ownCourierAvailableToday").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("ownCourierUnavailableUntil").GetDateTimeOffset().ShouldNotBe(default);
+        var saved = await Ok(client.GetAsync("/v1/r/settings", Ct));
+        saved.GetProperty("ownCourierUnavailableUntil").GetDateTimeOffset()
+            .ShouldBe(settings.GetProperty("ownCourierUnavailableUntil").GetDateTimeOffset());
     }
 
     // ----- /r/open

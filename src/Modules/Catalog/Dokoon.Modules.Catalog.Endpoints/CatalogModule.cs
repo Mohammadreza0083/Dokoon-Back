@@ -1,6 +1,8 @@
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
+using Dokoon.Modules.Catalog.Domain.Restaurants;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Catalog.Application.Admin;
 using Dokoon.Modules.Catalog.Application.Discovery;
@@ -53,6 +55,8 @@ public sealed class CatalogModule : IModule
         services.AddScoped<IIntegrationEventConsumer<OrderRated>, ApplyOrderRating>();
         services.AddScoped<IIntegrationEventConsumer<Dokoon.Modules.Reviews.Contracts.FoodRatingChanged>, ApplyFoodRating>();
         services.AddScoped<Dokoon.BuildingBlocks.Infrastructure.Inbox.InboxGuard<CatalogDbContext>>();
+        services.AddOutboxDispatcher<CatalogDbContext>();
+        services.AddScoped<IIntegrationEventConsumer<OwnCourierAvailabilityChanged>, OwnCourierAvailabilityPublisher>();
         services.AddScoped<IHomeBanners, HomeBanners>();
         services.AddOptions<HomeOptions>().BindConfiguration("Catalog:Home");
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<HomeOptions>>().Value);

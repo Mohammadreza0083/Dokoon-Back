@@ -34,6 +34,31 @@ public sealed class PlaceOrderHandlerTests
     }
 
     [Fact]
+    public async Task A_stale_courier_quote_returns_a_replacement_before_writing_the_order()
+    {
+        var command = Arrange();
+        var evaluated = (await _checkout.EvaluateAsync(command.UserId, command.Draft, Ct)).Value;
+        command = command with { Draft = command.Draft with { FulfillmentType = "DELIVERY", QuoteId = "old" } };
+        var current = evaluated.Quote with { DeliveryProvider = "DOKOON" };
+        _checkout.EvaluateAsync(command.UserId, command.Draft, Ct).Returns(Result<EvaluatedCheckout>.Success(evaluated with { Quote = current }));
+        var store = Substitute.For<ICheckoutQuoteStore>();
+        store.FindAsync(command.UserId, "old", Ct)
+            .Returns(CheckoutQuoteVersion.From(command.Draft, current with { DeliveryProvider = "RESTAURANT" }));
+        store.IssueAsync(command.UserId, command.Draft, current, Ct).Returns(Result<CheckoutQuote>.Success(current with { QuoteId = "fresh" }));
+        var handler = new PlaceOrderHandler(_checkout, _orders, _deadline, new FakeTimeProvider(Now), _customerContacts,
+            _orderAccess, checkoutQuotes: store);
+
+        var result = await handler.Handle(command, Ct);
+
+        result.Error.Code.ShouldBe("FULFILLMENT_CHANGED");
+        var details = JsonSerializer.SerializeToElement(result.Error.Details, WebJson);
+        var replacement = details.GetProperty("quote");
+        replacement.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        replacement.GetProperty("quoteId").GetString().ShouldBe("fresh");
+        await _orders.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
     public async Task Price_change_returns_the_current_line_price_and_does_not_write()
     {
         var command = Arrange(clientPrice: 90_000);

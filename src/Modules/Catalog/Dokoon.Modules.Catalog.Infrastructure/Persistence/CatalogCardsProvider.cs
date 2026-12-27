@@ -26,10 +26,21 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
     public async Task<RestaurantCheckoutSnapshot?> GetForCheckoutAsync(Guid restaurantId, CancellationToken ct)
     {
         var restaurant = await db.Restaurants.AsNoTracking().Apply(new VisibleRestaurant(restaurantId)).SingleOrDefaultAsync(ct);
-        return restaurant is null ? null : new RestaurantCheckoutSnapshot(
-            restaurant.Id, restaurant.CityId, restaurant.Location, restaurant.IsOpenAt(clock.GetUtcNow()),
-            restaurant.AllowCash, restaurant.AllowExtras, delivery.FeeFor(restaurant), restaurant.MinOrder, restaurant.EtaMin,
-            restaurant.EtaMax, restaurant.CommissionPercent, restaurant.DefaultCourier, restaurant.DebtCapOverride);
+        if (restaurant is null)
+        {
+            return null;
+        }
+
+        var now = clock.GetUtcNow();
+        var effectiveCourier = restaurant.EffectiveCourierAt(now);
+        var fee = effectiveCourier == "own" && restaurant.OwnCourierFee is { } ownFee ? ownFee : delivery.FeeFor(restaurant);
+        var radius = effectiveCourier == "own" && restaurant.OwnCourierRadiusKm is { } ownRadius
+            ? ownRadius : options.Value.MaxDeliveryKm;
+        return new RestaurantCheckoutSnapshot(
+            restaurant.Id, restaurant.CityId, restaurant.Location, restaurant.IsOpenAt(now),
+            restaurant.AllowCash, restaurant.AllowExtras, fee, restaurant.MinOrder, restaurant.EtaMin,
+            restaurant.EtaMax, restaurant.CommissionPercent, restaurant.DefaultCourier, restaurant.DebtCapOverride,
+            effectiveCourier is not null, effectiveCourier, radius);
     }
 
     public async Task<IReadOnlyList<FoodCheckoutSnapshot>> FoodsForCheckoutAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
