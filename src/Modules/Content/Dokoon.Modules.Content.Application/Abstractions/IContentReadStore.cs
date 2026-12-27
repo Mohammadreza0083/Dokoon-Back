@@ -16,7 +16,10 @@ public sealed record FaqView(string Question, string Answer);
 
 public sealed record SocialView(string Title, string Handle, string Url);
 
-public sealed record SupportInfoView(IReadOnlyList<SupportContactView> Contacts, IReadOnlyList<FaqView> Faqs, IReadOnlyList<SocialView> Socials);
+public sealed record SupportInfoView(IReadOnlyList<SupportContactView> Contacts, IReadOnlyList<FaqView> Faqs, IReadOnlyList<SocialView> Socials)
+{
+    public Contracts.PublicSupportSettings? Settings { get; init; }
+}
 
 public sealed record DocTypeView(Guid Id, string Label, string? Hint, bool Required, IReadOnlyList<string> Accept, int MaxMb);
 

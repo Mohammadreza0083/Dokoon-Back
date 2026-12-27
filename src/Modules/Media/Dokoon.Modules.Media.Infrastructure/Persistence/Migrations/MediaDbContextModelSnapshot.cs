@@ -99,6 +99,10 @@ namespace Dokoon.Modules.Media.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("ForTicket")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_ticket");
+
                     b.Property<string>("Format")
                         .IsRequired()
                         .HasMaxLength(8)

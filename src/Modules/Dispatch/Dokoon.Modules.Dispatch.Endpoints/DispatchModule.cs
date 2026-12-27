@@ -56,6 +56,7 @@ public sealed class DispatchModule : IModule
                 CourierStreamAuthentication.SchemeName, null);
         services.AddScoped<ICourierPresenceStore, CourierPresenceStore>();
         services.AddScoped<IDashboardCourierPresence, DashboardCourierPresence>();
+        services.AddScoped<Dokoon.Modules.Dispatch.Contracts.ICourierOrderAccess, CourierOrderAccess>();
         services.AddScoped<DeliveryJobStore>();
         services.AddScoped<IDeliveryJobStore>(sp => sp.GetRequiredService<DeliveryJobStore>());
         services.AddScoped<INearbyCouriers, NearbyCouriers>();
@@ -68,6 +69,8 @@ public sealed class DispatchModule : IModule
         services.AddScoped<ICourierCashReader>(sp => sp.GetRequiredService<CourierFinanceStore>());
         services.AddScoped<ICourierStatementLedger, CourierStatementLedger>();
         services.AddScoped<OfferWaves>();
+        services.AddScoped<IOrderDispatchAdminView, OrderDispatchAdminView>();
+        services.AddScoped<IOrderManualDispatch, OrderManualDispatch>();
 
         services.AddScoped<OrderEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>>(sp => sp.GetRequiredService<OrderEventConsumers>());

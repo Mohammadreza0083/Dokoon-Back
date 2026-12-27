@@ -26,6 +26,8 @@ public sealed class OrderReportEntry
     public string Text { get; init; } = string.Empty;
     public IReadOnlyList<Guid> PhotoUploadIds { get; init; } = [];
     public DateTimeOffset At { get; init; }
+    public DateTimeOffset? ResolvedAt { get; set; }
+    public string? ResolutionReason { get; set; }
 }
 
 internal sealed class OrderRatingEntryConfiguration : IEntityTypeConfiguration<OrderRatingEntry>
@@ -49,6 +51,9 @@ internal sealed class OrderReportEntryConfiguration : IEntityTypeConfiguration<O
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.TypeId).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.ResolvedAt).IsConcurrencyToken();
+        builder.Property(x => x.ResolutionReason).HasMaxLength(500);
+        builder.HasIndex(x => new { x.At, x.Id });
         builder.Property(x => x.Text).HasMaxLength(500).IsRequired();
         builder.Property(x => x.PhotoUploadIds).HasColumnType("jsonb").HasConversion(
             ids => JsonSerializer.Serialize(ids, (JsonSerializerOptions?)null),

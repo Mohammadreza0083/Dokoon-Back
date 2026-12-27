@@ -13,11 +13,15 @@ public static class AdminPermissions
     public const string PartnersReview = "partners.review";
     public const string ReviewsManage = "reviews.manage";
     public const string PaymentsManage = "payments.manage";
+    public const string SupportManage = "support.manage";
     public const string AuditView = "audit.view";
+    public const string OrdersView = "orders.view";
+    public const string OrdersManage = "orders.manage";
 
     public static readonly IReadOnlyList<string> All =
-        [AdminsManage, UsersView, UsersBan, ContentManage, ReviewsManage, ZonesManage, PartnersReview, AuditView,
-            "catalog.photos.review", PaymentsManage, "fleets.manage", "notifications.broadcast"];
+        [AdminsManage, UsersView, UsersBan, ContentManage, ReviewsManage, ZonesManage, PartnersReview, SupportManage,
+            AuditView, "catalog.photos.review", PaymentsManage, "fleets.manage", OrdersView, OrdersManage,
+            "orders.reports.manage", "notifications.broadcast"];
 }
 
 /// <summary>Owner decision 6: SMS code plus password on every sign-in; no TOTP.</summary>

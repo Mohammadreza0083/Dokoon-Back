@@ -51,6 +51,7 @@ public sealed class NotificationsModule : IModule
         services.AddScoped<IIntegrationEventConsumer<CourierDocumentExpiring>, CourierDocumentNotificationConsumer>();
         services.AddHostedService<NotificationRetentionJob>();
         services.AddNotificationDelivery();
+        services.AddScoped<IIntegrationEventConsumer<Dokoon.Modules.Notifications.Contracts.TicketAnswered>, TicketAnsweredConsumer>();
         services.AddScoped<IIntegrationEventConsumer<NotificationCreated>, NotificationDispatcher>();
         services.AddOptions<NotificationsOptions>().BindConfiguration(Name).ValidateOnStart();
         services.AddSingleton<IValidateOptions<NotificationsOptions>, NotificationsOptionsValidator>();

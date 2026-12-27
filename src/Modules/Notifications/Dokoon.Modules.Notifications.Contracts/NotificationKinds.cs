@@ -2,6 +2,7 @@ namespace Dokoon.Modules.Notifications.Contracts;
 
 public static class NotificationKinds
 {
+    public const string TicketAnswered = "ticket_answered";
     public const string OrderAccepted = "order_accepted";
     public const string OrderReadyPickup = "order_ready_pickup";
     public const string OrderOnTheWay = "order_on_the_way";
@@ -17,6 +18,7 @@ public static class NotificationKinds
 
     public static readonly IReadOnlyList<string> All = Array.AsReadOnly(new string[]
     {
+        TicketAnswered,
         OrderAccepted,
         OrderReadyPickup,
         OrderOnTheWay,

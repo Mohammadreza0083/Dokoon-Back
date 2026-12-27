@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Notifications/Dokoon.Modules.Notifications.Contracts/Dokoon.Modules.Notifications.Contracts.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Content/Dokoon.Modules.Content.Contracts/Dokoon.Modules.Content.Contracts.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <ProjectReference Include="../Dokoon.Modules.Support.Application/Dokoon.Modules.Support.Application.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dokoon.Modules.Support.Tests" />
+  </ItemGroup>
+</Project>

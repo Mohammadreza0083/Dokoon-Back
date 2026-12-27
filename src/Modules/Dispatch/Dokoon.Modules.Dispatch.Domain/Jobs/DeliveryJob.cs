@@ -106,6 +106,20 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    public bool AssignManually(Guid courierUserId, DateTimeOffset now)
+    {
+        if (Status != JobStatus.Offering && (Status != JobStatus.Assigned || Stage is not (DeliveryStage.ToRest or DeliveryStage.Pickup)))
+        {
+            return false;
+        }
+
+        Status = JobStatus.Assigned;
+        Stage = DeliveryStage.ToRest;
+        CourierUserId = courierUserId;
+        AssignedAt = now;
+        return true;
+    }
+
     public Result Reject(Guid offerId, Guid courierUserId, DateTimeOffset now)
     {
         var offer = _offers.SingleOrDefault(row => row.Id == offerId && row.CourierUserId == courierUserId);

@@ -67,7 +67,11 @@ public sealed class ContentQueryTests
         _store.GetSupportInfoAsync(Arg.Any<CancellationToken>()).Returns(info);
         _store.ListRejectReasonsAsync(Arg.Any<CancellationToken>()).Returns(reasons);
 
-        (await new GetSupportInfoQueryHandler(_store).Handle(new GetSupportInfoQuery(), CancellationToken.None)).Value.ShouldBe(info);
+        var settings = Substitute.For<Dokoon.Modules.Content.Contracts.IPublicSupportSettings>();
+        var options = new Dokoon.Modules.Content.Contracts.PublicSupportSettings(null, null, 17, new(3, 5242880, []));
+        settings.GetAsync(Arg.Any<CancellationToken>()).Returns(options);
+        var actual = (await new GetSupportInfoQueryHandler(_store, settings).Handle(new GetSupportInfoQuery(), CancellationToken.None)).Value;
+        actual.ShouldBe(info with { Settings = options });
         (await new GetRejectReasonsQueryHandler(_store).Handle(new GetRejectReasonsQuery(), CancellationToken.None)).Value.ShouldBe(reasons);
     }
 
