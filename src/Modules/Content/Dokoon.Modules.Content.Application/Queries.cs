@@ -28,7 +28,7 @@ public sealed record GetContentPageQuery(string Key) : IQuery<Result<PageView>>;
 public sealed class GetContentPageQueryValidator : AbstractValidator<GetContentPageQuery>
 {
     public GetContentPageQueryValidator()
-        => RuleFor(x => x.Key).Must(k => ContentKeys.TryParse(k, out _)).WithMessage("Unknown page: use about, terms or privacy.");
+        => RuleFor(x => x.Key).Must(k => ContentKeys.TryParse(k, out _)).WithMessage("Unknown content page.");
 }
 
 public sealed class GetContentPageQueryHandler(IContentReadStore store) : IQueryHandler<GetContentPageQuery, Result<PageView>>
@@ -42,6 +42,11 @@ public sealed class GetContentPageQueryHandler(IContentReadStore store) : IQuery
         }
 
         var page = await store.GetPublishedPageAsync(key, cancellationToken);
+        if (page is null && key == ContentKey.PartnerTerms)
+        {
+            return new PageView("Restaurant partner terms", string.Empty, string.Empty);
+        }
+
         return page is null ? CommonErrors.NotFound : page;
     }
 }

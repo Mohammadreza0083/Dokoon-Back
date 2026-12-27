@@ -96,7 +96,7 @@ public sealed class ReplaceAdminContentPageCommandValidator : AbstractValidator<
     public ReplaceAdminContentPageCommandValidator()
     {
         RuleFor(command => command.ActorUserId).NotEmpty();
-        RuleFor(command => command.Slug).Must(slug => ContentKeys.TryParse(slug, out _));
+        RuleFor(command => command.Slug).Must(slug => ContentKeys.TryParse(slug, out var key) && key != ContentKey.PartnerTerms);
         RuleFor(command => command.Input.Title).NotEmpty().MaximumLength(ContentPage.MaxTitleLength);
         RuleFor(command => command.Input.Body).NotEmpty().MaximumLength(25_000);
         RuleFor(command => command.Input.Published).NotNull();
@@ -194,7 +194,7 @@ public sealed class ContentAdminHandler(IAdminCityScope scopes, IAdminContentSto
             return CommonErrors.Forbidden;
         }
 
-        if (!ContentKeys.TryParse(command.Slug, out var key))
+        if (!ContentKeys.TryParse(command.Slug, out var key) || key == ContentKey.PartnerTerms)
         {
             return ContentErrors.UnknownKey;
         }

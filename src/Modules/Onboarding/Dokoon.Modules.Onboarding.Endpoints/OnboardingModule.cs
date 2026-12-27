@@ -5,6 +5,7 @@ using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Onboarding.Application;
 using Dokoon.Modules.Onboarding.Application.Abstractions;
 using Dokoon.Modules.Onboarding.Application.Admin;
+using Dokoon.Modules.Onboarding.Application.Registration;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Onboarding.Infrastructure.Partners;
 using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
@@ -31,6 +32,8 @@ public sealed class OnboardingModule : IModule
             typeof(OnboardingDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OnboardingDbContext>(sp.GetRequiredService<OnboardingDbContext>()));
         services.AddScoped<IRestaurantApplications, RestaurantApplications>();
+        services.AddScoped<IRestaurantTermsAcceptance, RestaurantTermsAcceptance>();
+        services.AddScoped<IRestaurantTermsConfirmation, RestaurantTermsConfirmation>();
         services.AddScoped<IAdminRestaurantApplications, AdminRestaurantApplications>();
         services.AddScoped<IPartnerDocuments, PartnerDocuments>();
         services.AddScoped<ICouriers, Couriers>();

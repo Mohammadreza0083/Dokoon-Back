@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Dokoon.Api.IntegrationTests.Onboarding;
 
 namespace Dokoon.Api.IntegrationTests.Catalog;
 
@@ -45,6 +46,32 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
     [MemberData(nameof(Routes))]
     public async Task A_manager_without_a_restaurant_is_403(string method, string path)
         => (await (await fx.SignedInAsync("restaurant")).SendAsync(Call(method, path), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+    [Fact]
+    public async Task Accepting_current_terms_updates_only_the_authenticated_restaurants_profile()
+    {
+        await new OnboardingTestData(fx).PublishFixtureTermsAsync(Ct);
+        var city = await _data.CityAsync(Ct);
+        var (manager, restaurant) = await _data.ManagerAsync(city, Ct);
+        using var client = manager;
+        using var anonymous = fx.Api.Client();
+        var publicTerms = await Ok(anonymous.GetAsync("/v1/content/partner-terms", Ct));
+        var restaurantTerms = await Ok(anonymous.GetAsync("/v1/r/terms", Ct));
+        JsonElement.DeepEquals(publicTerms, restaurantTerms).ShouldBeTrue();
+
+        var version = restaurantTerms.GetProperty("version").GetString();
+        (await Ok(client.GetAsync("/v1/r/me", Ct))).GetProperty("termsAccepted").GetBoolean().ShouldBeFalse();
+        using var stale = await client.PostAsJsonAsync("/v1/r/terms/accept", new { version = "stale" }, Ct);
+        stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await Code(stale)).ShouldBe("TERMS_VERSION_MISMATCH");
+
+        var profile = await Ok(client.PostAsJsonAsync("/v1/r/terms/accept", new { version }, Ct));
+        profile.GetProperty("id").GetGuid().ShouldBe(restaurant.Id);
+        profile.GetProperty("termsAccepted").GetBoolean().ShouldBeTrue();
+        profile.GetProperty("termsVersion").GetString().ShouldBe(version);
+        (await Ok(client.PostAsJsonAsync("/v1/r/terms/accept", new { version }, Ct)))
+            .GetProperty("termsAccepted").GetBoolean().ShouldBeTrue();
+    }
 
     // ----- /r/me
 

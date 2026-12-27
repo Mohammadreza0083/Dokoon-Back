@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Dokoon.Modules.Content.Infrastructure;
 
 /// <summary>Active items only, sorted by the admin's order, filtered in the database.</summary>
-public sealed class ContentReadStore(ContentDbContext db) : IContentReadStore, IRejectReasons
+public sealed class ContentReadStore(ContentDbContext db) : IContentReadStore, IRejectReasons, IPartnerTerms
 {
     public async Task<AppConfigView?> GetAppConfigAsync(CancellationToken ct)
     {
@@ -15,6 +15,9 @@ public sealed class ContentReadStore(ContentDbContext db) : IContentReadStore, I
         var config = await db.AppConfigs.AsNoTracking().OrderByDescending(c => c.Id).FirstOrDefaultAsync(ct);
         return config is null ? null : new AppConfigView(config.MinVersion, config.Maintenance, config.Maps, config.DefaultMap, config.Features);
     }
+
+    public async Task<string?> GetCurrentVersionAsync(CancellationToken ct)
+        => (await GetPublishedPageAsync(ContentKey.PartnerTerms, ct))?.Version;
 
     public async Task<PageView?> GetPublishedPageAsync(ContentKey key, CancellationToken ct)
         => await db.Pages.AsNoTracking()

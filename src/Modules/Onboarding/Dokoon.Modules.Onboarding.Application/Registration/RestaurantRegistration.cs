@@ -21,7 +21,8 @@ public sealed record RestaurantRegistrationInput(
     double? Lng,
     string? Sheba,
     bool? AllowCash,
-    IReadOnlyList<RegistrationDocumentInput>? Docs);
+    IReadOnlyList<RegistrationDocumentInput>? Docs,
+    string? AcceptedTermsVersion = null);
 
 public sealed record RegistrationAcceptedDto(string Status);
 
@@ -44,6 +45,7 @@ public sealed class SubmitRestaurantRegistrationValidator : AbstractValidator<Su
         RuleFor(x => x.Input.Lat).Must(lat => lat is >= -90 and <= 90);
         RuleFor(x => x.Input.Lng).Must(lng => lng is >= -180 and <= 180);
         RuleFor(x => x.Input.Sheba).NotEmpty();
+        RuleFor(x => x.Input.AcceptedTermsVersion).MaximumLength(IPartnerTerms.MaxVersionLength);
         RuleFor(x => x.Input.Docs).Must(docs => docs is null or { Count: <= 10 });
         RuleFor(x => x.Input.Docs).Must(docs => docs is null
                 || docs.Select(doc => doc.DocTypeId).Distinct().Count() == docs.Count)
@@ -67,6 +69,8 @@ public sealed class RestaurantRegistrationHandler(
     IServiceAreaQuery serviceArea,
     IUploadQuery uploads,
     IManagedRestaurantDirectory managed,
+    IPartnerTerms terms,
+    IRestaurantTermsAcceptance termsAcceptance,
     TimeProvider clock)
     : ICommandHandler<SubmitRestaurantRegistrationCommand, Result<RegistrationAcceptedDto>>,
       IQueryHandler<GetRestaurantRegistrationStatusQuery, Result<RegistrationStatusDto>>
@@ -120,6 +124,12 @@ public sealed class RestaurantRegistrationHandler(
             }
         }
 
+        var currentTerms = await terms.GetCurrentVersionAsync(cancellationToken);
+        if (currentTerms is null || !string.Equals(currentTerms, input.AcceptedTermsVersion, StringComparison.Ordinal))
+        {
+            return new Error("TERMS_NOT_ACCEPTED", "Accept the current restaurant partner terms before registering.", ErrorKind.Validation);
+        }
+
         var registration = new RestaurantRegistration(
             input.Name!, input.Address!, point.Value.Lat, point.Value.Lng, cityId.Value, sheba.Value, input.AllowCash ?? false);
         var now = clock.GetUtcNow();
@@ -147,6 +157,7 @@ public sealed class RestaurantRegistrationHandler(
             await AttachAsync(command.UserId, doc.DocTypeId, doc.UploadId, now, cancellationToken);
         }
 
+        await termsAcceptance.RecordAsync(command.UserId, currentTerms, now, true, cancellationToken);
         return new RegistrationAcceptedDto("pending");
     }
 
