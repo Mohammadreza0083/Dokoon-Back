@@ -7,6 +7,16 @@ namespace Dokoon.Modules.Support.Tests;
 
 public sealed class SupportSettingsTests
 {
+    [Theory]
+    [InlineData(" irregular ", false)]
+    [InlineData(" clear note ", true)]
+    public void Settings_require_at_least_ten_reason_characters_after_trimming(string reason, bool valid)
+    {
+        var request = new SaveSettingsCommand(Ids.New(), SupportOptions.Defaults(), reason, "fixture");
+
+        new SaveSettingsValidator().Validate(request).IsValid.ShouldBe(valid);
+    }
+
     [Fact]
     public async Task City_assignment_cannot_write_global_support_settings()
     {

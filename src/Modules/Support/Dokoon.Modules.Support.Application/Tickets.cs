@@ -82,9 +82,13 @@ public sealed class ListTicketsValidator : AbstractValidator<ListTicketsQuery>
 internal static class TicketMapping
 {
     public static TicketDto Map(Ticket row) => new(row.Id, row.Id.ToString("N"), row.Role, row.OrderId, row.ReasonCode,
-        row.Status switch { TicketStatus.Submitted => "SUBMITTED", TicketStatus.Answered => "ANSWERED", _ => "IN_REVIEW" },
-        row.ActiveOrder ? "ACTIVE_ORDER" : "NORMAL", row.CreatedAt, row.PublicMessages.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
+        Status(row), Priority(row), row.CreatedAt, row.PublicMessages.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
             .Select(m => new MessageDto(m.Id, m.Author, m.Text, m.CreatedAt)).ToArray());
+
+    public static string Status(Ticket row)
+        => row.Status switch { TicketStatus.Submitted => "SUBMITTED", TicketStatus.Answered => "ANSWERED", _ => "IN_REVIEW" };
+
+    public static string Priority(Ticket row) => row.ActiveOrder ? "ACTIVE_ORDER" : "NORMAL";
 }
 
 public sealed class ListTicketsHandler(ISupportStore store) : IQueryHandler<ListTicketsQuery, Result<TicketPage>>

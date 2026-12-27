@@ -12,6 +12,12 @@ namespace Dokoon.Modules.Support.Endpoints;
 
 internal static class AdminInboxEndpoints
 {
+    private static readonly IReadOnlyDictionary<string, int> AdminValidationStatus = new Dictionary<string, int>
+    {
+        ["VALIDATION_FAILED"] = StatusCodes.Status400BadRequest,
+        ["ATTACHMENT_INVALID"] = StatusCodes.Status400BadRequest,
+    };
+
     public static void Map(IEndpointRouteBuilder v1)
     {
         var settings = v1.MapGroup("/admin/support")
@@ -24,7 +30,8 @@ internal static class AdminInboxEndpoints
         settings.MapPut("/settings", async (SettingsBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new SaveSettingsCommand(AccessClaims.UserIdOf(user),
                     new(body.Phone, body.RestaurantPriorityPhone, body.WorkingHours, body.ActiveOrderGraceMinutes,
-                        body.Attachments, body.Reasons, body.RestaurantFaq, body.RejectReasons), body.Reason, body.Password), ct)).ToHttpResult(TypedResults.Ok))
+                        body.Attachments, body.Reasons, body.RestaurantFaq, body.RejectReasons), body.Reason, body.Password), ct))
+                    .ToHttpResult(TypedResults.Ok, AdminValidationStatus))
             .RequireIdempotencyKey();
         var group = v1.MapGroup("/admin/support/tickets")
             .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(InboxQuery.Manage))
@@ -37,7 +44,7 @@ internal static class AdminInboxEndpoints
             => (await sender.Send(new ThreadCommand(AccessClaims.UserIdOf(user), id, TicketAction.Open), ct)).ToHttpResult(TypedResults.Ok));
         group.MapPost("/{id:guid}/messages", async (Guid id, Reply body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ThreadCommand(AccessClaims.UserIdOf(user), id, TicketAction.Reply, body.Text, AttachmentIds: body.AttachmentIds), ct))
-                    .ToHttpResult(dto => TypedResults.Json(dto, statusCode: 201)))
+                    .ToHttpResult(dto => TypedResults.Json(dto, statusCode: 201), AdminValidationStatus))
             .RequireIdempotencyKey();
         group.MapPost("/{id:guid}/notes", async (Guid id, Note body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
             => (await sender.Send(new ThreadCommand(AccessClaims.UserIdOf(user), id, TicketAction.Note, body.Text), ct))

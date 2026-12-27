@@ -23,6 +23,7 @@ public sealed record SupportOptions(string? Phone, string? RestaurantPriorityPho
 public interface ISupportSettings
 {
     Task<SupportOptions> ReadAsync(CancellationToken ct);
+    Task LockForWriteAsync(CancellationToken ct);
     Task SaveAsync(Guid actor, string reason, SupportOptions settings, CancellationToken ct);
 }
 
@@ -35,6 +36,7 @@ public sealed record SaveSettingsCommand(Guid ActorUserId, SupportOptions Settin
     : IAdminRequest, ICommand<Result<SupportOptions>>
 {
     public string Permission => InboxQuery.Manage;
+    public override string ToString() => nameof(SaveSettingsCommand);
 }
 
 public sealed class AdminSettingsValidator : AbstractValidator<AdminSettingsQuery>
@@ -47,8 +49,8 @@ public sealed class SaveSettingsValidator : AbstractValidator<SaveSettingsComman
     public SaveSettingsValidator()
     {
         RuleFor(x => x.ActorUserId).NotEmpty();
-        RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
-        RuleFor(x => x.Password).NotEmpty().MaximumLength(256);
+        RuleFor(x => x.Reason).Must(reason => reason is not null && reason.Trim().Length is >= 10 and <= 500);
+        RuleFor(x => x.Password).Length(1, 128).NotNull();
         RuleFor(x => x.Settings).NotNull();
         When(x => x.Settings is not null, () =>
         {
@@ -99,12 +101,13 @@ public sealed class SaveSettingsHandler(IAdminCityScope scope, IAdminRiskConfirm
         if (await scope.GetAsync(request.ActorUserId, cancellationToken) is not { CityId: null }) return CommonErrors.Forbidden;
         var confirmation = await risk.VerifyAsync(request.ActorUserId, request.Password, cancellationToken);
         if (confirmation.IsFailure) return confirmation.Error;
+        await settings.LockForWriteAsync(cancellationToken);
         var old = await settings.ReadAsync(cancellationToken);
         foreach (var pair in old.Reasons)
         {
             if (pair.Value.Any(r => !request.Settings.Reasons[pair.Key].Any(item => item.Code == r.Code))) return CommonErrors.Conflict;
         }
-        await settings.SaveAsync(request.ActorUserId, request.Reason, request.Settings, cancellationToken);
+        await settings.SaveAsync(request.ActorUserId, request.Reason.Trim(), request.Settings, cancellationToken);
         return request.Settings;
     }
 }

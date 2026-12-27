@@ -9,6 +9,9 @@ public sealed record SupportRevision(Guid Id, Guid ActorId, DateTimeOffset At, s
 
 public sealed class SupportSettingsStore(SupportDbContext db, TimeProvider clock) : ISupportSettings
 {
+    public Task LockForWriteAsync(CancellationToken ct)
+        => db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"support:settings"}, 0))", ct);
+
     public async Task<SupportOptions> ReadAsync(CancellationToken ct)
     {
         var payload = await db.Revisions.AsNoTracking().OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
