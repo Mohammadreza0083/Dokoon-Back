@@ -123,7 +123,7 @@ public sealed class DiscountAdminHandler(IAdminCityScope scopes, IAdminDiscountC
     {
         ArgumentNullException.ThrowIfNull(query);
         var scope = await scopes.GetAsync(query.ActorUserId, cancellationToken);
-        if (scope is null || query.CityId is { } city && !scope.Allows(city))
+        if (scope is null)
         {
             return CommonErrors.Forbidden;
         }
@@ -133,7 +133,8 @@ public sealed class DiscountAdminHandler(IAdminCityScope scopes, IAdminDiscountC
             return new AdminDiscountPage(query.Page, query.PageSize, 0, []);
         }
 
-        var (total, rows) = await store.ListAsync(scope, query.CityId, query.Search?.ToUpperInvariant(),
+        var search = query.Search is null ? null : PromoCode.NormalizeInput(query.Search);
+        var (total, rows) = await store.ListAsync(scope, scope.CityId ?? query.CityId, search,
             (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
         return new AdminDiscountPage(query.Page, query.PageSize, total, rows.Select(row => Map(row.Code, row.Used)).ToArray());
     }
