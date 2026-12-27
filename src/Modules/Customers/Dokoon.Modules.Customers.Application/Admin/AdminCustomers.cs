@@ -15,7 +15,9 @@ public sealed record AdminCustomerRow(Guid Id, string Name, string Phone, int Or
 public sealed record AdminCustomerPage(IReadOnlyList<AdminCustomerRow> Items, int Page, int PageSize, int Total);
 public sealed record AdminCustomerProfile(Guid Id, string Name, string Phone, int Orders, long TotalSpent, string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CityId,
-    string CityName, IReadOnlyList<AdminCustomerOrder> RecentOrders);
+    string CityName, IReadOnlyList<AdminCustomerRecentOrder> RecentOrders);
+public sealed record AdminCustomerRecentOrder(Guid Id, string Number, string RestaurantName, string StatusLabel, long Total,
+    DateTimeOffset CreatedAt);
 public sealed record AdminCustomerOrderRow(Guid Id, DateTimeOffset OpenedAt, string Status, long Total);
 public sealed record AdminCustomerOrderPage(IReadOnlyList<AdminCustomerOrderRow> Items, string? NextCursor);
 
@@ -172,7 +174,7 @@ public sealed class AdminCustomerQueries(IAdminCityScope cities, IAdminCustomerS
 
         var cursor = Guid.TryParseExact(query.Cursor, "D", out var lastId) ? lastId : (Guid?)null;
         var rows = await orders.ListAsync(query.CustomerId, scope.CityId, cursor, query.Limit + 1, cancellationToken);
-        var page = rows.Take(query.Limit).Select(o => new AdminCustomerOrderRow(o.Id, o.CreatedAt, o.StatusLabel, o.Total)).ToArray();
+        var page = rows.Take(query.Limit).Select(o => new AdminCustomerOrderRow(o.Id, o.CreatedAt, o.Status, o.Total)).ToArray();
         return new AdminCustomerOrderPage(page, rows.Count > query.Limit ? page[^1].Id.ToString() : null);
     }
 
@@ -203,9 +205,27 @@ public sealed class AdminCustomerProjection(IAdminCustomerDirectory directory, I
         var row = Row(customer, now, contacts.GetValueOrDefault(customer.Id), totals.GetValueOrDefault(customer.Id));
         var name = customer.CityId is { } cityId ? await cities.GetNameAsync(cityId, ct) : null;
         var recent = await orders.ListAsync(customer.Id, scope, null, 10, ct);
+        var recentRows = recent.Select(order => new AdminCustomerRecentOrder(order.Id, order.Number, order.RestaurantName,
+            StatusLabel(order.Status), order.Total, order.CreatedAt)).ToArray();
         return new AdminCustomerProfile(row.Id, row.Name, row.Phone, row.Orders, row.TotalSpent, row.Status, row.CityId,
-            name ?? string.Empty, recent);
+            name ?? string.Empty, recentRows);
     }
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "PENDING_PAYMENT" => "\u062F\u0631 \u0627\u0646\u062A\u0638\u0627\u0631 \u067E\u0631\u062F\u0627\u062E\u062A",
+        "PLACED" => "\u062B\u0628\u062A \u0634\u062F",
+        "ACCEPTED" => "\u067E\u0630\u06CC\u0631\u0641\u062A\u0647 \u0634\u062F",
+        "PREPARING" => "\u062F\u0631 \u062D\u0627\u0644 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC",
+        "READY" => "\u0622\u0645\u0627\u062F\u0647 \u062A\u062D\u0648\u06CC\u0644",
+        "ON_THE_WAY" => "\u062F\u0631 \u0645\u0633\u06CC\u0631",
+        "DELIVERED" => "\u062A\u062D\u0648\u06CC\u0644 \u0634\u062F",
+        "CANCELED_BY_CUSTOMER" => "\u0644\u063A\u0648 \u0634\u062F",
+        "REJECTED" => "\u0631\u062F \u0634\u062F",
+        "EXPIRED" => "\u0645\u0646\u0642\u0636\u06CC \u0634\u062F",
+        "PAYMENT_FAILED" => "\u067E\u0631\u062F\u0627\u062E\u062A \u0646\u0627\u0645\u0648\u0641\u0642",
+        _ => status,
+    };
 
     internal static AdminCustomerRow Row(CustomerProfile profile, DateTimeOffset now, string? phone, AdminCustomerOrderTotals? totals)
         => new(profile.Id, profile.Name ?? string.Empty, phone ?? string.Empty, totals?.Count ?? 0, totals?.TotalSpent ?? 0,

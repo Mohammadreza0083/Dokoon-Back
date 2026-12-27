@@ -34,12 +34,16 @@ public sealed class AdminCustomerEndpointTests(ApiStackFixture fx) : IClassFixtu
         using var defaultScope = await original.GetAsync("/v1/admin/customers", ct);
         defaultScope.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
-        using var masked = await scoped.GetAsync($"/v1/admin/customers?cityId={otherCity}&q={allowed.Phone}", ct);
-        masked.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var body = await masked.Content.ReadAsStringAsync(ct);
-        body.ShouldContain(allowed.Id.ToString());
-        body.ShouldContain("***");
-        body.ShouldNotContain(allowed.Phone);
+        foreach (var zero in new[] { '0', '\u06F0', '\u0660' })
+        {
+            var query = Uri.EscapeDataString(new string(allowed.Phone.Select(c => (char)(zero + c - '0')).ToArray()));
+            using var masked = await scoped.GetAsync($"/v1/admin/customers?cityId={otherCity}&q={query}", ct);
+            masked.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var body = await masked.Content.ReadAsStringAsync(ct);
+            body.ShouldContain(allowed.Id.ToString());
+            body.ShouldContain("***");
+            body.ShouldNotContain(allowed.Phone);
+        }
 
         using var orderHistory = await scoped.GetAsync($"/v1/admin/customers/{allowed.Id}/orders", ct);
         orderHistory.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -81,6 +85,52 @@ public sealed class AdminCustomerEndpointTests(ApiStackFixture fx) : IClassFixtu
         (await db.Profiles.SingleAsync(profile => profile.Id == target.Id, ct)).OrderBlocked.ShouldBeTrue();
         (await db.AdminActions.CountAsync(action => action.CustomerId == target.Id && action.Action == CustomerAdminAction.Block, ct))
             .ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Deletion_request_records_one_action_without_deleting_the_customer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var city = Ids.New();
+        var target = await CreateCustomerAsync(city, ct);
+        var (admin, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "users.ban");
+        using var original = admin;
+        var password = Ids.New().ToString("N");
+        await using var app = fx.Api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IAdminCityScope>(new AssignedCity(city));
+            services.AddSingleton<IAdminRiskConfirmation>(new TestConfirmation(password));
+        }));
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
+
+        var firstKey = Ids.New();
+        using var first = await SendDeletionRequestAsync(client, target.Id, firstKey, password, ct);
+        first.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        using var replay = await SendDeletionRequestAsync(client, target.Id, firstKey, password, ct);
+        replay.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        using var duplicate = await SendDeletionRequestAsync(client, target.Id, Ids.New(), password, ct);
+        duplicate.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var firstBody = await first.Content.ReadAsStringAsync(ct);
+        (await replay.Content.ReadAsStringAsync(ct)).ShouldBe(firstBody);
+        (await duplicate.Content.ReadAsStringAsync(ct)).ShouldBe(firstBody);
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+        (await db.Profiles.SingleAsync(profile => profile.Id == target.Id, ct)).IsDeleted.ShouldBeFalse();
+        (await db.AdminActions.CountAsync(action => action.CustomerId == target.Id && action.Action == CustomerAdminAction.RequestDeletion, ct))
+            .ShouldBe(1);
+    }
+
+    private static async Task<HttpResponseMessage> SendDeletionRequestAsync(HttpClient client, Guid targetId, Guid key,
+        string password, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/admin/customers/{targetId}/deletion-requests")
+        {
+            Content = JsonContent.Create(new { reason = "Customer requested account deletion", password }),
+        };
+        request.Headers.Add("Idempotency-Key", key.ToString());
+        return await client.SendAsync(request, ct);
     }
 
     private static async Task<HttpResponseMessage> SendBlockAsync(HttpClient client, Guid targetId, Guid key,

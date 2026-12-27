@@ -1,7 +1,7 @@
 namespace Dokoon.Modules.Ordering.Contracts;
 
 public sealed record AdminCustomerOrderTotals(int Count, long TotalSpent);
-public sealed record AdminCustomerOrder(Guid Id, string Number, string RestaurantName, string StatusLabel, long Total,
+public sealed record AdminCustomerOrder(Guid Id, string Number, string RestaurantName, string Status, long Total,
     DateTimeOffset CreatedAt);
 
 public interface IAdminCustomerOrders
