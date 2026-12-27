@@ -1,4 +1,6 @@
 using Dokoon.Modules.Reviews.Application.Abstractions;
+using Dokoon.Modules.Reviews.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Reviews.Infrastructure;
@@ -9,9 +11,10 @@ public sealed class ReviewsOptions
     public int EligibilityDays { get; set; } = 30;
 }
 
-public sealed class ReviewSettings(IOptions<ReviewsOptions> options) : IReviewSettings
+public sealed class ReviewSettings(IOptions<ReviewsOptions> options, ReviewsDbContext db) : IReviewSettings
 {
-    public bool AutoApprove => options.Value.AutoApprove;
+    public async Task<bool> AutoApproveAsync(CancellationToken ct)
+        => await db.Settings.Select(x => (bool?)x.AutoApprove).SingleOrDefaultAsync(ct) ?? options.Value.AutoApprove;
 }
 
 public sealed class ReviewsOptionsValidator : IValidateOptions<ReviewsOptions>
