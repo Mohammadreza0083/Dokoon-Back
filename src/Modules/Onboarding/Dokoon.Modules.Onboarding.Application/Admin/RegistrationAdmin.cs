@@ -111,7 +111,7 @@ public sealed class RegistrationAdminHandler(IAdminCityScope scopes, IAdminResta
     {
         ArgumentNullException.ThrowIfNull(query);
         var scope = await scopes.GetAsync(query.ActorUserId, cancellationToken);
-        if (scope is null || query.CityId is { } requested && !scope.Allows(requested))
+        if (scope is null)
         {
             return CommonErrors.Forbidden;
         }
