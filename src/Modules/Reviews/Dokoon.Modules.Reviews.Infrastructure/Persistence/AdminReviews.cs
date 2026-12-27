@@ -5,12 +5,11 @@ using Dokoon.Modules.Reviews.Application.Abstractions;
 using Dokoon.Modules.Reviews.Domain;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace Dokoon.Modules.Reviews.Infrastructure.Persistence;
 
 public sealed class AdminReviews(ReviewsDbContext db, IRestaurantCatalog catalog, ReviewStore store,
-    IReviewSettings settings, IMemoryCache cache) : IAdminReviews
+    IReviewSettings settings) : IAdminReviews
 {
     private async Task<IQueryable<FoodReview>> ScopedAsync(Guid? cityId, CancellationToken ct)
     {
@@ -67,7 +66,6 @@ public sealed class AdminReviews(ReviewsDbContext db, IRestaurantCatalog catalog
         if (config is null) db.Settings.Add(new ModerationSettings(1, input.AutoApproveDeliveredOrders));
         else db.Entry(config).CurrentValues.SetValues(new ModerationSettings(1, input.AutoApproveDeliveredOrders));
         await db.SaveChangesAsync(ct);
-        cache.Remove(BannedTermsCache.CacheKey);
         return input;
     }
 }

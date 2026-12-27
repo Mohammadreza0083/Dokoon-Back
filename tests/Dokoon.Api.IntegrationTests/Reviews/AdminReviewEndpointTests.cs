@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Reviews.Application.Abstractions;
 using Dokoon.Modules.Reviews.Domain;
 using Dokoon.Modules.Reviews.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
@@ -44,6 +45,30 @@ public sealed class AdminReviewEndpointTests(ApiStackFixture fx) : IClassFixture
         }
         (await db.Decisions.CountAsync(x => x.ReviewId == review.Id && x.Reason == "Reviewed", ct)).ShouldBe(1);
         (await db.FoodReviewStats.SingleAsync(x => x.FoodId == review.FoodId, ct)).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Banned_terms_reflect_database_updates_committed_between_reads()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string term = "moderation test term";
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var reader = scope.ServiceProvider.GetRequiredService<IBannedTerms>();
+        (await reader.GetAsync(ct)).ShouldNotContain(term);
+
+        await using var writer = ReviewsDbContext.Create(fx.AppConnection);
+        var added = new BannedTerm(term);
+        writer.BannedTerms.Add(added);
+        await writer.SaveChangesAsync(ct);
+        try
+        {
+            (await reader.GetAsync(ct)).ShouldContain(term);
+        }
+        finally
+        {
+            writer.BannedTerms.Remove(added);
+            await writer.SaveChangesAsync(CancellationToken.None);
+        }
     }
 
     private sealed class GlobalAssignment : IAdminCityScope

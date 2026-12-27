@@ -36,11 +36,10 @@ public sealed class ReviewsModule : IModule
         services.AddScoped<Dokoon.Modules.Reviews.Application.IAdminReviews, AdminReviews>();
         services.AddScoped<IFoodLookup, FoodLookup>();
         services.AddScoped<IReviewEligibility, DeliveredOrderEligibility>();
-        services.AddScoped<IBannedTerms, BannedTermsCache>();
+        services.AddScoped<IBannedTerms, BannedTermsReader>();
         services.AddScoped<ReviewStore>();
         services.AddScoped<IReviewStore>(sp => sp.GetRequiredService<ReviewStore>());
         services.AddScoped<IReviewModerationStore>(sp => sp.GetRequiredService<ReviewStore>());
-        services.AddMemoryCache();
     }
 
     /// <inheritdoc />
