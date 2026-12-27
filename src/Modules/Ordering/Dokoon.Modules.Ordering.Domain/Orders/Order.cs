@@ -153,6 +153,8 @@ public sealed class Order : AggregateRoot<Guid>
     public DateTimeOffset? ClosedAt { get; private set; }
     public string? CancelReasonId { get; private set; }
     public string? CancelText { get; private set; }
+    public string? NoCourierChoice { get; private set; }
+    public Guid? NoCourierChoiceId { get; private set; }
     public string? RejectReasonId { get; private set; }
     public string? RejectReasonLabel { get; private set; }
     public string? Note { get; private set; }
@@ -314,6 +316,53 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    public Result ApplyNoCourierChoice(Guid decisionId, string choice, DateTimeOffset now)
+    {
+        if (NoCourierChoiceId == decisionId && NoCourierChoice == choice)
+        {
+            return Result.Success();
+        }
+
+        if (decisionId == Guid.Empty || NoCourierChoiceId is not null || Fulfillment != Delivery || CourierMode != CourierDokoon
+            || Status is not (OrderStatus.Preparing or OrderStatus.Ready)
+            || choice is not ("PICKUP" or "CANCEL"))
+        {
+            return new Error("INVALID_TRANSITION", "This order cannot change delivery method or be canceled here.", ErrorKind.Conflict);
+        }
+
+        NoCourierChoiceId = decisionId;
+        NoCourierChoice = choice;
+        ReleaseCourier(now);
+        if (choice == "CANCEL")
+        {
+            const string reasonId = "no-courier";
+            Record(Status, OrderStatus.CanceledByCustomer, ActorCustomer, now);
+            Status = OrderStatus.CanceledByCustomer;
+            CancelReasonId = reasonId;
+            ClosedAt = now;
+            Raise(new OrderCanceled(Ids.New(), now, Id, RestaurantId, CustomerUserId, ActorCustomer, reasonId));
+            return Result.Success();
+        }
+
+        var fee = DeliveryFee;
+        DeliveryFee = 0;
+        Fulfillment = Pickup;
+        CourierMode = null;
+        if (PayMethod == Cash)
+        {
+            Total = Math.Max(0, Total - fee);
+        }
+        else if (PayMethod == Online && PaymentStatus == "paid" && PaidPaymentId is { } paymentId
+            && paymentId != Guid.Empty && fee > 0)
+        {
+            Raise(new OrderPickupRefundRequested(Ids.New(), now, Id, paymentId, fee));
+        }
+
+        Record(Status, Status, ActorCustomer, now);
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
     public Result MarkReady(DateTimeOffset now) => MarkReady(null, now);
 
     /// <summary>
@@ -369,7 +418,7 @@ public sealed class Order : AggregateRoot<Guid>
     /// <summary>Dispatch assigned a courier: only while the order is being prepared or waiting at the restaurant.</summary>
     public Result AssignCourier(Guid courierUserId, string name, string phone, DateTimeOffset now)
     {
-        if (Status is not (OrderStatus.Preparing or OrderStatus.Ready) || courierUserId == Guid.Empty)
+        if (Status is not (OrderStatus.Preparing or OrderStatus.Ready) || Fulfillment == Pickup || courierUserId == Guid.Empty)
         {
             return OrderingErrors.OrderStateConflict;
         }

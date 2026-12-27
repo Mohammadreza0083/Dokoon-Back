@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Customers.Contracts;
+using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
 using Dokoon.Modules.Ordering.Application.Checkout;
@@ -27,7 +28,7 @@ public sealed class ListCustomerOrdersQueryValidator : AbstractValidator<ListCus
     }
 }
 
-public sealed class ListCustomerOrdersHandler(ICustomerOrderStore orders, IRestaurantCards cards)
+public sealed class ListCustomerOrdersHandler(ICustomerOrderStore orders, IRestaurantCards cards, IOrderDispatchSearchReader dispatch)
     : IQueryHandler<ListCustomerOrdersQuery, Result<CustomerOrderPageDto>>
 {
     public async ValueTask<Result<CustomerOrderPageDto>> Handle(ListCustomerOrdersQuery query, CancellationToken cancellationToken)
@@ -44,9 +45,14 @@ public sealed class ListCustomerOrdersHandler(ICustomerOrderStore orders, IResta
         var byRestaurant = await cards.CardsAsync(page.Select(order => order.RestaurantId).Distinct().ToArray(), null,
             query.UserId, cancellationToken);
         var last = page[^1];
-        return new CustomerOrderPageDto(page.Select(order => order.ToDto(Card(byRestaurant, order))).ToArray(),
+        var searches = await dispatch.GetSearchesAsync(page.Where(IsDokoonDelivery).Select(order => order.Id).ToArray(), cancellationToken);
+        return new CustomerOrderPageDto(page.Select(order => order.ToDto(Card(byRestaurant, order),
+            searches.GetValueOrDefault(order.Id))).ToArray(),
             rows.Count > query.Page.Limit ? CursorCodec.Encode(new CursorPosition(last.PlacedAt, last.Id)) : null);
     }
+
+    internal static bool IsDokoonDelivery(Order order)
+        => order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon;
 
     internal static RestaurantCardDto Card(IReadOnlyDictionary<Guid, RestaurantCardDto> cards, Order order)
         => cards.TryGetValue(order.RestaurantId, out var card)
@@ -66,7 +72,7 @@ public sealed class GetCustomerOrderQueryValidator : AbstractValidator<GetCustom
     }
 }
 
-public sealed class GetCustomerOrderHandler(ICustomerOrderStore orders, IRestaurantCards cards)
+public sealed class GetCustomerOrderHandler(ICustomerOrderStore orders, IRestaurantCards cards, IOrderDispatchSearchReader dispatch, IRestaurantCatalog catalog)
     : IQueryHandler<GetCustomerOrderQuery, Result<CustomerOrderDto>>
 {
     public async ValueTask<Result<CustomerOrderDto>> Handle(GetCustomerOrderQuery query, CancellationToken cancellationToken)
@@ -79,7 +85,10 @@ public sealed class GetCustomerOrderHandler(ICustomerOrderStore orders, IRestaur
         }
 
         var byRestaurant = await cards.CardsAsync([order.RestaurantId], null, query.UserId, cancellationToken);
-        return order.ToDto(ListCustomerOrdersHandler.Card(byRestaurant, order));
+        var searches = ListCustomerOrdersHandler.IsDokoonDelivery(order)
+            ? await dispatch.GetSearchesAsync([order.Id], cancellationToken) : null;
+        return order.ToDto(ListCustomerOrdersHandler.Card(byRestaurant, order), searches?.GetValueOrDefault(order.Id),
+            await CustomerOrderMapping.PickupAsync(order, catalog, cancellationToken));
     }
 }
 

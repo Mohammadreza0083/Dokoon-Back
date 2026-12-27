@@ -56,6 +56,8 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IOrderCheckoutEvaluator, OrderCheckoutEvaluator>();
         services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
         services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
+        services.AddScoped<INoCourierChoiceOrderStore, NoCourierChoiceOrderStore>();
+        services.AddScoped<IIntegrationEventConsumer<NoCourierChoiceClaimed>, NoCourierChoiceConsumer>();
         services.AddScoped<IActiveOrders, ActiveOrders>();
         services.AddScoped<IRestaurantOrderVolumes, RestaurantOrderVolumes>();
         services.AddScoped<IOrderPaymentView, OrderPaymentViewReader>();

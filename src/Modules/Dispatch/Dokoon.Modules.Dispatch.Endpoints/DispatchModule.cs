@@ -68,8 +68,12 @@ public sealed class DispatchModule : IModule
         services.AddScoped<ICourierFinanceStore>(sp => sp.GetRequiredService<CourierFinanceStore>());
         services.AddScoped<ICourierCashReader>(sp => sp.GetRequiredService<CourierFinanceStore>());
         services.AddScoped<ICourierStatementLedger, CourierStatementLedger>();
+        services.AddScoped<IDispatchWavePolicyStore, DispatchWavePolicyStore>();
         services.AddScoped<OfferWaves>();
-        services.AddScoped<IOrderDispatchAdminView, OrderDispatchAdminView>();
+        services.AddScoped<OrderDispatchAdminView>();
+        services.AddScoped<IOrderDispatchAdminView>(sp => sp.GetRequiredService<OrderDispatchAdminView>());
+        services.AddScoped<IOrderDispatchSearchReader>(sp => sp.GetRequiredService<OrderDispatchAdminView>());
+        services.AddScoped<INoCourierChoiceLedger, NoCourierChoiceLedger>();
         services.AddScoped<IOrderManualDispatch, OrderManualDispatch>();
 
         services.AddScoped<OrderEventConsumers>();
@@ -85,6 +89,7 @@ public sealed class DispatchModule : IModule
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
+        DispatchSettingsEndpoints.Map(v1);
         CourierStatusEndpoints.Map(v1);
         OfferEndpoints.Map(v1);
         CourierStreamEndpoints.Map(v1);

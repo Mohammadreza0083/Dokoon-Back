@@ -67,6 +67,8 @@ public sealed class PaymentsModule : IModule
             client.MaxResponseContentBufferSize = 64 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(CreateGatewayHandler).RemoveAllLoggers();
         services.AddScoped<RefundStore>();
+        services.AddScoped<IRefundCoverage>(sp => sp.GetRequiredService<RefundStore>());
+        services.AddScoped<IIntegrationEventConsumer<OrderPickupRefundRequested>, RefundTriggers>();
         services.AddScoped<IAdminRefundStore>(sp => sp.GetRequiredService<RefundStore>());
         services.AddScoped<IReconciliationStore, ReconciliationStore>();
         services.AddScoped<IIntegrationEventConsumer<OrderCanceled>, RefundTriggers>();

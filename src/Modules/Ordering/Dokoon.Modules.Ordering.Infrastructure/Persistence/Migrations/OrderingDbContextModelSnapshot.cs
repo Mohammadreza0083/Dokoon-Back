@@ -229,6 +229,15 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("items_total");
 
+                    b.Property<string>("NoCourierChoice")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("no_courier_choice");
+
+                    b.Property<Guid?>("NoCourierChoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("no_courier_choice_id");
+
                     b.Property<string>("Note")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")

@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using Dokoon.Modules.Dispatch.Application.Abstractions;
-using Dokoon.Modules.Dispatch.Application.Offers;
 using Dokoon.Modules.Dispatch.Domain;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
@@ -27,7 +26,7 @@ public sealed partial class OfferWaveScheduler(
         Guid[] due;
         await using (var scope = scopes.CreateAsyncScope())
         {
-            due = (await scope.ServiceProvider.GetRequiredService<IDeliveryJobStore>().ListOfferingIdsAsync(ct)).ToArray();
+            due = (await scope.ServiceProvider.GetRequiredService<IDeliveryJobStore>().ListOfferingIdsAsync(clock.GetUtcNow(), ct)).ToArray();
         }
 
         foreach (var jobId in due)
@@ -67,13 +66,8 @@ public sealed partial class OfferWaveScheduler(
         var notifier = services.GetRequiredService<ICourierNotifier>();
         var now = clock.GetUtcNow();
         var expired = job.ExpireOffers(now);
-        IReadOnlyList<(Guid CourierUserId, OfferDto Offer)> created = [];
-        if (!job.HasLiveOffers(now))
-        {
-            created = await services.GetRequiredService<OfferWaves>().PlanAsync(job, order, ct);
-        }
-
-        if (now - job.OpenedAt >= TimeSpan.FromMinutes(options.StuckAfterMinutes))
+        var created = await services.GetRequiredService<OfferWaves>().PlanAsync(job, order, ct);
+        if (job.FirstCycleExhaustedAt is not null)
         {
             job.ReportStuck(Ids.New(), now);
         }

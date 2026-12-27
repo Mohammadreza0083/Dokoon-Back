@@ -79,13 +79,30 @@ public sealed class AdminOrderPresentation(IAdminOrderStore store, IOrderDispatc
         var courier = order.CourierUserId is { } courierId
             ? new AdminOrderCourier(courierId, order.CourierName ?? string.Empty, RestaurantOrderText.MaskPhone(order.CourierPhone))
             : null;
+        var canAssign = await CanAssignAsync(order, ct);
         return new AdminOrderDetail(order.Id, order.Number, order.PlacedAt, restaurant,
             RestaurantOrderText.MaskPhone(order.RecipientPhone), AdminOrderText.Status(order.Status),
             order.Fulfillment.ToUpperInvariant(), AdminOrderText.Provider(order.CourierMode), order.PayMethod.ToUpperInvariant(),
             order.Total, payment, Money(order), courier, Timeline(order),
             calls.Select(call => new AdminOrderCallDto(call.Id, call.At, call.ActorId.ToString(),
                 call.Party, call.Outcome, call.Note)).ToArray(), canCancel, canCancel ? consequence : null,
-            order.CourierMode == Order.CourierDokoon && order.Status == OrderStatus.Ready && assignments.Any());
+            canAssign);
+    }
+
+    private async Task<bool> CanAssignAsync(Order order, CancellationToken ct)
+    {
+        if (order.Fulfillment != Order.Delivery || order.CourierMode != Order.CourierDokoon || !assignments.Any())
+        {
+            return false;
+        }
+
+        if (order.Status == OrderStatus.Ready)
+        {
+            return true;
+        }
+
+        return order.Status == OrderStatus.Preparing
+            && (await dispatch.GetAsync([order.Id], ct)).GetValueOrDefault(order.Id)?.Search?.State == "NOT_FOUND";
     }
 
     public async Task<IReadOnlyList<AdminLiveOrder>> LiveAsync(IReadOnlyList<Order> orders, CancellationToken ct)
@@ -103,7 +120,8 @@ public sealed class AdminOrderPresentation(IAdminOrderStore store, IOrderDispatc
             return new AdminLiveOrder(order.Id, order.Number, new AdminNamedEntity(order.RestaurantId, order.RestaurantName),
                 AdminOrderText.Status(order.Status), order.Fulfillment.ToUpperInvariant(), AdminOrderText.Provider(order.CourierMode),
                 stageSince, AdminOrderText.PaymentState(order), state?.Attempts ?? 0, order.Total,
-                state?.Assigned ?? order.CourierUserId.HasValue, state?.CustomerUnreachable ?? false);
+                state?.Assigned ?? order.CourierUserId.HasValue, state?.CustomerUnreachable ?? false,
+                order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon ? state?.Search : null);
         }).ToArray();
     }
 

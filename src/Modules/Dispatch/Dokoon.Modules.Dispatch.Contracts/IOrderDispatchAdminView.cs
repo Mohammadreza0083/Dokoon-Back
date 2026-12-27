@@ -2,7 +2,14 @@ using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Dispatch.Contracts;
 
-public sealed record AdminDispatchFacts(int Attempts, bool Assigned, bool CustomerUnreachable);
+public sealed record OrderDispatchSearch(string State, DateTimeOffset StartedAt, int? Wave = null, string? CustomerChoice = null);
+
+public interface IOrderDispatchSearchReader
+{
+    Task<IReadOnlyDictionary<Guid, OrderDispatchSearch>> GetSearchesAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken ct);
+}
+
+public sealed record AdminDispatchFacts(int Attempts, bool Assigned, bool CustomerUnreachable, OrderDispatchSearch? Search = null);
 
 public interface IOrderDispatchAdminView
 {

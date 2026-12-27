@@ -147,7 +147,7 @@ public sealed class AdminOrderCommands(IAdminCityScope scopes, IAdminOrderStore 
         }
 
         var dispatcher = assignments.SingleOrDefault();
-        if (dispatcher is null || order.Status != OrderStatus.Ready)
+        if (dispatcher is null || order.Status is not (OrderStatus.Ready or OrderStatus.Preparing))
         {
             return DispatchUnavailable;
         }
