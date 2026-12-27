@@ -17,7 +17,7 @@ public static class AdminPermissions
 
     public static readonly IReadOnlyList<string> All =
         [AdminsManage, UsersView, UsersBan, ContentManage, ReviewsManage, ZonesManage, PartnersReview, AuditView,
-            "catalog.photos.review", PaymentsManage, "fleets.manage"];
+            "catalog.photos.review", PaymentsManage, "fleets.manage", "notifications.broadcast"];
 }
 
 /// <summary>Owner decision 6: SMS code plus password on every sign-in; no TOTP.</summary>
