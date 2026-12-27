@@ -1,0 +1,116 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Dokoon.Api.IntegrationTests.Payments;
+using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.SharedKernel;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dokoon.Api.IntegrationTests.Ordering;
+
+public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
+{
+    [Fact]
+    public async Task Restaurant_statement_is_immutable_after_new_orders_and_cannot_be_paid_twice()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var data = await new OrderingTestData(fx).CheckoutAsync(ct);
+        using var customer = data.Customer;
+        using var manager = data.Manager;
+        await CompleteCashOrderAsync(data, ct);
+        var (signedIn, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
+        using var identity = signedIn;
+        using var host = fx.CreatePaymentApi(configureServices: services =>
+        {
+            services.AddSingleton<IAdminCityScope>(new Scope(data.Restaurant.CityId));
+            services.AddSingleton<IAdminRiskConfirmation, AuthorizedTestConfirmation>();
+        });
+        using var admin = host.Client();
+        admin.DefaultRequestHeaders.Authorization = identity.DefaultRequestHeaders.Authorization;
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
+        var finalize = $"/v1/admin/settlements/restaurants/{data.Restaurant.Id}/finalize";
+        using var frozen = await admin.PostAsJsonAsync(finalize,
+            new { cityId = data.Restaurant.CityId, reason = "Confirm the closed order set", password = "synthetic fixture value" }, ct);
+        frozen.EnsureSuccessStatusCode();
+        var statement = await OrderingTestData.JsonAsync(frozen, ct);
+        var id = statement.GetProperty("id").GetGuid();
+        statement.GetProperty("orderCount").GetInt32().ShouldBe(1);
+        var original = statement.GetProperty("net").GetInt64();
+        original.ShouldBeGreaterThan(0);
+
+        await CompleteCashOrderAsync(data, ct);
+        var payoutPath = $"/v1/admin/settlements/{id}/payout";
+        var input = new { reason = "Bank transfer verified", password = "synthetic fixture value" };
+        admin.DefaultRequestHeaders.Remove("Idempotency-Key");
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
+        using var payout = await admin.PostAsJsonAsync(payoutPath, input, ct);
+        payout.EnsureSuccessStatusCode();
+        var paid = await OrderingTestData.JsonAsync(payout, ct);
+        paid.GetProperty("net").GetInt64().ShouldBe(original);
+        paid.GetProperty("status").GetString().ShouldBe("PAID");
+
+        using var replay = await admin.PostAsJsonAsync(payoutPath, input, ct);
+        replay.EnsureSuccessStatusCode();
+        (await OrderingTestData.JsonAsync(replay, ct)).GetProperty("net").GetInt64().ShouldBe(original);
+        admin.DefaultRequestHeaders.Remove("Idempotency-Key");
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
+        using var repeat = await admin.PostAsJsonAsync(payoutPath, input, ct);
+        await OrderingTestData.ErrorAsync(repeat, HttpStatusCode.Conflict, "ALREADY_RECORDED", ct);
+        var restaurantStatement = await manager.GetFromJsonAsync<JsonElement>($"/v1/r/settlements/{id}", ct);
+        restaurantStatement.GetProperty("net").GetInt64().ShouldBe(original);
+        restaurantStatement.GetProperty("status").GetString().ShouldBe("paid");
+    }
+
+    [Theory]
+    [InlineData("delivery")]
+    [InlineData("pickup")]
+    public async Task Accrued_cash_debt_disables_checkout_cash_for_both_fulfillments(string fulfillment)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var data = await new OrderingTestData(fx).CheckoutAsync(ct);
+        using var customer = data.Customer;
+        using var manager = data.Manager;
+        await CompleteCashOrderAsync(data, ct, collectFullAmount: true);
+
+        using var host = fx.CreatePaymentApi(overrides: new Dictionary<string, string?> { ["Finance:Debt:DefaultCap"] = "1" });
+        using var buyer = host.Client();
+        buyer.DefaultRequestHeaders.Authorization = data.Customer.DefaultRequestHeaders.Authorization;
+        var draft = JsonSerializer.SerializeToNode(data.Draft())!.AsObject();
+        draft["fulfillment"] = fulfillment;
+
+        using var quote = await buyer.PostAsJsonAsync("/v1/checkout/quote", draft, ct);
+        quote.EnsureSuccessStatusCode();
+        var priced = await OrderingTestData.JsonAsync(quote, ct);
+        priced.GetProperty("payMethods").EnumerateArray().Select(item => item.GetString()).ShouldNotContain("cash");
+
+        using var rejected = await OrderingTestData.PlaceAsync(buyer, draft, ct);
+        await OrderingTestData.ErrorAsync(rejected, HttpStatusCode.UnprocessableEntity, "CASH_NOT_ALLOWED", ct);
+    }
+
+    private static async Task CompleteCashOrderAsync(CheckoutFixture data, CancellationToken ct, bool collectFullAmount = false)
+    {
+        using var placed = await OrderingTestData.PlaceAsync(data.Customer, data.Draft(), ct);
+        placed.EnsureSuccessStatusCode();
+        var order = (await OrderingTestData.JsonAsync(placed, ct)).GetProperty("order");
+        var id = order.GetProperty("id").GetGuid();
+        var cashCollected = collectFullAmount ? order.GetProperty("totals").GetProperty("total").GetInt64() : 150_000;
+        await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "accept", new { prepMinutes = 20 }, ct);
+        await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "ready", new { courier = "own" }, ct);
+        await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "handover", new { }, ct);
+        using var delivered = await FulfillmentOrderTestData.DeliverAsync(data.Manager, id, new { cashCollected }, ct);
+        delivered.EnsureSuccessStatusCode();
+    }
+
+    private sealed class Scope(Guid cityId) : IAdminCityScope
+    {
+        public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct)
+            => Task.FromResult<AdminCityScope?>(new AdminCityScope(cityId));
+    }
+
+    private sealed class AuthorizedTestConfirmation : IAdminRiskConfirmation
+    {
+        public Task<Result> VerifyAsync(Guid actorUserId, string password, CancellationToken ct)
+            => Task.FromResult(Result.Success());
+    }
+}

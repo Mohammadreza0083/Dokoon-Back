@@ -53,6 +53,7 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IOrderPlacementWriter, OrderPlacementWriter>();
         services.AddScoped<ICustomerOrderStore, CustomerOrderStore>();
         services.AddScoped<IActiveOrders, ActiveOrders>();
+        services.AddScoped<IRestaurantOrderVolumes, RestaurantOrderVolumes>();
         services.AddScoped<IOrderPaymentView, OrderPaymentViewReader>();
         services.AddScoped<PaymentDeadlineExpirer>();
         services.AddScoped<IIntegrationEventConsumer<PaymentSucceeded>, PaymentEventConsumers>();
@@ -61,12 +62,17 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
         services.AddHostedService<AcceptDeadlineExpirer>();
         services.AddHostedService<PaymentDeadlineExpirer>();
-        services.AddScoped<IOrderDispatchInfo, OrderDispatchInfoReader>();
+        services.AddScoped<OrderDispatchInfoReader>();
+        services.AddScoped<IOrderDispatchInfo>(sp => sp.GetRequiredService<OrderDispatchInfoReader>());
+        services.AddScoped<IOrderDispatchCityLookup>(sp => sp.GetRequiredService<OrderDispatchInfoReader>());
         services.AddScoped<IIntegrationEventConsumer<CourierAssigned>, DispatchEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<CourierReleased>, DispatchEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<DeliveryStageChanged>, DispatchEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<DeliveryPickedUp>, DispatchEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<DeliveryCompleted>, DispatchEventConsumers>();
+        services.AddScoped<IRestaurantFinanceOrders, RestaurantFinanceOrders>();
+        services.AddScoped<ICommissionOrderReads, CommissionOrderReads>();
+        services.AddScoped<IDashboardOrderReads, DashboardOrderReads>();
         services.AddOutboxDispatcher<OrderingDbContext>();
         services.AddOrderingRealtime();
         services.AddOptions<OrderStreamOptions>().BindConfiguration("Ordering")

@@ -68,6 +68,8 @@ public sealed class Food : AggregateRoot<Guid>
     /// <summary>The upload waiting for review.</summary>
     public Guid? PendingPhotoUploadId { get; private set; }
 
+    public Guid? ReviewedPhotoUploadId { get; private set; }
+    public DateTimeOffset? PhotoSubmittedAt { get; private set; }
     public string? PhotoRejectReason { get; private set; }
 
     /// <summary>Public URL of the last approved photo; stays while a newer one waits for review.</summary>
@@ -233,7 +235,8 @@ public sealed class Food : AggregateRoot<Guid>
 
     /// <summary>B-26: a new photo waits for review (replaces a pending one; keeps the approved URL).</summary>
     public void SubmitPhoto(Guid uploadId, DateTimeOffset now)
-        => (PendingPhotoUploadId, PhotoStatus, PhotoRejectReason, UpdatedAt) = (uploadId, PhotoStatus.Pending, null, now);
+        => (PendingPhotoUploadId, ReviewedPhotoUploadId, PhotoSubmittedAt, PhotoStatus, PhotoRejectReason, UpdatedAt) =
+            (uploadId, null, now, PhotoStatus.Pending, null, now);
 
     /// <returns><c>PHOTO_NOT_PENDING</c> when nothing waits for review.</returns>
     public Result ApprovePhoto(string publicUrl, DateTimeOffset now)
@@ -244,6 +247,7 @@ public sealed class Food : AggregateRoot<Guid>
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(publicUrl);
+        ReviewedPhotoUploadId = PendingPhotoUploadId;
         (PhotoUrl, PhotoStatus, PendingPhotoUploadId, PhotoRejectReason, UpdatedAt) = (publicUrl, PhotoStatus.Approved, null, null, now);
         return Result.Success();
     }
@@ -262,6 +266,7 @@ public sealed class Food : AggregateRoot<Guid>
             return CommonErrors.Validation(new Dictionary<string, string[]> { ["rejectReason"] = ["A valid reason is required."] });
         }
 
+        ReviewedPhotoUploadId = PendingPhotoUploadId;
         (PhotoStatus, PendingPhotoUploadId, PhotoRejectReason, UpdatedAt) = (PhotoStatus.Rejected, null, trimmed, now);
         return Result.Success();
     }

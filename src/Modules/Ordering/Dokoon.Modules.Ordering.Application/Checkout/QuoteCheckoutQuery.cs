@@ -57,14 +57,14 @@ public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckou
 
 public sealed class QuoteCheckoutHandler(IRestaurantCatalog catalog, ICustomerAddressQuery addresses,
     IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions,
-    ICustomerOrderHistory? history = null, IPromoQuoteState? promoQuotes = null)
+    ICustomerOrderHistory? history = null, IPromoQuoteState? promoQuotes = null, IRestaurantCashDebtGate? debtGate = null)
     : IQueryHandler<QuoteCheckoutQuery, Result<CheckoutQuote>>
 {
     public async ValueTask<Result<CheckoutQuote>> Handle(QuoteCheckoutQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var evaluated = await CheckoutEvaluation.EvaluateAsync(query.UserId, query.Draft, catalog, addresses, areas,
-            payment, promotions, cancellationToken, history);
+            payment, promotions, cancellationToken, history, debtGate);
         if (evaluated.IsFailure)
         {
             return evaluated.Error;

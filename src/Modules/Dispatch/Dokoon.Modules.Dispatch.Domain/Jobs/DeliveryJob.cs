@@ -164,12 +164,23 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     /// <summary>Raises the assignment event the outbox publishes; Accept itself stays event-free.</summary>
     public void AnnounceAssignment(Guid eventId, DateTimeOffset now, Guid? fleetId, string courierName, string courierPhone)
     {
+        if (Status != JobStatus.Assigned)
+        {
+            throw new InvalidOperationException("No active courier assignment.");
+        }
+
         FleetId = fleetId;
         Raise(new CourierAssigned(eventId, now, OrderId, CourierUserId ?? throw new InvalidOperationException("No courier assigned."),
             fleetId, courierName, courierPhone));
     }
 
-    public void RestoreFleet(Guid? fleetId) => FleetId ??= fleetId;
+    public void RestoreFleet(Guid? fleetId)
+    {
+        if (Status == JobStatus.Assigned)
+        {
+            FleetId ??= fleetId;
+        }
+    }
 
     /// <summary>Records the stuck report once; true when this call raised it.</summary>
     public bool ReportStuck(Guid eventId, DateTimeOffset now)

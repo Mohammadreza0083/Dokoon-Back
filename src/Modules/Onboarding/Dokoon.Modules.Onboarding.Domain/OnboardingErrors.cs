@@ -16,6 +16,7 @@ public static class OnboardingErrors
     public static readonly Error UploadNotFound = new("UPLOAD_NOT_FOUND", "The uploaded file was not found.", ErrorKind.Validation);
     public static readonly Error FleetDriverNoDocuments = new("FLEET_DRIVER_NO_DOCUMENTS", "Fleet drivers upload no documents.", ErrorKind.Forbidden);
     public static readonly Error FleetDriverNoSheba = new("FLEET_DRIVER_NO_SHEBA", "Fleet drivers have no Sheba; the fleet is paid.", ErrorKind.Forbidden);
+    public static readonly Error CourierNotActive = new("COURIER_NOT_ACTIVE", "Only an approved courier can be suspended.", ErrorKind.Conflict);
     public static readonly Error NotFleetManager = new("NOT_FLEET_MANAGER", "This account does not manage a fleet.", ErrorKind.Forbidden);
     public static readonly Error FleetSuspended = new("FLEET_SUSPENDED", "The fleet is suspended.", ErrorKind.Conflict);
     public static readonly Error FleetDriverLimit = new("FLEET_DRIVER_LIMIT", "The fleet has reached its driver limit.", ErrorKind.Conflict);

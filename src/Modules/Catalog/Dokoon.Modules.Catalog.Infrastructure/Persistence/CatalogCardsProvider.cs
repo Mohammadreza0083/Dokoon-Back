@@ -29,7 +29,7 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
         return restaurant is null ? null : new RestaurantCheckoutSnapshot(
             restaurant.Id, restaurant.CityId, restaurant.Location, restaurant.IsOpenAt(clock.GetUtcNow()),
             restaurant.AllowCash, restaurant.AllowExtras, delivery.FeeFor(restaurant), restaurant.MinOrder, restaurant.EtaMin,
-            restaurant.EtaMax, restaurant.CommissionPercent, restaurant.DefaultCourier);
+            restaurant.EtaMax, restaurant.CommissionPercent, restaurant.DefaultCourier, restaurant.DebtCapOverride);
     }
 
     public async Task<IReadOnlyList<FoodCheckoutSnapshot>> FoodsForCheckoutAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)

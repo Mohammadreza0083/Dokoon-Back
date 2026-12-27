@@ -27,7 +27,7 @@ public sealed class CourierDirectory(OnboardingDbContext db) : ICourierDirectory
         }
 
         var fleet = await db.Fleets.AsNoTracking().SingleOrDefaultAsync(row => row.Id == fleetId, ct);
-        return courier.IsActiveInFleet && fleet is { Status: FleetStatus.Active };
+        return courier.Status == CourierStatus.Approved && courier.IsActiveInFleet && fleet is { Status: FleetStatus.Active };
     }
 
     public async Task<CourierCard?> CardAsync(Guid userId, CancellationToken ct)

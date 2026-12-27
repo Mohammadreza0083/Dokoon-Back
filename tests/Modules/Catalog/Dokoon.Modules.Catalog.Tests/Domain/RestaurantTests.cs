@@ -201,6 +201,24 @@ public sealed class RestaurantTests
     }
 
     [Fact]
+    public void Forced_closure_survives_toggling_the_switch_and_expires()
+    {
+        var restaurant = New();
+        restaurant.Activate();
+        restaurant.SetSchedule(WeeklySchedule.Create(Enumerable.Range(0, 7)
+            .Select(day => new DayHours(day, true, TimeOnly.MinValue, new TimeOnly(23, 59))).ToArray()).Value);
+        var until = Now.AddMinutes(15);
+
+        restaurant.ForceClose(until, Now).IsSuccess.ShouldBeTrue();
+        restaurant.SetOpenSwitch(false);
+        restaurant.SetOpenSwitch(true);
+
+        restaurant.IsOpenAt(Now).ShouldBeFalse();
+        restaurant.OpensNextAfter(Now).ShouldBe(until);
+        restaurant.IsOpenAt(until).ShouldBeTrue();
+    }
+
+    [Fact]
     public void Deleting_twice_keeps_the_first_time()
     {
         var r = New();
