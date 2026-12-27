@@ -28,6 +28,8 @@ public sealed class CustomerProfile : AggregateRoot<Guid>
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
     public DateTimeOffset? AnonymizedAt { get; private set; }
+    public bool OrderBlocked { get; private set; }
+    public DateTimeOffset? OrderBlockedUntil { get; private set; }
 
     public bool IsDeleted => DeletedAt is not null;
 
@@ -46,6 +48,22 @@ public sealed class CustomerProfile : AggregateRoot<Guid>
         Name = trimmed;
         return Result.Success();
     }
+
+    /// <summary>Replaces the order restriction. A block without an expiration requires an explicit unblock.</summary>
+    public Result ChangeOrderBlock(bool blocked, DateTimeOffset? until, DateTimeOffset now)
+    {
+        if (until is not null && (!blocked || until <= now))
+        {
+            return CustomerErrors.InvalidOrderBlockExpiration;
+        }
+
+        OrderBlocked = blocked;
+        OrderBlockedUntil = until;
+        return Result.Success();
+    }
+
+    public bool CanPlaceOrder(DateTimeOffset now)
+        => !IsDeleted && (!OrderBlocked || OrderBlockedUntil <= now);
 
     /// <summary>The city must already be checked as active by the caller.</summary>
     public void MoveTo(Guid cityId) => CityId = cityId;

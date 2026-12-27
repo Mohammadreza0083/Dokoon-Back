@@ -13,6 +13,7 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     public const string SchemaName = "customers";
 
     public DbSet<CustomerProfile> Profiles => Set<CustomerProfile>();
+    public DbSet<CustomerAdminAction> AdminActions => Set<CustomerAdminAction>();
     public DbSet<CustomerSettings> Settings => Set<CustomerSettings>();
     public DbSet<PushDevice> Devices => Set<PushDevice>();
     public DbSet<Address> Addresses => Set<Address>();
