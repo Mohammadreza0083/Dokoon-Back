@@ -165,5 +165,6 @@ public static class DependencyInjection
                 ? new OnboardingPartnerStatusReader(statuses)
                 : new PendingPartnerStatusReader());
         services.AddScoped<IAccessTokenValidator, OpaqueSessionValidator>();
+        services.AddScoped<IAdminBrowserSessionStatus, AdminBrowserSessionStatus>();
     }
 }

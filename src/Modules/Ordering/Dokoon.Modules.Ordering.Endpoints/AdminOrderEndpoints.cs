@@ -43,6 +43,11 @@ internal static class AdminOrderEndpoints
             .Produces<AdminLiveOrders>()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        group.MapGet("/live/stream", AdminOrderStreamEndpoint.StreamAsync)
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminOrderPermissions.Read))
+            .WithSummary("Cookie-authenticated WebSocket of city-scoped live order changes")
+            .ExcludeFromDescription();
+
         group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetAdminOrder(AccessClaims.UserIdOf(user), id), ct)).ToHttpResult(TypedResults.Ok))
             .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminOrderPermissions.Read))

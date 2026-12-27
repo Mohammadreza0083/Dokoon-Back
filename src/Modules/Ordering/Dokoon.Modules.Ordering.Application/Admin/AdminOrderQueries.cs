@@ -1,5 +1,7 @@
-using Dokoon.Modules.Dispatch.Contracts;
+using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Dispatch.Contracts;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.SharedKernel;
 using FluentValidation;
@@ -24,7 +26,8 @@ public sealed record GetAdminOrder(Guid ActorUserId, Guid Id) : IQuery<Result<Ad
 {
     public string Permission => AdminOrderPermissions.Read;
 }
-public sealed record ListLiveAdminOrders(Guid ActorUserId, Guid? CityId) : IQuery<Result<AdminLiveOrders>>, IAdminRequest
+public sealed record ListLiveAdminOrders(Guid ActorUserId, Guid? CityId, Guid? BrowserSessionId = null)
+    : IQuery<Result<AdminLiveOrders>>, IAdminRequest
 {
     public string Permission => AdminOrderPermissions.Read;
 }
@@ -65,6 +68,7 @@ public sealed class ListLiveAdminOrdersValidator : AbstractValidator<ListLiveAdm
     {
         RuleFor(x => x.ActorUserId).NotEmpty();
         RuleFor(x => x.CityId).NotEqual(Guid.Empty);
+        RuleFor(x => x.BrowserSessionId).NotEqual(Guid.Empty);
     }
 }
 public sealed class GetAdminOrderLimitsValidator : AbstractValidator<GetAdminOrderLimits>
@@ -79,7 +83,8 @@ public sealed record AdminOrderPage(int Page, int PageSize, int Total, IReadOnly
 public sealed record AdminLiveOrder(Guid Id, string Number, AdminNamedEntity Restaurant, string Status,
     string FulfillmentType, string? DeliveryProvider, DateTimeOffset StageSince, string PaymentState,
     int Attempts, long Total, bool CourierAssigned, bool CustomerUnreachable, OrderDispatchSearch? Dispatch = null);
-public sealed record AdminLiveOrders(DateTimeOffset ServerTime, IReadOnlyList<AdminLiveOrder> Items);
+public sealed record AdminLiveOrders(DateTimeOffset ServerTime, IReadOnlyList<AdminLiveOrder> Items,
+    [property: JsonIgnore] Guid? AssignedCityId = null);
 public sealed record AdminOrderLimits(int PaymentUnknownMin, int RestaurantMin, int CourierMin, int CustomerMin);
 
 public interface IAdminOrderStore
@@ -92,7 +97,7 @@ public interface IAdminOrderStore
 }
 
 public sealed class AdminOrderQueries(IAdminCityScope scopes, IAdminOrderStore store, AdminOrderPresentation presentation,
-    TimeProvider clock)
+    TimeProvider clock, IAdminBrowserSessionStatus browserSessions)
     : IQueryHandler<ListAdminOrders, Result<AdminOrderPage>>,
       IQueryHandler<GetAdminOrder, Result<AdminOrderDetail>>,
       IQueryHandler<ListLiveAdminOrders, Result<AdminLiveOrders>>,
@@ -101,7 +106,7 @@ public sealed class AdminOrderQueries(IAdminCityScope scopes, IAdminOrderStore s
     public async ValueTask<Result<AdminOrderPage>> Handle(ListAdminOrders request, CancellationToken cancellationToken)
     {
         var scope = await scopes.GetAsync(request.ActorUserId, cancellationToken);
-        if (scope is null || (request.Filter.CityId is { } cityId && !scope.Allows(cityId)))
+        if (scope is null)
         {
             return CommonErrors.Forbidden;
         }
@@ -123,8 +128,14 @@ public sealed class AdminOrderQueries(IAdminCityScope scopes, IAdminOrderStore s
 
     public async ValueTask<Result<AdminLiveOrders>> Handle(ListLiveAdminOrders request, CancellationToken cancellationToken)
     {
+        if (request.BrowserSessionId is { } sessionId
+            && !await browserSessions.IsActiveAsync(request.ActorUserId, sessionId, cancellationToken))
+        {
+            return CommonErrors.Unauthorized;
+        }
+
         var scope = await scopes.GetAsync(request.ActorUserId, cancellationToken);
-        if (scope is null || (request.CityId is { } cityId && !scope.Allows(cityId)))
+        if (scope is null)
         {
             return CommonErrors.Forbidden;
         }
@@ -133,7 +144,7 @@ public sealed class AdminOrderQueries(IAdminCityScope scopes, IAdminOrderStore s
         var now = clock.GetUtcNow();
         var rows = await store.LiveAsync(scope.CityId ?? request.CityId, maxLiveOrders, cancellationToken);
         var items = await presentation.LiveAsync(rows, cancellationToken);
-        return new AdminLiveOrders(now, items);
+        return new AdminLiveOrders(now, items, scope.CityId);
     }
 
     public async ValueTask<Result<AdminOrderLimits>> Handle(GetAdminOrderLimits request, CancellationToken cancellationToken)
