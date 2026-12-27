@@ -226,6 +226,8 @@ public sealed class NativeClientCsrfAttribute : Attribute;
 public sealed partial class CookieCsrfFilter(
     IAntiforgery antiforgery, IConfiguration configuration, ILogger<CookieCsrfFilter> logger) : IEndpointFilter
 {
+    private static readonly Error AdminCsrfInvalid = new("CSRF_INVALID", "The request could not be verified.", ErrorKind.Forbidden);
+
     private enum Authority { None, Session, Refresh, AdminRefresh }
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
@@ -247,7 +249,7 @@ public sealed partial class CookieCsrfFilter(
         }
 
         LogRefused(logger, reason, http.Request.Path.Value);
-        return CommonErrors.Forbidden.ToProblem();
+        return (http.Request.Path.StartsWithSegments("/v1/admin") ? AdminCsrfInvalid : CommonErrors.Forbidden).ToProblem();
     }
 
     private static Authority CookieAuthority(HttpContext context)

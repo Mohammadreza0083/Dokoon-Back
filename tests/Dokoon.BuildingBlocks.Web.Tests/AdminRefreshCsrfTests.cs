@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -42,5 +43,11 @@ public sealed class AdminRefreshCsrfTests
             _ => ValueTask.FromResult<object?>(proceeded));
 
         Equals(result, proceeded).ShouldBe(authorized);
+        if (!authorized)
+        {
+            Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode.ShouldBe(StatusCodes.Status403Forbidden);
+            Assert.IsType<ProblemDetails>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value)
+                .Extensions["code"].ShouldBe("CSRF_INVALID");
+        }
     }
 }
