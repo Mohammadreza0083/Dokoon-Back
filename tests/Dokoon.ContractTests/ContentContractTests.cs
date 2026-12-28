@@ -18,6 +18,18 @@ public sealed class ContentContractTests(ApiStackFixture fx) : IClassFixture<Api
         => ShouldMatch("customer", "AppConfig", JsonNode.Parse(await fx.Api.Client().GetStringAsync("/v1/app/config", Ct))!);
 
     [Fact]
+    public async Task Guest_support_info_matches_the_pinned_customer_response()
+    {
+        using var client = fx.Api.Client();
+        var body = JsonNode.Parse(await client.GetStringAsync("/v1/support/info", Ct))!;
+        ContractDocument.Load("customer").ValidateResponse("/support/info", "get", "200", body).IsValid.ShouldBeTrue();
+        var support = body.AsObject();
+        support.ContainsKey("contacts").ShouldBeTrue();
+        support.ContainsKey("faqs").ShouldBeTrue();
+        support.ContainsKey("socials").ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Doc_types_match_each_contract()
     {
         await using (var context = ContentDbContext.Create(fx.AppConnection))
