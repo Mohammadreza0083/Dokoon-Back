@@ -26,10 +26,6 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
 
             modelBuilder.Entity("Dokoon.Modules.Finance.Domain.FrozenRestaurantStatement", b =>
                 {
-                    b.Property<long>("CourierCommission")
-                        .HasColumnType("bigint")
-                        .HasColumnName("courier_commission");
-
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
@@ -51,6 +47,10 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("commission_rate");
 
+                    b.Property<long>("CourierCommission")
+                        .HasColumnType("bigint")
+                        .HasColumnName("courier_commission");
+
                     b.Property<long>("CourierFees")
                         .HasColumnType("bigint")
                         .HasColumnName("courier_fees");
@@ -58,6 +58,19 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
                     b.Property<long>("DebtCarriedIn")
                         .HasColumnType("bigint")
                         .HasColumnName("debt_carried_in");
+
+                    b.Property<string>("FirstApprovalReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("first_approval_reason");
+
+                    b.Property<DateTimeOffset?>("FirstApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_approved_at");
+
+                    b.Property<Guid?>("FirstApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("first_approved_by");
 
                     b.Property<string>("FreezeReason")
                         .IsRequired()

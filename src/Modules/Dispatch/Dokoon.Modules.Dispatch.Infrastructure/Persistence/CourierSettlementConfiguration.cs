@@ -14,6 +14,9 @@ internal sealed class CourierSettlementConfiguration : IEntityTypeConfiguration<
         builder.Property(row => row.Id).ValueGeneratedNever();
         builder.Property(row => row.ShebaMasked).HasMaxLength(8);
         builder.Property(row => row.PaidAt).IsConcurrencyToken();
+        builder.Property(row => row.FirstApprovedAt).IsConcurrencyToken();
+        builder.Property(row => row.FirstApprovedBy).IsConcurrencyToken();
+        builder.Property(row => row.FirstApprovalReason).HasMaxLength(500);
         builder.Property(row => row.FreezeReason).HasMaxLength(500);
         builder.Property(row => row.ConfirmationReason).HasMaxLength(500);
         builder.HasIndex(row => new { row.BeneficiaryId, row.IsFleet, row.PeriodStart })

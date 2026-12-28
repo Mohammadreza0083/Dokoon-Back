@@ -1,6 +1,8 @@
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Finance.Application;
+using Dokoon.Modules.Finance.Domain;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
@@ -40,7 +42,7 @@ public sealed class CourierStatementAdminTests
         ledger.FreezeAsync(request, ct).Returns(Result<CourierStatementSnapshot>.Success(frozen));
         names.DisplayNamesAsync(Arg.Any<IReadOnlyList<CourierStatementBeneficiary>>(), ct).Returns(
             new Dictionary<CourierStatementBeneficiary, string> { [new(beneficiary, fleet)] = "Partner display name" });
-        var handler = new FreezeCourierStatementHandler(scope, confirmation, names, ledger, new FakeTimeProvider(Now));
+        var handler = new FreezeCourierStatementHandler(scope, confirmation, names, ledger, new FakeTimeProvider(Now), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold));
 
         var result = await handler.Handle(new FreezeCourierStatementCommand(actor, directoryId, fleet, city, Week,
             "Freeze approved week", "fixture confirmation"), ct);
@@ -68,13 +70,14 @@ public sealed class CourierStatementAdminTests
         var ledger = Substitute.For<ICourierStatementLedger>();
         var frozen = new CourierStatementSnapshot(id, beneficiary, true, city, Week, Week.AddDays(6), 95_000, 15_000,
             80_000, 4, Now.AddHours(-2), Now);
+        ledger.FindAsync(id, city, ct).Returns(frozen with { PaidAt = null });
         ledger.ConfirmPaidAsync(id, city, actor, Now, "Bank transfer recorded", ct)
             .Returns(Result<CourierStatementSnapshot>.Success(frozen));
         var names = Substitute.For<ICourierStatementBeneficiaries>();
         names.DisplayNamesAsync(Arg.Any<IReadOnlyList<CourierStatementBeneficiary>>(), ct).Returns(
             new Dictionary<CourierStatementBeneficiary, string>());
         var handler = new FrozenStatementHandler(scope, confirmation, Substitute.For<IFrozenStatementStore>(),
-            Substitute.For<IRestaurantFinanceOrders>(), new FakeTimeProvider(Now), ledger, names);
+            Substitute.For<IRestaurantFinanceOrders>(), new FakeTimeProvider(Now), ledger, names, new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), Substitute.For<IAdminAuditLog>());
 
         var result = await handler.Handle(new ConfirmFrozenStatementPaidCommand(actor, id,
             "Bank transfer recorded", "fixture confirmation"), ct);
@@ -95,7 +98,7 @@ public sealed class CourierStatementAdminTests
         var confirmation = Substitute.For<IAdminRiskConfirmation>();
         var names = Substitute.For<ICourierStatementBeneficiaries>();
         var ledger = Substitute.For<ICourierStatementLedger>();
-        var handler = new FreezeCourierStatementHandler(scope, confirmation, names, ledger, new FakeTimeProvider(Now));
+        var handler = new FreezeCourierStatementHandler(scope, confirmation, names, ledger, new FakeTimeProvider(Now), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold));
 
         var result = await handler.Handle(new FreezeCourierStatementCommand(actor, Ids.New(), true, Ids.New(), Week,
             "Freeze approved week", "fixture confirmation"), ct);
@@ -104,5 +107,41 @@ public sealed class CourierStatementAdminTests
         confirmation.ReceivedCalls().ShouldBeEmpty();
         ledger.ReceivedCalls().ShouldBeEmpty();
         names.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task An_inactive_out_of_scope_or_reactivated_first_approver_cannot_approve_the_payout(bool outOfScope, bool reactivated)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var actor = Ids.New();
+        var first = Ids.New();
+        var city = Ids.New();
+        var scope = Substitute.For<IAdminCityScope>();
+        scope.GetAsync(actor, ct).Returns(new AdminCityScope(city));
+        scope.GetAsync(first, ct).Returns(reactivated ? new AdminCityScope(city) : outOfScope ? new AdminCityScope(Ids.New()) : null);
+        var confirmation = Substitute.For<IAdminRiskConfirmation>();
+        confirmation.VerifyAsync(actor, Arg.Any<string>(), ct).Returns(Result.Success());
+        var statement = FrozenRestaurantStatement.Freeze(Ids.New(), city, "Restaurant", first, Now.AddHours(-1),
+            "Period approved", [new FrozenOrder(Ids.New(), 50_000_000, 0, 50_000_000, 0, 0, 0)], 0);
+        statement.ConfirmPaid(first, "First approval", Now.AddMinutes(-15)).IsSuccess.ShouldBeTrue();
+        var store = Substitute.For<IFrozenStatementStore>();
+        store.FindAsync(statement.Id, city, ct).Returns(statement);
+        var audit = Substitute.For<IAdminAuditLog>();
+        audit.HasAdminStatusChangedSinceAsync(first, Now.AddMinutes(-15), ct).Returns(reactivated);
+        var handler = new FrozenStatementHandler(scope, confirmation, store, Substitute.For<IRestaurantFinanceOrders>(),
+            new FakeTimeProvider(Now), Substitute.For<ICourierStatementLedger>(),
+            Substitute.For<ICourierStatementBeneficiaries>(), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), audit);
+
+        var result = await handler.Handle(new ConfirmFrozenStatementPaidCommand(actor, statement.Id,
+            "Confirm payout", "fixture confirmation"), ct);
+
+        result.Value.Status.ShouldBe("PENDING");
+        result.Value.FirstApprovedBy.ShouldBe(actor);
+        result.Value.RequiresSecondApproval.ShouldBeTrue();
+        await audit.Received(1).WriteAsync(actor, "settlement.payout.requested", statement.Id.ToString("D"), ct);
+        await audit.DidNotReceive().WriteAsync(actor, "settlement.payout.confirmed", statement.Id.ToString("D"), ct);
     }
 }

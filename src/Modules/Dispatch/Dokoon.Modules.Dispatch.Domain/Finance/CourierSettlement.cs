@@ -35,6 +35,9 @@ public sealed class CourierSettlement
     public string? FreezeReason { get; private set; }
     public Guid? PaidBy { get; private set; }
     public string? ConfirmationReason { get; private set; }
+    public Guid? FirstApprovedBy { get; private set; }
+    public DateTimeOffset? FirstApprovedAt { get; private set; }
+    public string? FirstApprovalReason { get; private set; }
 
     public static Result<CourierSettlement> Freeze(Guid beneficiaryId, bool isFleet, Guid cityId, DateOnly start,
         Guid actor, DateTimeOffset now, string reason, IReadOnlyList<CourierStatementLine> lines)
@@ -71,7 +74,8 @@ public sealed class CourierSettlement
         };
     }
 
-    public Result ConfirmPaid(Guid actor, DateTimeOffset now, string reason)
+    public Result ConfirmPaid(Guid actor, DateTimeOffset now, string reason,
+        long threshold = PayoutApproval.DefaultThreshold, Guid? validFirstApprover = null)
     {
         if (FrozenAt is not { } frozen || Amount <= 0)
         {
@@ -85,6 +89,22 @@ public sealed class CourierSettlement
 
         if (PaidAt is null)
         {
+            if (PayoutApproval.RequiresSecond(Amount, threshold, FirstApprovedBy))
+            {
+                if (FirstApprovedBy == actor)
+                {
+                    return PayoutApproval.SecondApproverRequired;
+                }
+
+                if (FirstApprovedBy is null || FirstApprovedBy != validFirstApprover)
+                {
+                    FirstApprovedBy = actor;
+                    FirstApprovedAt = now.ToUniversalTime();
+                    FirstApprovalReason = reason.Trim();
+                    return Result.Success();
+                }
+            }
+
             PaidAt = now.ToUniversalTime();
             PaidBy = actor;
             ConfirmationReason = reason.Trim();
