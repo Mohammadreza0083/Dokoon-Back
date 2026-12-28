@@ -95,6 +95,7 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         var restaurants = rows.TopRated.Concat(rows.Discounted).Concat(rows.New).Select(r => r.Restaurant).ToArray();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, restaurants.Select(r => r.Id), cancellationToken);
         var highlights = await presentation.HighlightsAsync(restaurants, cancellationToken);
+        var tiers = await presentation.CourierFeeTiersAsync(cancellationToken);
         var sections = new List<HomeSectionDto>(3);
         AddSection("top_rated", rows.TopRated);
         AddSection("discounted", rows.Discounted);
@@ -106,7 +107,7 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         {
             if (restaurants.Count > 0)
             {
-                sections.Add(new HomeSectionDto(id, settings.Title(id), restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights)).ToArray()));
+                sections.Add(new HomeSectionDto(id, settings.Title(id), restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers)).ToArray()));
             }
         }
     }
@@ -135,9 +136,10 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         var restaurants = result.Restaurants.Select(r => r.Restaurant).Concat(result.Foods.Select(f => f.Row.Restaurant)).ToArray();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, restaurants.Select(r => r.Id), cancellationToken);
         var highlights = await presentation.HighlightsAsync(restaurants, cancellationToken);
-        return new SearchDto(result.Restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights)).ToArray(),
+        var tiers = await presentation.CourierFeeTiersAsync(cancellationToken);
+        return new SearchDto(result.Restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers)).ToArray(),
             result.Foods.Select(f => new FoodHitDto(CatalogPresentation.Food(f.Row.Food, f.Row.Restaurant.AllowExtras, now),
-                presentation.Card(f.Row.Restaurant, f.DistanceKm, now, saved, highlights))).ToArray());
+                presentation.Card(f.Row.Restaurant, f.DistanceKm, now, saved, highlights, tiers))).ToArray());
     }
 
     public async ValueTask<Result<SearchSuggestionsDto>> Handle(SearchSuggestionsQuery query, CancellationToken cancellationToken)

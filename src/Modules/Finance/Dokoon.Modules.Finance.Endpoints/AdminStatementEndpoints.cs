@@ -29,7 +29,6 @@ internal static class AdminStatementEndpoints
             .Produces<RestaurantDebtPage>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         var group = v1.MapGroup("/admin/settlements")

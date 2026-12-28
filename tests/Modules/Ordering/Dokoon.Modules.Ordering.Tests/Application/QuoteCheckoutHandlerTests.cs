@@ -92,6 +92,19 @@ public sealed class QuoteCheckoutHandlerTests
         quote.Cart.Total.ShouldBe(120_000L);
     }
 
+    [Theory]
+    [InlineData("dokoon", 7_000)]
+    [InlineData("own", 20_000)]
+    public async Task Distance_tiers_replace_the_fee_of_a_dokoon_delivery_only(string courier, long fee)
+    {
+        var query = Arrange();
+        var restaurant = await _catalog.GetForCheckoutAsync(query.Draft.RestaurantId, Ct);
+        _catalog.GetForCheckoutAsync(query.Draft.RestaurantId, Ct)
+            .Returns(restaurant! with { DefaultCourier = courier, CourierFeeTiers = [new(1, 7_000), new(null, 9_000)] });
+
+        (await HandleAsync(query)).Value.Cart.DeliveryFee.ShouldBe(fee);
+    }
+
     [Fact]
     public async Task Quote_omits_the_discount_if_its_state_cannot_be_saved()
     {

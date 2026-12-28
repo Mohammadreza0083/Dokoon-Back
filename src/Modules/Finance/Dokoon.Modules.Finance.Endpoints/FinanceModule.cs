@@ -6,6 +6,7 @@ using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Finance.Application;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Finance.Infrastructure;
 using Dokoon.Modules.Ordering.Contracts;
 using Mediator;
@@ -32,9 +33,15 @@ public sealed class FinanceModule : IModule
             FinanceDbContext.Schema, typeof(FinanceDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<FinanceDbContext>(sp.GetRequiredService<FinanceDbContext>()));
         services.AddScoped<IFrozenStatementStore, FrozenStatementStore>();
-        services.AddOptions<CashDebtOptions>().BindConfiguration("Finance:Debt")
-            .Validate(options => options.DefaultCap is null or >= 0, "The restaurant debt cap must be nonnegative.")
+        services.AddOptions<FinanceDefaults>().BindConfiguration("Finance")
+            .Validate(options => options.DefaultCommissionRate is >= 0 and <= 100, "Finance:DefaultCommissionRate must be between 0 and 100.")
+            .Validate(options => options.Debt.DefaultCap is null or >= 0, "The restaurant debt cap must be nonnegative.")
+            .Validate(options => options.Debt.WarnPercent is >= 1 and <= 100, "Finance:Debt:WarnPercent must be between 1 and 100.")
             .ValidateOnStart();
+        services.AddScoped<FinanceSettingsStore>();
+        services.AddScoped<IFinanceSettingsStore>(sp => sp.GetRequiredService<FinanceSettingsStore>());
+        services.AddScoped<IGlobalFinancePolicy>(sp => sp.GetRequiredService<FinanceSettingsStore>());
+        services.AddScoped<IFaultCostPolicy>(sp => sp.GetRequiredService<FinanceSettingsStore>());
         services.AddScoped<IRestaurantCashDebtGate, RestaurantCashDebtGate>();
         services.AddScoped<RestaurantSettlementReader>();
         services.AddSingleton<IRestaurantInvoiceWriter, RestaurantInvoicePdf>();
@@ -45,6 +52,7 @@ public sealed class FinanceModule : IModule
     {
         AdminStatementEndpoints.Map(v1);
         AdminFinanceExportEndpoints.Map(v1);
+        AdminFinanceSettingsEndpoints.Map(v1);
         v1.MapGet("/admin/dashboard", async (Guid? cityId, ClaimsPrincipal user, ISender sender, CancellationToken ct)
             => (await sender.Send(new GetAdminDashboardQuery(AccessClaims.UserIdOf(user), cityId), ct))
                 .ToHttpResult(TypedResults.Ok))

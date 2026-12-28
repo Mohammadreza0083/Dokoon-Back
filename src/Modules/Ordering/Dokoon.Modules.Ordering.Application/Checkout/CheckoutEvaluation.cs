@@ -64,6 +64,7 @@ public static class CheckoutEvaluation
             }
         }
 
+        restaurant = address is null ? restaurant : restaurant.DeliveringTo(address.Location);
         var unavailableCode = await DeliveryUnavailableAsync(restaurant, address, catalog, areas, ct);
         if (!pickup && !contractDraft && unavailableCode is not null)
         {

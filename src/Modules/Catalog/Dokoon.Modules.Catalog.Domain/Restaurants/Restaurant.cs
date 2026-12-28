@@ -72,6 +72,8 @@ public sealed class Restaurant : AggregateRoot<Guid>
     public long DeliveryFee { get; private set; }
 
     public long MinOrder { get; private set; }
+
+    /// <summary>The creation-time rate. New orders use <see cref="CommissionRateFor"/>, which follows the saved default.</summary>
     public decimal CommissionPercent { get; private set; }
     public decimal? CommissionRateOverride { get; private set; }
     public long? DebtCapOverride { get; private set; }
@@ -281,6 +283,9 @@ public sealed class Restaurant : AggregateRoot<Guid>
         (DeliveryFee, MinOrder) = (deliveryFee, minOrder);
         return Result.Success();
     }
+
+    /// <summary>The restaurant's own rate, or the platform default when it has none.</summary>
+    public decimal CommissionRateFor(decimal platformDefault) => CommissionRateOverride ?? platformDefault;
 
     public Result SetFinanceOverrides(decimal? commissionRate, long? debtCap)
     {

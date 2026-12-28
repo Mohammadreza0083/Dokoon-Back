@@ -22,7 +22,7 @@ public interface IFrozenStatementStore
     Task<IReadOnlyList<FrozenRestaurantStatement>> ListForRestaurantAsync(Guid restaurantId, int take, CancellationToken ct);
     Task<FrozenRestaurantStatement?> FindForRestaurantAsync(Guid restaurantId, Guid id, CancellationToken ct);
     Task<FrozenRestaurantStatement?> FindAsync(Guid id, Guid? cityId, CancellationToken ct);
-    Task<(int Total, IReadOnlyList<FrozenRestaurantStatement> Items)> ListDebtsAsync(Guid? cityId, string? search,
+    Task<(int Total, IReadOnlyList<FrozenRestaurantStatement> Items)> ListDebtsAsync(Guid? cityId, string? search, DebtLevelFilter? level,
         int skip, int take, CancellationToken ct);
     Task<(int Total, IReadOnlyList<FrozenRestaurantStatement> Items)> ListAsync(Guid? cityId, string? status, string? search,
         int skip, int take, CancellationToken ct);
