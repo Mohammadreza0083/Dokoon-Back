@@ -10,6 +10,9 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 
 public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchCityLookup cities) : ICourierStatementLedger
 {
+    // List requests are validated at 100 rows; the spreadsheet export reads its whole bounded set at once.
+    private const int MaximumPageSize = 1_000;
+
     private static readonly TimeZoneInfo Tehran = TimeZoneInfo.FindSystemTimeZoneById(
         OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
 
@@ -103,7 +106,7 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
         };
 
         int count = await query.CountAsync(ct);
-        int size = Math.Clamp(pageSize, 1, 100);
+        int size = Math.Clamp(pageSize, 1, MaximumPageSize);
         int offset = (Math.Clamp(page, 1, 10_000) - 1) * size;
         var rows = await query.OrderByDescending(row => row.PeriodStart).ThenByDescending(row => row.Id)
             .Skip(offset).Take(size).ToArrayAsync(ct);

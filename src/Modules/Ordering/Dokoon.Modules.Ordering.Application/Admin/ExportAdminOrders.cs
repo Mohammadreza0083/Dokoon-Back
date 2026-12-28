@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Exports;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
@@ -49,11 +50,9 @@ public sealed class ExportAdminOrdersHandler(IAdminCityScope scopes, IAdminOrder
 
         var page = await store.ListAsync(scope.CityId ?? request.Filter.CityId,
             request.Filter with { Page = 1, PageSize = MaxExportRows }, cancellationToken);
-        var rows = page.Items.Select(row => new object?[]
-        {
+        var rows = page.Items.Select(row => SpreadsheetCells.Row(
             row.Number, row.CreatedAt, row.Restaurant.Name, row.CustomerPhone, row.Status,
-            row.FulfillmentType, row.DeliveryProvider, row.PayMethod, row.Total,
-        }).ToArray();
+            row.FulfillmentType, row.DeliveryProvider, row.PayMethod, row.Total)).ToArray();
         await audit.WriteAsync(request.ActorUserId, "orders.export_served", "orders", cancellationToken);
         return new AdminOrderExportTable("Orders", Columns, rows, page.Total > MaxExportRows);
     }

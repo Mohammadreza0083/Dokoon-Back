@@ -1,3 +1,7 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Dokoon.Api.IntegrationTests.Payments;
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
@@ -14,6 +18,41 @@ public sealed class CourierStatementLedgerTests(ApiStackFixture fixture) : IClas
     private static readonly DateTimeOffset Completed = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Frozen = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Courier_export_uses_persisted_amounts_and_status_filter()
+    {
+        await using var scope = fixture.Api.Services.CreateAsyncScope();
+        var ordering = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        var dispatch = scope.ServiceProvider.GetRequiredService<DispatchDbContext>();
+        var ledger = scope.ServiceProvider.GetRequiredService<ICourierStatementLedger>();
+        var city = Ids.New();
+        var courier = Ids.New();
+        var actor = Ids.New();
+        var order = OrderInCity("90730111", city);
+        ordering.Orders.Add(order);
+        await ordering.SaveChangesAsync(Ct);
+        dispatch.DeliveryJobs.Add(Delivered(order.Id, courier, null, 12_000, 4_000));
+        await dispatch.SaveChangesAsync(Ct);
+        var frozen = await ledger.FreezeAsync(new CourierStatementFreeze(courier, false, city, PeriodStart, actor, Frozen, "Closed weekly period"), Ct);
+        frozen.IsSuccess.ShouldBeTrue();
+
+        var (signedIn, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fixture, Ct, "payments.manage");
+        using var identity = signedIn;
+        using var host = fixture.CreatePaymentApi(configureServices: services => services.AddSingleton<IAdminCityScope>(new Scope(city)));
+        using var admin = host.Client();
+        admin.DefaultRequestHeaders.Authorization = identity.DefaultRequestHeaders.Authorization;
+        var url = $"/v1/admin/exports/settlements-courier?q={courier}&filters%5Bstatus%5D=";
+        var pending = await admin.GetFromJsonAsync<JsonElement>($"{url}PENDING", Ct);
+        var row = pending.GetProperty("rows").EnumerateArray().ShouldHaveSingleItem();
+        row[1].GetString().ShouldBe("PENDING");
+        row[2].GetInt64().ShouldBe(12_000);
+        row[3].GetInt64().ShouldBe(4_000);
+        row[4].GetInt64().ShouldBe(8_000);
+        row[7].ValueKind.ShouldBe(JsonValueKind.Null);
+        var paid = await admin.GetFromJsonAsync<JsonElement>($"{url}PAID", Ct);
+        paid.GetProperty("rows").GetArrayLength().ShouldBe(0);
+    }
 
     [Fact]
     public async Task Freeze_separates_own_work_from_fleet_work_and_confirms_only_the_requested_city_version()
@@ -99,5 +138,11 @@ public sealed class CourierStatementLedgerTests(ApiStackFixture fixture) : IClas
         job.Advance(DeliveryStage.Handover, [], checklist, "ON_THE_WAY", opened.AddMinutes(50)).IsSuccess.ShouldBeTrue();
         job.Deliver(courier, cash, Completed).IsSuccess.ShouldBeTrue();
         return job;
+    }
+
+    private sealed class Scope(Guid cityId) : IAdminCityScope
+    {
+        public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct)
+            => Task.FromResult<AdminCityScope?>(new AdminCityScope(cityId));
     }
 }

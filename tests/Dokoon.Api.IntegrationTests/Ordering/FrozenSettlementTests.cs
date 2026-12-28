@@ -4,13 +4,78 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dokoon.Api.IntegrationTests.Ordering;
 
 public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
 {
+    [Fact]
+    public async Task Finance_exports_match_scoped_statement_and_commission_reads_and_audit_only_served_tables()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var data = await new OrderingTestData(fx).CheckoutAsync(ct);
+        using var customer = data.Customer;
+        using var manager = data.Manager;
+        await CompleteCashOrderAsync(data, ct);
+        var (signedIn, adminId) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
+        using var identity = signedIn;
+        using var host = fx.CreatePaymentApi(configureServices: services =>
+        {
+            services.AddSingleton<IAdminCityScope>(new Scope(data.Restaurant.CityId));
+            services.AddSingleton<IAdminRiskConfirmation, AuthorizedTestConfirmation>();
+        });
+        using var admin = host.Client();
+        admin.DefaultRequestHeaders.Authorization = identity.DefaultRequestHeaders.Authorization;
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
+        using var frozen = await admin.PostAsJsonAsync($"/v1/admin/settlements/restaurants/{data.Restaurant.Id}/finalize",
+            new { cityId = data.Restaurant.CityId, reason = "Confirm the closed order set", password = "synthetic fixture value" }, ct);
+        frozen.EnsureSuccessStatusCode();
+        var statement = await OrderingTestData.JsonAsync(frozen, ct);
+
+        const string export = "/v1/admin/exports";
+        using var anonymous = host.Client();
+        using var unauthenticated = await anonymous.GetAsync($"{export}/settlements-restaurant", ct);
+        unauthenticated.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using var invalid = await admin.GetAsync($"{export}/commission", ct);
+        invalid.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var restaurant = await admin.GetFromJsonAsync<JsonElement>(
+            $"{export}/settlements-restaurant?cityId={Ids.New()}&q={Uri.EscapeDataString(statement.GetProperty("name").GetString()!)}&filters%5Bstatus%5D=PENDING", ct);
+        restaurant.GetProperty("rows").EnumerateArray().ShouldHaveSingleItem()
+            .EnumerateArray().ElementAt(4).GetInt64().ShouldBe(statement.GetProperty("net").GetInt64());
+        restaurant.GetProperty("rows")[0][7].ValueKind.ShouldBe(JsonValueKind.Null);
+        restaurant.GetProperty("truncated").GetBoolean().ShouldBeFalse();
+
+        var now = DateTime.UtcNow;
+        var from = now.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var to = now.AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var report = await admin.GetFromJsonAsync<JsonElement>(
+            $"/v1/admin/reports/commission?from={from}&to={to}&restaurantId={data.Restaurant.Id}", ct);
+        var commission = await admin.GetFromJsonAsync<JsonElement>(
+            $"{export}/commission?filters%5Bfrom%5D={from}&filters%5Bto%5D={to}&filters%5BrestaurantId%5D={data.Restaurant.Id}", ct);
+        var reportRow = report.GetProperty("rows").EnumerateArray().ShouldHaveSingleItem();
+        var exportRow = commission.GetProperty("rows").EnumerateArray().ShouldHaveSingleItem();
+        exportRow[1].GetInt32().ShouldBe(reportRow.GetProperty("orders").GetInt32());
+        exportRow[2].GetInt64().ShouldBe(reportRow.GetProperty("grossTotal").GetInt64());
+        exportRow[3].GetInt64().ShouldBe(reportRow.GetProperty("commission").GetInt64());
+
+        await using var db = IdentityDbContext.Create(fx.AppConnection);
+        var phone = await db.AdminUsers.Where(row => row.Id == adminId).Select(row => row.Phone).SingleAsync(ct);
+        var userId = await db.Users.Where(row => row.Phone == phone).Select(row => row.Id).SingleAsync(ct);
+        var audits = await db.AuditEntries.AsNoTracking().Where(row => row.ActorId == userId && row.Action == "export.served").ToArrayAsync(ct);
+        audits.Select(row => row.TargetId).Order().ShouldBe(["commission", "settlements-restaurant"]);
+        foreach (var audit in audits)
+        {
+            audit.TargetType.ShouldBe("list");
+            var details = JsonSerializer.Deserialize<JsonElement>(audit.Details!);
+            details.GetProperty("CityId").GetGuid().ShouldBe(data.Restaurant.CityId);
+            details.GetProperty("ReportedRows").GetInt32().ShouldBe(1);
+        }
+    }
+
     [Fact]
     public async Task Restaurant_statement_is_immutable_after_new_orders_and_cannot_be_paid_twice()
     {

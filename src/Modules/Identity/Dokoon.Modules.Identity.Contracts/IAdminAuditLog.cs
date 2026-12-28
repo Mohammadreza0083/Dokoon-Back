@@ -4,6 +4,7 @@ namespace Dokoon.Modules.Identity.Contracts;
 public interface IAdminAuditLog
 {
     Task WriteAsync(Guid adminUserId, string action, string subjectId, CancellationToken ct);
+    Task WriteExportServedAsync(Guid adminUserId, string list, Guid? cityId, int rows, string? remoteIp, CancellationToken ct);
     Task WriteCitySettingsAsync(Guid adminUserId, Guid cityId, AdminCitySettingsAudit change, CancellationToken ct);
 }
 

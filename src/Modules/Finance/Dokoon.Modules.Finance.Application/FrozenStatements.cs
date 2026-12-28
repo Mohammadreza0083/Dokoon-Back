@@ -223,7 +223,7 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         return new FrozenStatementPage(query.Page, query.PageSize, total, rows.Select(row => ToDto(row)).ToArray());
     }
 
-    private static FrozenStatementDto ToDto(FrozenRestaurantStatement statement)
+    internal static FrozenStatementDto ToDto(FrozenRestaurantStatement statement)
         => new(statement.Id, statement.RestaurantId, statement.CityId, "RESTAURANT", statement.Name,
             statement.FrozenAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             statement.PaidAt is not null ? "PAID" : statement.Net < 0 ? "DEBTOR" : "PENDING", statement.OrderCount, statement.GrossTotal,

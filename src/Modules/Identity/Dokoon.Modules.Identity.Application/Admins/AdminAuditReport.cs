@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Dokoon.BuildingBlocks.Application.Exports;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Domain.Admins;
 using Dokoon.SharedKernel;
@@ -19,7 +20,7 @@ public sealed record AdminAuditPage(int Page, int PageSize, int Total, IReadOnly
 public sealed record AdminAuditFacets(IReadOnlyList<AdminAuditActor> Actors, IReadOnlyList<AdminAuditAction> Actions);
 public sealed record AdminAuditExportColumn(string Key, string Label, string Kind);
 public sealed record AdminAuditExport(string Title, IReadOnlyList<AdminAuditExportColumn> Columns,
-    IReadOnlyList<object[]> Rows, bool Truncated);
+    IReadOnlyList<object?[]> Rows, bool Truncated);
 
 public interface IAdminAuditReportStore
 {
@@ -54,6 +55,12 @@ public sealed record RecordAdminExportCommand(Guid ActorUserId, string? List, Gu
 }
 
 public sealed record GetAdminExportScopeQuery(Guid ActorUserId, string? List, Guid? CityId) : IQuery<Result<string>>, IAdminRequest
+{
+    public string? Permission => null;
+}
+
+/// <summary>Any export key without its own endpoint. Lists that exist are served by the module that owns them.</summary>
+public sealed record GetUnsupportedExportQuery(Guid ActorUserId, string? List) : IQuery<Result>, IAdminRequest
 {
     public string? Permission => null;
 }
@@ -118,6 +125,18 @@ public sealed class GetAdminExportScopeQueryValidator : AbstractValidator<GetAdm
     public GetAdminExportScopeQueryValidator() => RuleFor(query => query.ActorUserId).NotEmpty();
 }
 
+public sealed class GetUnsupportedExportQueryValidator : AbstractValidator<GetUnsupportedExportQuery>
+{
+    // The key is deliberately not validated: a malformed key gets the same 404 as an unknown one.
+    public GetUnsupportedExportQueryValidator() => RuleFor(query => query.ActorUserId).NotEmpty();
+}
+
+public sealed class GetUnsupportedExportHandler : IQueryHandler<GetUnsupportedExportQuery, Result>
+{
+    public ValueTask<Result> Handle(GetUnsupportedExportQuery query, CancellationToken cancellationToken)
+        => ValueTask.FromResult<Result>(CommonErrors.NotFound);
+}
+
 public sealed class AdminAuditReportHandler(IAdminAuditReportStore store, IAdminCityScope scopes, IPermissionChecker permissions,
     IAuditLog audit, TimeProvider clock)
     : IQueryHandler<ListAdminAuditQuery, Result<AdminAuditPage>>,
@@ -170,8 +189,8 @@ public sealed class AdminAuditReportHandler(IAdminAuditReportStore store, IAdmin
 
         var (from, until) = Range(command.Filters);
         var page = await store.ListAsync(command.Filters with { Page = 1, PageSize = AuditExportLimit }, from, until, cancellationToken);
-        var rows = page.Items.Select(item => new object[] { item.At, item.Actor.Name, item.ActionLabel ?? item.Action, item.Target, item.Ip })
-            .ToArray();
+        var rows = page.Items.Select(item => SpreadsheetCells.Row(item.At, item.Actor.Name, item.ActionLabel ?? item.Action,
+            item.Target, item.Ip)).ToArray();
         Record(adminId, AdminExportAuditLists.ExportServedAction, "audit", null, rows.Length, command.RemoteIp);
         return new AdminAuditExport("\u06AF\u0632\u0627\u0631\u0634 \u0641\u0639\u0627\u0644\u06CC\u062A", ExportColumns, rows, page.Total > rows.Length);
     }

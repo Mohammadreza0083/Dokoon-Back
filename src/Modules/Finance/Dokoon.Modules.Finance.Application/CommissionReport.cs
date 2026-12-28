@@ -38,9 +38,6 @@ public sealed class GetCommissionReportQueryValidator : AbstractValidator<GetCom
 public sealed class GetCommissionReportHandler(IAdminCityScope scopes,
     ICommissionOrderReads orders) : IQueryHandler<GetCommissionReportQuery, Result<CommissionReportDto>>
 {
-    private static readonly TimeZoneInfo Tehran = TimeZoneInfo.FindSystemTimeZoneById(
-        OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
-
     public async ValueTask<Result<CommissionReportDto>> Handle(GetCommissionReportQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -50,11 +47,23 @@ public sealed class GetCommissionReportHandler(IAdminCityScope scopes,
             return CommonErrors.Forbidden;
         }
 
-        var cityId = scope.CityId ?? query.CityId;
+        return await CommissionReportReader.ReadAsync(orders, query, scope.CityId ?? query.CityId, cancellationToken);
+    }
+}
+
+/// <summary>The one calculation behind both the commission screen and its spreadsheet export.</summary>
+internal static class CommissionReportReader
+{
+    private static readonly TimeZoneInfo Tehran = TimeZoneInfo.FindSystemTimeZoneById(
+        OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
+
+    public static async Task<CommissionReportDto> ReadAsync(ICommissionOrderReads orders, GetCommissionReportQuery query,
+        Guid? cityId, CancellationToken ct)
+    {
         var from = query.From!.Value;
         var to = query.To!.Value;
         var summaries = await orders.SummarizeAsync(cityId, query.RestaurantId, StartOfDay(from),
-            StartOfDay(to.AddDays(1)), cancellationToken);
+            StartOfDay(to.AddDays(1)), ct);
         var rows = summaries.Select(row => new CommissionRowDto(row.Fulfillment == "pickup" ? "PICKUP" : "DELIVERY",
                 row.Fulfillment == "pickup" ? null : row.CourierMode switch
                 {

@@ -44,6 +44,7 @@ public sealed class FinanceModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         AdminStatementEndpoints.Map(v1);
+        AdminFinanceExportEndpoints.Map(v1);
         v1.MapGet("/admin/dashboard", async (Guid? cityId, ClaimsPrincipal user, ISender sender, CancellationToken ct)
             => (await sender.Send(new GetAdminDashboardQuery(AccessClaims.UserIdOf(user), cityId), ct))
                 .ToHttpResult(TypedResults.Ok))

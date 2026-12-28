@@ -61,6 +61,17 @@ internal static class AdminAuditEndpoints
             .Produces<AdminAuditExport>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        // Each exportable list has its own literal route, which routing prefers over this parameter.
+        v1.MapGet("/admin/exports/{list}", async (string list, ClaimsPrincipal principal, ISender sender, CancellationToken ct)
+            => (await sender.Send(new GetUnsupportedExportQuery(AccessClaims.UserIdOf(principal), list), ct))
+                .ToHttpResult(TypedResults.NoContent))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.ActiveAdmin)
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithTags("admin-audit")
+            .WithSummary("Answer 404 for a list that has no export")
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 
     private static async ValueTask<Result<string>> AuthorizeReceiptAsync(EndpointFilterInvocationContext context)

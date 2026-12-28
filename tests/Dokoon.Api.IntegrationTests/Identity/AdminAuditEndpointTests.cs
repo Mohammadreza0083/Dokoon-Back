@@ -65,6 +65,36 @@ public sealed class AdminAuditEndpointTests(ApiStackFixture fx) : IClassFixture<
     }
 
     [Fact]
+    public async Task Unknown_export_lists_are_not_found_and_finance_exports_need_the_finance_permission()
+    {
+        var (signedIn, adminId) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, Ct, AdminPermissions.OrdersView);
+        using var session = signedIn;
+        using var host = fx.CreatePaymentApi(configureServices: services => services.AddSingleton<IAdminCityScope>(new Scope(Ids.New())));
+        using var client = host.Client();
+        using var anonymous = await client.GetAsync("/v1/admin/exports/restaurants", Ct);
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        client.DefaultRequestHeaders.Authorization = session.DefaultRequestHeaders.Authorization;
+
+        foreach (var list in new[] { "restaurants", "customers", "NOT-A-KEY" })
+        {
+            using var unknown = await client.GetAsync($"/v1/admin/exports/{list}", Ct);
+            unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await unknown.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("NOT_FOUND");
+        }
+
+        foreach (var list in new[] { "commission", "settlements-restaurant", "settlements-courier" })
+        {
+            using var denied = await client.GetAsync($"/v1/admin/exports/{list}", Ct);
+            denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
+        using var orders = await client.GetAsync("/v1/admin/exports/orders", Ct);
+        orders.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using var db = IdentityDbContext.Create(fx.AppConnection);
+        (await db.AuditEntries.AsNoTracking().AnyAsync(row => row.ActorId == adminId && row.Action == "export.served", Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task City_admin_cannot_read_audit_and_records_only_own_city_idempotently()
     {
         var (signedIn, adminId) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, Ct, AdminPermissions.AuditView, AdminPermissions.OrdersView);
