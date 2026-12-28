@@ -19,7 +19,6 @@ namespace Dokoon.Api.IntegrationTests.Payments;
 public sealed class BrowserGatewayActionTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
 {
     private const string Route = "/v1/admin/gateways";
-    private const string LegacyRoute = "/v1/admin/payments/gateways";
     private const string ZibalRequest = "/v1/request";
     private const string ZarinpalRequest = "/pg/v4/payment/request.json";
     private const string Reason = "Planned gateway change";
@@ -44,6 +43,7 @@ public sealed class BrowserGatewayActionTests(ApiStackFixture fx) : IClassFixtur
         var failed = await TestAsync(client, draft);
         failed.GetProperty("ok").GetBoolean().ShouldBeFalse();
         failed.GetProperty("message").GetString().ShouldNotBeNullOrWhiteSpace();
+        failed.GetProperty("message").GetString()!.ShouldAllBe(letter => !char.IsAsciiLetter(letter));
         (await ItemAsync(client, draft)).GetProperty("tested").GetBoolean().ShouldBeFalse();
 
         stub.Script(ZarinpalRequest, """{"data":{"code":100,"authority":"A0001"},"errors":[]}""");
@@ -51,6 +51,8 @@ public sealed class BrowserGatewayActionTests(ApiStackFixture fx) : IClassFixtur
         passed.GetProperty("ok").GetBoolean().ShouldBeTrue();
         passed.GetProperty("latencyMs").GetInt32().ShouldBeGreaterThanOrEqualTo(0);
         passed.GetRawText().ShouldNotContain("A0001");
+        passed.GetProperty("message").GetString()!.ShouldAllBe(letter => !char.IsAsciiLetter(letter));
+        stub.Calls.Where(call => call.Path == ZarinpalRequest).ShouldAllBe(call => call.Body.Contains("100000", StringComparison.Ordinal));
         var tested = await ItemAsync(client, draft);
         tested.GetProperty("tested").GetBoolean().ShouldBeTrue();
         tested.GetProperty("status").GetString().ShouldBe("TEST");
@@ -71,9 +73,6 @@ public sealed class BrowserGatewayActionTests(ApiStackFixture fx) : IClassFixtur
             using var last = await ActAsync(client, draft, action, body);
             await OrderingTestData.ErrorAsync(last, HttpStatusCode.Conflict, "LAST_DEFAULT", Ct);
         }
-
-        using var legacyDisable = await client.PatchAsJsonAsync($"{LegacyRoute}/{draft}", new { enabled = false }, Ct);
-        await OrderingTestData.ErrorAsync(legacyDisable, HttpStatusCode.Conflict, "LAST_DEFAULT", Ct);
 
         var payment = await SeedPaymentAsync("zibal");
         using var inFlight = await ActAsync(client, zibal, "archive", Confirm());
@@ -111,12 +110,8 @@ public sealed class BrowserGatewayActionTests(ApiStackFixture fx) : IClassFixtur
 
         using var gone = await client.PostAsync($"{Route}/{zibal}/test", null, Ct);
         gone.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        using var legacyReturn = await client.PostAsJsonAsync(LegacyRoute, new { kind = "zibal", priority = 1 }, Ct);
-        await OrderingTestData.ErrorAsync(legacyReturn, HttpStatusCode.Conflict, "GATEWAY_EXISTS", Ct);
         var restored = await CreateAsync(client, "zibal");
         (await ItemAsync(client, restored)).GetProperty("status").GetString().ShouldBe("TEST");
-        using var legacyDelete = await client.DeleteAsync($"{LegacyRoute}/{restored}", Ct);
-        await OrderingTestData.ErrorAsync(legacyDelete, HttpStatusCode.Conflict, "GATEWAY_ARCHIVE_REQUIRED", Ct);
     }
 
     [Fact]

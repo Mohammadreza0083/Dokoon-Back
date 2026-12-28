@@ -124,15 +124,10 @@ public sealed class FleetPanelHandler(
             return OnboardingErrors.NotFleetManager;
         }
 
-        // Refuse before provisioning: a suspended or full fleet must not create Identity users.
+        // Refuse before provisioning: a suspended fleet must not create Identity users.
         if (fleet.Status != FleetStatus.Active)
         {
             return OnboardingErrors.FleetSuspended;
-        }
-
-        if (await couriers.CountForFleetAsync(fleet.Id, cancellationToken) >= Fleet.MaxDrivers)
-        {
-            return OnboardingErrors.FleetDriverLimit;
         }
 
         var phone = PhoneNumber.Create(command.Input.Phone);
@@ -154,10 +149,7 @@ public sealed class FleetPanelHandler(
         }
 
         var existing = await couriers.FindAsync(user.Value, cancellationToken);
-        // Re-read after provisioning: the pre-check above closed the door before the user was made,
-        // this one keeps the count honest if another manager added a driver in between.
-        var count = await couriers.CountForFleetAsync(fleet.Id, cancellationToken);
-        var driver = fleet.AddDriver(user.Value, command.Input.Name!, vehicle, existing, count, clock.GetUtcNow());
+        var driver = fleet.AddDriver(user.Value, command.Input.Name!, vehicle, existing, clock.GetUtcNow());
         if (driver.IsFailure)
         {
             return driver.Error;

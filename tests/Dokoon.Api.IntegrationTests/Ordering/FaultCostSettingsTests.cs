@@ -5,6 +5,7 @@ using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Finance.Infrastructure;
+using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,6 +85,9 @@ public sealed class FaultCostSettingsTests(ApiStackFixture fixture) : IClassFixt
             rows.ShouldAllBe(row => row.Section == "fault-costs" && row.Reason == "Verify audited fault costs"
                 && !row.ToString().Contains(password, StringComparison.Ordinal));
             rows[1].BeforeJson.ShouldContain("15.5");
+            // The activity screen gets one row per saved change; the replay adds none.
+            (await services.ServiceProvider.GetRequiredService<IdentityDbContext>().AuditEntries.AsNoTracking()
+                .CountAsync(row => row.Action == "finance.fault-costs.updated" && row.TargetId == "global", Ct)).ShouldBe(2);
         }
 
         scope.CityId = Ids.New();

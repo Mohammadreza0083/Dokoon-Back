@@ -38,7 +38,7 @@ public sealed class OrderingModule : IModule
             OrderingDbContext.SchemaName,
             typeof(OrderingDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(Name, (sp, _) => new EfUnitOfWork<OrderingDbContext>(sp.GetRequiredService<OrderingDbContext>()));
-        services.AddSingleton<IRouteEstimator, RouteEstimator>();
+        services.AddScoped<IRouteEstimator, RouteEstimator>();
         services.AddScoped<IPaymentAvailability, PaymentAvailability>();
         services.AddScoped<OrderHistoryReader>();
         services.AddScoped<IAdminCustomerOrders, AdminCustomerOrderReader>();

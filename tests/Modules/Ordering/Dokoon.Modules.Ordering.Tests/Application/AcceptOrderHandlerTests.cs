@@ -24,7 +24,7 @@ public sealed class AcceptOrderHandlerTests
         _catalog.RestaurantOfManagerAsync(command.ManagerId, Ct).Returns(restaurantId);
         _orders.GetOwnedAsync(command.OrderId, restaurantId, Ct)
             .Returns(new RestaurantOrderForAcceptance(command.OrderId, OrderStatus.Placed, start, end, Now.AddMinutes(1)));
-        _routes.EstimateMinutes(start, end).Returns(13);
+        _routes.EstimateMinutesAsync(start, end, Ct).Returns(13);
         _orders.AcceptAsync(command.OrderId, restaurantId, 27, 13, Now, Ct).Returns(Result.Success());
 
         var accepted = (await new AcceptOrderHandler(_catalog, _orders, _routes, new FakeTimeProvider(Now))
@@ -34,7 +34,7 @@ public sealed class AcceptOrderHandlerTests
         accepted.Status.ShouldBe(OrderStatus.Preparing);
         accepted.EtaMin.ShouldBe(40);
         accepted.EtaMax.ShouldBe(50);
-        _routes.Received(1).EstimateMinutes(start, end);
+        await _routes.Received(1).EstimateMinutesAsync(start, end, Ct);
         await _orders.Received(1).AcceptAsync(command.OrderId, restaurantId, 27, 13, Now, Ct);
     }
 }

@@ -8,83 +8,6 @@ servers:
 security:
   - bearerAuth: []
 paths:
-  /admin/payments/gateways:
-    get:
-      operationId: listPaymentGateways
-      summary: List gateways ordered by ascending priority
-      responses:
-        '200':
-          description: Gateway settings without merchant credentials
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Gateway' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '429': { $ref: '#/components/responses/RateLimited' }
-    post:
-      operationId: addPaymentGateway
-      summary: Create a disabled gateway
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [kind, priority]
-              properties:
-                kind: { $ref: '#/components/schemas/GatewayKind' }
-                priority: { $ref: '#/components/schemas/Priority' }
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Gateway' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: GATEWAY_EXISTS }
-        '422': { description: GATEWAY_KIND_UNKNOWN or invalid input }
-        '429': { $ref: '#/components/responses/RateLimited' }
-  /admin/payments/gateways/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    patch:
-      operationId: updatePaymentGateway
-      summary: Update enabled state or priority
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                enabled: { type: boolean }
-                priority: { $ref: '#/components/schemas/Priority' }
-      responses:
-        '200':
-          description: Updated
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Gateway' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '422': { description: GATEWAY_NOT_CONFIGURED or invalid input }
-        '429': { $ref: '#/components/responses/RateLimited' }
-    delete:
-      operationId: deletePaymentGateway
-      summary: Delete a disabled gateway
-      responses:
-        '204': { description: Deleted }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: GATEWAY_ENABLED }
-        '429': { $ref: '#/components/responses/RateLimited' }
   /admin/payments/refunds:
     get:
       operationId: listRefunds
@@ -157,18 +80,6 @@ components:
     NotFound: { description: Resource not found }
     RateLimited: { description: Rate limit exceeded }
   schemas:
-    GatewayKind: { type: string, enum: [zibal, zarinpal] }
-    Priority: { type: integer, minimum: 0, maximum: 100 }
-    Gateway:
-      type: object
-      required: [id, kind, enabled, priority, configured, supportsRefund]
-      properties:
-        id: { type: string, format: uuid }
-        kind: { $ref: '#/components/schemas/GatewayKind' }
-        enabled: { type: boolean }
-        priority: { $ref: '#/components/schemas/Priority' }
-        configured: { type: boolean }
-        supportsRefund: { type: boolean }
     RefundStatus: { type: string, enum: [pending, manual_required, succeeded, failed] }
     Refund:
       type: object

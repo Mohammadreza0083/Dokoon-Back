@@ -54,7 +54,7 @@ public sealed class CourierStatusEndpointTests(ApiStackFixture fx) : IClassFixtu
         var userId = await new CatalogTestData(fx).UserIdOfAsync(phone, Ct);
         var now = Clock.GetUtcNow();
         var fleet = Fleet.Create("Test Fleet", FleetType.Taxi, Ids.New(), now).Value;
-        var driver = fleet.AddDriver(userId, "Test Driver", VehicleType.Car, null, 0, now).Value;
+        var driver = fleet.AddDriver(userId, "Test Driver", VehicleType.Car, null, now).Value;
         await using var onboarding = OnboardingDbContext.Create(fx.AppConnection);
         onboarding.Fleets.Add(fleet);
         onboarding.Couriers.Add(driver);
@@ -225,7 +225,7 @@ public sealed class CourierStatusEndpointTests(ApiStackFixture fx) : IClassFixtu
         var userId = await new CatalogTestData(fx).UserIdOfAsync(phone, Ct);
         var now = Clock.GetUtcNow();
         var registration = new IndependentCourierRegistration("Test Courier", NationalId.Create("1234567891").Value,
-            "AB-12", VehicleType.Motorcycle, Sheba.Create(OnboardingTestData.ValidSheba).Value);
+            "12345678", VehicleType.Motorcycle, Sheba.Create(OnboardingTestData.ValidSheba).Value);
         var courier = Courier.RegisterIndependent(userId, registration, now).Value;
         if (approved)
         {

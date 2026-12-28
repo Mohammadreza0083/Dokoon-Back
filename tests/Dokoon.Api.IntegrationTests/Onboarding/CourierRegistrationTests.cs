@@ -19,7 +19,7 @@ public sealed class CourierRegistrationTests(ApiStackFixture fx) : IClassFixture
     public async Task A_new_courier_can_register_and_upload_one_of_four_required_documents()
     {
         const string nationalId = "1234567891";
-        const string plate = "AB-12";
+        const string plate = "12345678";
         var docs = await _data.CourierDocTypesAsync(Ct);
         var phone = ApiStackFixture.NewPhone();
         var (courier, signedIn) = await _data.CourierSignInAsync(phone, Ct);

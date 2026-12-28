@@ -44,8 +44,6 @@ public sealed record QuoteCheckoutQuery(Guid UserId, CheckoutDraft Draft) : IQue
 
 public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckoutQuery>
 {
-    public const int MaxLines = 30;
-    public const int MaxQuantity = 20;
     public const int MaxNoteLength = 300;
 
     public QuoteCheckoutQueryValidator()
@@ -65,11 +63,11 @@ public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckou
             RuleFor(query => query.Draft.AddressId).NotEmpty()
                 .When(query => query.Draft.SelectedFulfillment != Domain.Orders.Order.Pickup)
                 .WithMessage("addressId is required for delivery.");
-            RuleFor(query => query.Draft.Lines).Must(lines => lines is { Count: >= 1 and <= MaxLines });
+            RuleFor(query => query.Draft.Lines).Must(lines => lines is { Count: >= 1 });
             RuleForEach(query => query.Draft.Lines).ChildRules(line =>
             {
                 line.RuleFor(l => l.FoodId).NotEmpty();
-                line.RuleFor(l => l.Qty).InclusiveBetween(1, MaxQuantity);
+                line.RuleFor(l => l.Qty).GreaterThan(0);
             });
             RuleFor(query => query.Draft.PayMethod).Must(method => method is "cash" or "online");
             RuleFor(query => query.Draft.Note).MaximumLength(MaxNoteLength);

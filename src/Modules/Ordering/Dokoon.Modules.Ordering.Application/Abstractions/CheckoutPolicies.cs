@@ -21,5 +21,5 @@ public interface IAcceptDeadlinePolicy
 
 public interface IRouteEstimator
 {
-    int EstimateMinutes(GeoPoint from, GeoPoint to);
+    Task<int> EstimateMinutesAsync(GeoPoint from, GeoPoint to, CancellationToken ct);
 }

@@ -227,7 +227,7 @@ public sealed class AdminShebaRequestTests(ApiStackFixture fx) : IClassFixture<A
             (client, _) = await new OnboardingTestData(fx).CourierSignInAsync(phone, Ct);
             userId = await catalog.UserIdOfAsync(phone, Ct);
             var courier = Courier.RegisterIndependent(userId, new IndependentCourierRegistration("Test Courier",
-                NationalId.Create("1234567891").Value, "AB-12", VehicleType.Car, Sheba.Create(OnboardingTestData.ValidSheba).Value), now).Value;
+                NationalId.Create("1234567891").Value, "12\u062834567", VehicleType.Car, Sheba.Create(OnboardingTestData.ValidSheba).Value), now).Value;
             courier.Approve(now).IsSuccess.ShouldBeTrue();
             context.Couriers.Add(courier);
         }

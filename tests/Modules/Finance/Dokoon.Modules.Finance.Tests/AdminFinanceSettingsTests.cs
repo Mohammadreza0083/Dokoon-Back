@@ -2,6 +2,7 @@ using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Finance.Application;
 using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Finance.Domain;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.Extensions.Time.Testing;
 
@@ -57,13 +58,14 @@ public sealed class AdminFinanceSettingsTests
     [Fact]
     public async Task Omitted_tiers_keep_the_saved_ones_and_the_change_is_recorded_with_its_reason()
     {
-        var (handler, store) = Handler(cityId: null, Result.Success());
+        var (handler, store, audit) = Handler(cityId: null, Result.Success());
 
         var result = await handler.Handle(new UpdateAdminFinanceSettings(Actor,
             Valid with { CourierFeeTiers = null, Reason = "  Valid settings change " }, "127.0.0.1"), TestContext.Current.CancellationToken);
 
         result.Value.CourierFeeTiers.ShouldBe(Saved.CourierFeeTiers);
         store.Received(1).Append(Saved, result.Value, new SettingsChange(Actor, Now, "Valid settings change", "127.0.0.1"));
+        await audit.Received(1).WriteAsync(Actor, "finance.settings.updated", "global", Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -71,12 +73,13 @@ public sealed class AdminFinanceSettingsTests
     [InlineData(false)]
     public async Task A_city_admin_or_a_wrong_password_changes_nothing(bool cityAdmin)
     {
-        var (handler, store) = Handler(cityAdmin ? Ids.New() : null, Result.Failure(AdminActionErrors.InvalidPassword));
+        var (handler, store, audit) = Handler(cityAdmin ? Ids.New() : null, Result.Failure(AdminActionErrors.InvalidPassword));
 
         var result = await handler.Handle(new UpdateAdminFinanceSettings(Actor, Valid, null), TestContext.Current.CancellationToken);
 
         result.Error.Code.ShouldBe(cityAdmin ? "FORBIDDEN_ROLE" : AdminActionErrors.InvalidPassword.Code);
         store.DidNotReceiveWithAnyArgs().Append(default(GlobalFinancePolicy)!, default!, default!);
+        await audit.DidNotReceiveWithAnyArgs().WriteAsync(default, default!, default!, default);
     }
 
     [Fact]
@@ -103,7 +106,7 @@ public sealed class AdminFinanceSettingsTests
     public void The_debt_level_follows_the_cap_and_the_warning_percent(long outstanding, long? cap, string level)
         => CashDebtLimit.LevelOf(outstanding, cap, 80).ShouldBe(level);
 
-    private static (AdminFinanceSettingsHandler Handler, IFinanceSettingsStore Store) Handler(Guid? cityId, Result confirmed)
+    private static (AdminFinanceSettingsHandler Handler, IFinanceSettingsStore Store, IAdminAuditLog Audit) Handler(Guid? cityId, Result confirmed)
     {
         var scopes = Substitute.For<IAdminCityScope>();
         scopes.GetAsync(Actor, Arg.Any<CancellationToken>()).Returns(new AdminCityScope(cityId));
@@ -112,6 +115,7 @@ public sealed class AdminFinanceSettingsTests
         var policy = Substitute.For<IGlobalFinancePolicy>();
         policy.ReadAsync(Arg.Any<CancellationToken>()).Returns(Saved);
         var store = Substitute.For<IFinanceSettingsStore>();
-        return (new AdminFinanceSettingsHandler(scopes, confirmation, policy, store, new FakeTimeProvider(Now)), store);
+        var audit = Substitute.For<IAdminAuditLog>();
+        return (new AdminFinanceSettingsHandler(scopes, confirmation, policy, store, audit, new FakeTimeProvider(Now)), store, audit);
     }
 }

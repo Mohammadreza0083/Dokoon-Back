@@ -7,14 +7,20 @@ public sealed class PlaceOrderValidationTests
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
-    [InlineData(30, true)]
-    [InlineData(31, false)]
-    public void Line_count_must_be_between_1_and_30(int count, bool valid)
+    [InlineData(200, true)]
+    public void A_cart_needs_a_line_and_has_no_upper_limit(int count, bool valid)
     {
         var lines = Enumerable.Range(0, count).Select(_ => new CheckoutLine(Ids.New(), 1, [])).ToArray();
 
         IsValid(ValidDraft() with { Lines = lines }).ShouldBe(valid);
     }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(500, true)]
+    public void Quantity_only_has_to_be_positive(int quantity, bool valid)
+        => IsValid(ValidDraft() with { Lines = [new CheckoutLine(Ids.New(), quantity, [])] }).ShouldBe(valid);
 
     [Theory]
     [InlineData("cash", true)]

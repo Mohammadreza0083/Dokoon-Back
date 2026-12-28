@@ -276,7 +276,7 @@ internal sealed class DispatchOfferTestData(ApiStackFixture fx)
         var (client, _) = await new OnboardingTestData(fx).CourierSignInAsync(phone, Ct);
         var userId = await new CatalogTestData(fx).UserIdOfAsync(phone, Ct);
         var now = TimeProvider.System.GetUtcNow();
-        var registration = new IndependentCourierRegistration(CourierName, NationalId.Create("1234567891").Value, "AB-12",
+        var registration = new IndependentCourierRegistration(CourierName, NationalId.Create("1234567891").Value, "12345678",
             VehicleType.Motorcycle, Sheba.Create(OnboardingTestData.ValidSheba).Value);
         var courier = Courier.RegisterIndependent(userId, registration, now).Value;
         courier.Approve(now).IsSuccess.ShouldBeTrue();

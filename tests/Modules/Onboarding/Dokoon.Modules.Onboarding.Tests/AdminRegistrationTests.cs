@@ -186,7 +186,7 @@ public sealed class AdminRegistrationTests
     }
 
     private static Courier PendingCourier(DateTimeOffset now) => Courier.RegisterIndependent(Ids.New(),
-        new IndependentCourierRegistration("Test courier", NationalId.Create("1234567891").Value, "AB-1234", VehicleType.Car,
+        new IndependentCourierRegistration("Test courier", NationalId.Create("1234567891").Value, "12\u062834567", VehicleType.Car,
             Sheba.Create("IR890000000000000012344567").Value), now).Value;
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

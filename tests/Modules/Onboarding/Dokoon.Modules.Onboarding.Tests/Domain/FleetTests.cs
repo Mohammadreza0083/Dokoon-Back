@@ -12,7 +12,7 @@ public sealed class FleetTests
         var fleet = NewFleet();
         var user = Ids.New();
 
-        var driver = fleet.AddDriver(user, "Test Driver", VehicleType.Car, null, 499, Now).Value;
+        var driver = fleet.AddDriver(user, "Test Driver", VehicleType.Car, null, Now).Value;
 
         (driver.UserId, driver.FleetId, driver.VehicleType, driver.Status, driver.IsActiveInFleet)
             .ShouldBe((user, (Guid?)fleet.Id, VehicleType.Car, CourierStatus.Approved, true));
@@ -28,9 +28,9 @@ public sealed class FleetTests
     {
         var fleet = NewFleet();
         var original = otherFleet ? NewFleet("Different Private Fleet") : fleet;
-        var driver = original.AddDriver(Ids.New(), "Test Driver", VehicleType.Car, null, 0, Now).Value;
+        var driver = original.AddDriver(Ids.New(), "Test Driver", VehicleType.Car, null, Now).Value;
 
-        var result = fleet.AddDriver(driver.UserId, "Test Driver", VehicleType.Car, driver, 1, Now);
+        var result = fleet.AddDriver(driver.UserId, "Test Driver", VehicleType.Car, driver, Now);
 
         result.Error.Code.ShouldBe(error);
         result.Error.Message.ShouldNotContain("Different Private Fleet");
@@ -42,7 +42,7 @@ public sealed class FleetTests
         var fleet = NewFleet();
         var driver = IndependentCourier();
 
-        fleet.AddDriver(driver.UserId, "Test Driver", VehicleType.Car, driver, 0, Now).Error.Code.ShouldBe("PHONE_IS_INDEPENDENT_COURIER");
+        fleet.AddDriver(driver.UserId, "Test Driver", VehicleType.Car, driver, Now).Error.Code.ShouldBe("PHONE_IS_INDEPENDENT_COURIER");
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public sealed class FleetTests
         var courier = IndependentCourier();
         courier.Reject("Incomplete registration", Now).IsSuccess.ShouldBeTrue();
 
-        var driver = fleet.AddDriver(courier.UserId, "Test Driver", VehicleType.Car, courier, 0, Now).Value;
+        var driver = fleet.AddDriver(courier.UserId, "Test Driver", VehicleType.Car, courier, Now).Value;
 
         driver.UserId.ShouldBe(courier.UserId);
         driver.FleetId.ShouldBe(fleet.Id);
@@ -66,22 +66,12 @@ public sealed class FleetTests
         var fleet = NewFleet();
         fleet.Suspend();
 
-        fleet.AddDriver(Ids.New(), "Test Driver", VehicleType.Car, null, 0, Now).Error.Code.ShouldBe("FLEET_SUSPENDED");
-    }
-
-    [Fact]
-    public void A_fleet_with_500_drivers_cannot_add_another()
-    {
-        var result = NewFleet().AddDriver(Ids.New(), "Test Driver", VehicleType.Car, null, 500, Now);
-
-        result.IsFailure.ShouldBeTrue();
-        result.Error.Kind.ShouldBe(ErrorKind.Conflict);
-        result.Error.Code.ShouldBe("FLEET_DRIVER_LIMIT");
+        fleet.AddDriver(Ids.New(), "Test Driver", VehicleType.Car, null, Now).Error.Code.ShouldBe("FLEET_SUSPENDED");
     }
 
     private static Courier IndependentCourier()
         => Courier.RegisterIndependent(Ids.New(), new IndependentCourierRegistration("Test Driver",
-            NationalId.Create("1234567891").Value, "AB-12", VehicleType.Car,
+            NationalId.Create("1234567891").Value, "12\u062834567", VehicleType.Car,
             Sheba.Create("IR890000000000000012344567").Value), Now).Value;
 
     private static Fleet NewFleet(string name = "Test Fleet") => Fleet.Create(name, FleetType.Taxi, Ids.New(), Now).Value;

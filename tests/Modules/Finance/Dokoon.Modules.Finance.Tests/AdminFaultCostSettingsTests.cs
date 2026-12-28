@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Finance.Application;
 using Dokoon.Modules.Finance.Contracts;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.Extensions.Time.Testing;
 
@@ -46,7 +47,8 @@ public sealed class AdminFaultCostSettingsTests
         var finance = Substitute.For<IGlobalFinancePolicy>();
         finance.ReadAsync(Arg.Any<CancellationToken>()).Returns(new GlobalFinancePolicy(12, null, 80, null, []));
         var store = Substitute.For<IFinanceSettingsStore>();
-        var handler = new AdminFaultCostSettingsHandler(scopes, confirmation, faultCosts, finance, store, new FakeTimeProvider(Now));
+        var audit = Substitute.For<IAdminAuditLog>();
+        var handler = new AdminFaultCostSettingsHandler(scopes, confirmation, faultCosts, finance, store, audit, new FakeTimeProvider(Now));
 
         var result = await handler.Handle(new UpdateAdminFaultCostSettings(Actor,
             new FaultCostSettingsInput(15, "  Valid settings change ", "secret-value"), "127.0.0.1"), TestContext.Current.CancellationToken);
@@ -56,11 +58,13 @@ public sealed class AdminFaultCostSettingsTests
             result.Value.ShouldBe(new FaultCostSettings(15, 12));
             store.Received(1).Append(new FaultCostPolicy(null), new FaultCostPolicy(15),
                 new SettingsChange(Actor, Now, "Valid settings change", "127.0.0.1"));
+            await audit.Received(1).WriteAsync(Actor, "finance.fault-costs.updated", "global", Arg.Any<CancellationToken>());
         }
         else
         {
             result.Error.Code.ShouldBe(error);
             store.DidNotReceiveWithAnyArgs().Append(default(FaultCostPolicy)!, default!, default!);
+            await audit.DidNotReceiveWithAnyArgs().WriteAsync(default, default!, default!, default);
         }
     }
 }

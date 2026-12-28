@@ -26,6 +26,4 @@ public sealed class GatewaySettingsStore(PaymentsDbContext db) : IGatewaySetting
         => db.GatewaySettings.AnyAsync(setting => setting.Kind == kind, ct);
 
     public void Add(PaymentGatewaySetting setting) => db.GatewaySettings.Add(setting);
-
-    public void Remove(PaymentGatewaySetting setting) => db.GatewaySettings.Remove(setting);
 }

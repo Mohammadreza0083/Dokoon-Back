@@ -57,7 +57,7 @@ public sealed class ShebaChangeRequestTests
         var user = Ids.New();
         var courier = Courier.RegisterIndependent(user,
             new IndependentCourierRegistration("Test Courier", NationalId.Create("1234567891").Value,
-                "AB-12", VehicleType.Car, Sheba.Create(Current).Value), Now).Value;
+                "12\u062834567", VehicleType.Car, Sheba.Create(Current).Value), Now).Value;
         courier.Approve(Now).IsSuccess.ShouldBeTrue();
         var request = ShebaChangeRequest.Request(user, DocumentOwner.Courier, Current, NewAccount, false, Now).Value;
 

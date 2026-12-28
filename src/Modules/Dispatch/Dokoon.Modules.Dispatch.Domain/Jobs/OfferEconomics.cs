@@ -11,7 +11,7 @@ public static class OfferEconomics
         return Math.Min(o.InitialRadiusKm + (effective - 1) * o.RadiusStepKm, o.MaxRadiusKm);
     }
 
-    /// <summary>A rough ETA: the combined distance at 25 km/h plus congestion, floored at five minutes.</summary>
+    /// <summary>A rough ETA: the combined distance at 20 km/h with a road factor, floored at five minutes.</summary>
     public static int Minutes(double kmToRest, double km)
-        => Math.Max(5, (int)Math.Ceiling((kmToRest + km) * 1.3 / 25 * 60));
+        => Math.Max(5, (int)Math.Ceiling((kmToRest + km) * 1.3 / 20 * 60));
 }
