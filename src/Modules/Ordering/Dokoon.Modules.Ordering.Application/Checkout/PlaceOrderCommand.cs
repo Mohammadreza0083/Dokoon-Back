@@ -222,7 +222,8 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
             quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, quote.Cart.Discount, quote.Cart.Total,
             value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline, command.Draft.PayMethod,
             Fulfillment: command.Draft.SelectedFulfillment, PaymentDeadline: paymentDeadline,
-            PromoId: reservedPromo?.PromoId, PromoCode: reservedPromo?.NormalizedCode, OrderId: orderId, CourierMode: courierMode);
+            PromoId: reservedPromo?.PromoId, PromoCode: reservedPromo?.NormalizedCode, OrderId: orderId, CourierMode: courierMode,
+            CourierCommissionRate: value.Restaurant.CourierCommissionRate);
         var id = await orders.AddAsync(placement, cancellationToken);
         await orders.SaveAsync(cancellationToken);
         if (!online)

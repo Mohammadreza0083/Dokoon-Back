@@ -26,6 +26,10 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
 
             modelBuilder.Entity("Dokoon.Modules.Finance.Domain.FrozenRestaurantStatement", b =>
                 {
+                    b.Property<long>("CourierCommission")
+                        .HasColumnType("bigint")
+                        .HasColumnName("courier_commission");
+
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");

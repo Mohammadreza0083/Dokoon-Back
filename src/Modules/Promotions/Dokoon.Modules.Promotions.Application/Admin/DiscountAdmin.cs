@@ -154,7 +154,7 @@ public sealed class DiscountAdminHandler(IAdminCityScope scopes, IAdminDiscountC
         var discount = PromoCode.ComputeDiscount(Kind(input.Type), input.Value!.Value, input.Cap, items);
         var dokoonCost = input.Payer == "DOKOON" ? discount : 0;
         var gross = items + fee - discount + dokoonCost;
-        var commission = (long)decimal.Floor(gross * defaultRate / 100);
+        var commission = FinanceCommission.Amount(gross - fee, defaultRate);
         return new DiscountPreview(items, fee, discount, items + fee - discount, defaultRate, commission, gross - commission, dokoonCost);
     }
 

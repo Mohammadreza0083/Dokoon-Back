@@ -14,7 +14,7 @@ public sealed record OfferDto(Guid Id, string Rest, string FromArea, string ToAr
 
 public sealed class ListOffersQueryHandler(
     IDeliveryJobStore jobs, ICourierPresenceStore presence, IOrderDispatchInfo orders, ICurrentUser currentUser,
-    TimeProvider clock) : IQueryHandler<ListOffersQuery, Result<IReadOnlyList<OfferDto>>>
+    TimeProvider clock, ICourierEarningPolicy earnings) : IQueryHandler<ListOffersQuery, Result<IReadOnlyList<OfferDto>>>
 {
     public async ValueTask<Result<IReadOnlyList<OfferDto>>> Handle(ListOffersQuery request, CancellationToken cancellationToken)
     {
@@ -22,6 +22,7 @@ public sealed class ListOffersQueryHandler(
         var courier = await presence.GetAsync(currentUser.UserId, cancellationToken);
         var offers = await jobs.ListPendingForCourierAsync(currentUser.UserId, now, cancellationToken);
         var result = new List<OfferDto>(offers.Count);
+        var rate = offers.Count == 0 ? 0m : await earnings.RateForAsync(currentUser.UserId, cancellationToken);
         foreach (var offer in offers)
         {
             if (offer.Job is not { } job)
@@ -32,7 +33,7 @@ public sealed class ListOffersQueryHandler(
             var order = await orders.GetAsync(job.OrderId, cancellationToken);
             if (order is not null)
             {
-                result.Add(offer.ToOffer(job, order, courier?.Location));
+                result.Add(offer.ToOffer(job, order, courier?.Location, rate));
             }
         }
 

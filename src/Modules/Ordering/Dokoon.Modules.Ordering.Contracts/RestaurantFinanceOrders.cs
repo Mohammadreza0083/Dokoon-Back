@@ -4,12 +4,12 @@ public sealed record FinanceOrderLine(string Name, int Quantity);
 
 public sealed record FinanceOrder(DateTimeOffset DeliveredAt, DateTimeOffset? AcceptedAt, DateTimeOffset? ReadyAt,
     long ItemsTotal, long DeliveryFee, long CustomerPays, decimal CommissionRate, bool IsCash, long CashHeldByRestaurant,
-    bool DokoonCourier, IReadOnlyList<FinanceOrderLine> Lines, Guid OrderId = default, Guid CityId = default, string RestaurantName = "");
+    bool DokoonCourier, IReadOnlyList<FinanceOrderLine> Lines, Guid OrderId = default, Guid CityId = default, string RestaurantName = "", decimal? CourierCommissionRate = null);
 
 /// <summary>Orders with identical financial inputs aggregated without changing per-order rounding.</summary>
 public sealed record FinanceDebtAccrual(Guid RestaurantId, Guid CityId, string RestaurantName, DateTimeOffset LastDeliveredAt,
     long ItemsTotal, long DeliveryFee, long CustomerPays, decimal CommissionRate, bool IsCash, long CashHeldByRestaurant,
-    bool DokoonCourier, long Count);
+    bool DokoonCourier, long Count, decimal? CourierCommissionRate = null);
 
 /// <summary>Delivered orders within an owned restaurant and UTC range, without customer data.</summary>
 public interface IRestaurantFinanceOrders

@@ -177,6 +177,16 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Dokoon.Modules.Onboarding.Domain.Fleet", b =>
                 {
+                    b.Property<decimal?>("CommissionRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("commission_rate");
+
+                    b.Property<string>("CommissionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("commission_reason");
+
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");

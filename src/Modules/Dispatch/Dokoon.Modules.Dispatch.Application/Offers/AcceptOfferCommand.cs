@@ -30,7 +30,7 @@ public sealed class AcceptOfferCommandHandler(
     ICourierNotifier notifier,
     IOrderDispatchInfo orders,
     ICurrentUser currentUser,
-    TimeProvider clock) : ICommandHandler<AcceptOfferCommand, Result<ActiveOrderDto>>
+    TimeProvider clock, ICourierEarningPolicy earnings) : ICommandHandler<AcceptOfferCommand, Result<ActiveOrderDto>>
 {
     public async ValueTask<Result<ActiveOrderDto>> Handle(AcceptOfferCommand request, CancellationToken cancellationToken)
     {
@@ -74,6 +74,7 @@ public sealed class AcceptOfferCommandHandler(
         row.Occupy(job.Id);
         var card = await couriers.CardAsync(courierUserId, cancellationToken);
         var phone = await users.PhoneOfAsync(courierUserId, cancellationToken) ?? string.Empty;
+        job.SnapshotCommission(await earnings.RateForAsync(card, cancellationToken));
         job.AnnounceAssignment(Ids.New(), now, card?.FleetId, card?.Name ?? string.Empty, phone);
         var revoked = job.RevokePending(request.OfferId, now);
         await jobs.SaveAsync(cancellationToken);

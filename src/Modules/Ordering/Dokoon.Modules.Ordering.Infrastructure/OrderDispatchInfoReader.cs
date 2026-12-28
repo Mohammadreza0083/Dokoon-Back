@@ -71,7 +71,7 @@ public sealed class OrderDispatchInfoReader(OrderingDbContext db, IRestaurantCat
             CourierMode: order.CourierMode,
             CityId: order.Address.CityId,
             EstimatedReadyAt: order.AcceptedAt?.AddMinutes(order.PrepMinutes ?? 0),
-            ReadyAt: order.ReadyAt);
+            ReadyAt: order.ReadyAt, CourierCommissionRate: order.CourierCommissionRate);
     }
 
     /// <summary>A deterministic UUIDv5-like id from the order and the persisted line key.</summary>

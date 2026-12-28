@@ -24,6 +24,7 @@ internal sealed class DeliveryJobConfiguration : IEntityTypeConfiguration<Delive
         builder.Property(job => job.Stage).HasConversion<DispatchEnumConverter<DeliveryStage>>().HasMaxLength(32);
         builder.Property(job => job.OrderStatus).HasMaxLength(32);
         builder.Property(job => job.CustomerChoice).HasMaxLength(16);
+        builder.Property(job => job.CommissionRate).HasPrecision(5, 2);
         builder.HasIndex(job => job.OrderId).IsUnique();
         builder.HasIndex(job => job.CourierUserId)
             .HasDatabaseName("ux_jobs_active_courier").IsUnique().HasFilter("status = 'assigned'");

@@ -253,7 +253,7 @@ public sealed class AdminRefundRequestHandler(IAdminCityScope scopes, IAdminRisk
 
         // Switching to pickup already took the delivery fee out of the order's gross total.
         long? commission = request.ByOrder
-            ? Refund.CommissionAfter(order!.GrossTotal, withoutPickupFee + amount, order.CommissionPercent)
+            ? Refund.CommissionAfter(order!.CommissionBase ?? order.GrossTotal, withoutPickupFee + amount, order.CommissionPercent)
             : null;
         var result = new AdminRefundResult("CARD", amount, command.Payer!, null, commission);
         store.Add(requested.Value);

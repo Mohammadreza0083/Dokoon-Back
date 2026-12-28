@@ -74,6 +74,8 @@ internal sealed class FleetConfiguration : IEntityTypeConfiguration<Fleet>
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.Sheba).HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength);
         builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
+        builder.Property(x => x.CommissionRate).HasPrecision(5, 2);
+        builder.Property(x => x.CommissionReason).HasMaxLength(500);
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
         builder.HasIndex(x => x.CityId);
     }

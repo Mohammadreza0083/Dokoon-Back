@@ -47,7 +47,7 @@ public sealed record FrozenStatementDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsFleet = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Earned = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashInHand = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null, long? CourierCommission = null)
 {
     public string HolderName { get; } = string.Empty;
     public string Bank { get; } = string.Empty;
@@ -150,10 +150,10 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
 
             name = order.RestaurantName;
             var amount = RestaurantAmounts.Calculate(order.ItemsTotal, order.DeliveryFee, order.CustomerPays,
-                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier);
+                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier, order.CourierCommissionRate);
             rows.Add(new FrozenOrder(order.OrderId, amount.GrossTotal, amount.Commission,
                 order.IsCash ? 0 : order.CustomerPays, order.IsCash ? order.CustomerPays : 0,
-                amount.DokoonCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate));
+                amount.DokoonCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate, amount.CourierCommission));
         }
 
         if (rows.Count == 0)
@@ -229,5 +229,5 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
             statement.FrozenAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             statement.PaidAt is not null ? "PAID" : statement.Net < 0 ? "DEBTOR" : "PENDING", statement.OrderCount, statement.GrossTotal,
             statement.OnlineSales, statement.CashSales, statement.Commission, statement.CourierFees,
-            statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt);
+            statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt, CourierCommission: statement.CourierCommission);
 }

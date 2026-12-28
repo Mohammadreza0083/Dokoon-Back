@@ -14,7 +14,7 @@ public sealed record RestaurantSettlementDto(string Id, string Title, string Sta
     long CashReceivedByRestaurant, long Adjustments, long DebtCarriedIn, long DebtCarriedOut, long Net, string NetKind,
     long NetPayable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShebaMasked,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? PaidAt);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? PaidAt, long CourierCommission = 0);
 
 public sealed record ListRestaurantSettlementsQuery(Guid ManagerId) : IQuery<Result<RestaurantSettlementDto[]>>;
 public sealed record GetRestaurantSettlementQuery(Guid ManagerId, string Id) : IQuery<Result<RestaurantSettlementDto>>;
@@ -136,7 +136,7 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
             statement.PaidAt is null ? "pending" : "paid", statement.OnlineSales, statement.CashSales, statement.CommissionRate,
             statement.Commission, statement.GrossTotal, statement.CourierFees, statement.RestaurantCash, 0,
             statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net,
-            statement.Net switch { > 0 => "due", < 0 => "debt", _ => "zero" }, Math.Max(statement.Net, 0), null, statement.PaidAt);
+            statement.Net switch { > 0 => "due", < 0 => "debt", _ => "zero" }, Math.Max(statement.Net, 0), null, statement.PaidAt, statement.CourierCommission);
 
     private async ValueTask<Result<RestaurantSettlementDto?>> ReadOpenAsync(Guid managerId, CancellationToken ct, string? id = null)
     {
@@ -152,7 +152,7 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
             return CommonErrors.NotFound;
         }
 
-        long online = 0, cash = 0, commission = 0, gross = 0, courierFees = 0, cashHeld = 0;
+        long online = 0, cash = 0, commission = 0, gross = 0, courierFees = 0, cashHeld = 0, courierCommission = 0;
         decimal weightedRate = 0;
         var hasOrders = false;
         var finalizedOrderIds = await frozen.FinalizedOrdersAsync(restaurantId.Value, ct);
@@ -166,7 +166,7 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
 
             hasOrders = true;
             var amounts = RestaurantAmounts.Calculate(order.ItemsTotal, order.DeliveryFee, order.CustomerPays,
-                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier);
+                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier, order.CourierCommissionRate);
             if (order.IsCash)
             {
                 cash += amounts.CustomerPays;
@@ -180,6 +180,7 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
             gross += amounts.GrossTotal;
             weightedRate += amounts.GrossTotal * order.CommissionRate;
             courierFees += amounts.DokoonCourierFee;
+            courierCommission += amounts.CourierCommission;
             cashHeld += amounts.CashReceivedByRestaurant;
         }
 
@@ -188,11 +189,11 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
             return Result<RestaurantSettlementDto?>.Success(null);
         }
 
-        var net = gross - commission - courierFees - cashHeld;
+        var net = gross - commission - courierFees - cashHeld - courierCommission;
         var account = await payout.ForManagerAsync(managerId, ct);
         return new RestaurantSettlementDto(openId, "Open settlement", "open", online, cash,
             gross == 0 ? 0 : Math.Round(weightedRate / gross, 2), commission, gross, courierFees, cashHeld,
             0, 0, Math.Max(-net, 0), net, net switch { > 0 => "due", < 0 => "debt", _ => "zero" },
-            Math.Max(net, 0), account?.ShebaMasked, null);
+            Math.Max(net, 0), account?.ShebaMasked, null, courierCommission);
     }
 }

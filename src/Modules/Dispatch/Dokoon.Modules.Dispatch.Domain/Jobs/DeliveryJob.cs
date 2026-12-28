@@ -30,6 +30,9 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     public bool CashOrder { get; private set; }
     public long DueToman { get; private set; }
     public long EarnToman { get; private set; }
+    public long? DeliveryFeeToman { get; private set; }
+    public decimal? CommissionRate { get; private set; }
+    public long? CommissionToman { get; private set; }
     public long? CashCollectedToman { get; private set; }
     public bool CashMismatch { get; private set; }
     public DateTimeOffset OpenedAt { get; private set; }
@@ -49,7 +52,7 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     /// <summary>EF materializes the persisted offers here so wave and accept rules see them.</summary>
     public ICollection<DeliveryOffer> Offers => _offers;
 
-    public static DeliveryJob Open(Guid orderId, bool cashOrder, long dueToman, long earnToman, DateTimeOffset now)
+    public static DeliveryJob Open(Guid orderId, bool cashOrder, long dueToman, long earnToman, DateTimeOffset now, long? deliveryFeeToman = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(orderId, Guid.Empty);
         return new DeliveryJob
@@ -60,6 +63,7 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
             CashOrder = cashOrder,
             DueToman = dueToman,
             EarnToman = earnToman,
+            DeliveryFeeToman = deliveryFeeToman,
             OpenedAt = now,
         };
     }
@@ -296,6 +300,17 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         FleetId = fleetId;
         Raise(new CourierAssigned(eventId, now, OrderId, CourierUserId ?? throw new InvalidOperationException("No courier assigned."),
             fleetId, courierName, courierPhone));
+    }
+
+    public long OfferEarning(decimal rate)
+        => DeliveryFeeToman is { } fee ? fee - FinanceCommission.Amount(fee, rate) : EarnToman;
+
+    public void SnapshotCommission(decimal rate)
+    {
+        if (DeliveryFeeToman is not { } fee || Status != JobStatus.Assigned) return;
+        CommissionRate = rate;
+        CommissionToman = FinanceCommission.Amount(fee, rate);
+        EarnToman = fee - CommissionToman.Value;
     }
 
     public void RestoreFleet(Guid? fleetId)

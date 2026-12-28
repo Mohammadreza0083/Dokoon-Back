@@ -1,13 +1,14 @@
 using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Ordering.Application.RestaurantOrders;
 using Dokoon.Modules.Ordering.Domain.Orders;
+using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Ordering.Application.Admin;
 
 public sealed record AdminOrderPayment(string State, Guid? PaymentId);
 public sealed record AdminOrderMoney(long ItemsTotal, long RestaurantDiscount, long DeliveryFee, long GrossTotal,
     decimal CommissionRate, long Commission, long DokoonDiscount, long CustomerPays, long DokoonCourierFee,
-    long RestaurantShare, long CashHeldByRestaurant, long RestaurantDue);
+    long RestaurantShare, long CashHeldByRestaurant, long RestaurantDue, long CourierCommission = 0);
 public sealed record AdminOrderCourier(Guid Id, string Name, string Phone);
 public sealed record AdminTimelineActor(string Kind, string Name);
 public sealed record AdminOrderTimeline(string Step, DateTimeOffset At, AdminTimelineActor Actor);
@@ -128,14 +129,16 @@ public sealed class AdminOrderPresentation(IAdminOrderStore store, IOrderDispatc
     private static AdminOrderMoney Money(Order order)
     {
         var gross = checked(order.ItemsTotal + order.DeliveryFee);
-        var commission = decimal.ToInt64(decimal.Round(gross * order.CommissionPercent / 100, 0,
-            MidpointRounding.AwayFromZero));
+        var commission = order.CourierCommissionRate is null
+            ? decimal.ToInt64(decimal.Round(gross * order.CommissionPercent / 100, 0, MidpointRounding.AwayFromZero))
+            : FinanceCommission.Restaurant(order.ItemsTotal, order.DeliveryFee, order.CommissionPercent, order.CourierCommissionRate);
+        var ownCourierCommission = FinanceCommission.OwnCourier(order.DeliveryFee, order.CourierMode == Order.CourierDokoon, order.CourierCommissionRate);
         var courierFee = order.CourierMode == Order.CourierDokoon ? order.DeliveryFee : 0;
-        var share = checked(gross - commission - courierFee);
+        var share = checked(gross - commission - courierFee - ownCourierCommission);
         var heldByRestaurant = order.PaymentStatus == Order.CashCollected && order.CourierMode != Order.CourierDokoon
             ? order.Total : 0;
         return new AdminOrderMoney(order.ItemsTotal, 0, order.DeliveryFee, gross, order.CommissionPercent, commission,
-            order.Discount, order.Total, courierFee, share, heldByRestaurant, checked(share - heldByRestaurant));
+            order.Discount, order.Total, courierFee, share, heldByRestaurant, checked(share - heldByRestaurant), ownCourierCommission);
     }
 
     private static AdminOrderTimeline[] Timeline(Order order)

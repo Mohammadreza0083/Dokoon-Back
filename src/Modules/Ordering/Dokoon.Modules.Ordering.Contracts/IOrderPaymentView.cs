@@ -3,7 +3,7 @@ namespace Dokoon.Modules.Ordering.Contracts;
 
 public sealed record OrderPaymentView(Guid OrderId, string Status, string PaymentStatus, Guid CustomerUserId, long Total, DateTimeOffset? PaymentDeadline,
     Guid? CityId = null, string? Number = null, Guid? AppliedPaymentId = null,
-    long GrossTotal = 0, decimal CommissionPercent = 0);
+    long GrossTotal = 0, decimal CommissionPercent = 0, long? CommissionBase = null);
 
 public interface IOrderPaymentView
 {

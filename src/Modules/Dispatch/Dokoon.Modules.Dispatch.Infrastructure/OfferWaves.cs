@@ -7,7 +7,7 @@ using Dokoon.Modules.Ordering.Contracts;
 namespace Dokoon.Modules.Dispatch.Infrastructure;
 
 public sealed class OfferWaves(INearbyCouriers nearby, ICourierPresenceStore presence, IDispatchWavePolicyStore policies,
-    TimeProvider clock)
+    TimeProvider clock, ICourierEarningPolicy earnings)
 {
     public static bool IsEligible(OrderDispatchInfo order)
         => order.Fulfillment == "delivery" && order.CourierMode == "dokoon"
@@ -44,7 +44,7 @@ public sealed class OfferWaves(INearbyCouriers nearby, ICourierPresenceStore pre
         foreach (var offer in offers)
         {
             var courier = await presence.GetAsync(offer.CourierUserId, ct);
-            result.Add((offer.CourierUserId, offer.ToOffer(job, order, courier?.Location)));
+            result.Add((offer.CourierUserId, offer.ToOffer(job, order, courier?.Location, await earnings.RateForAsync(offer.CourierUserId, ct))));
         }
 
         return result;

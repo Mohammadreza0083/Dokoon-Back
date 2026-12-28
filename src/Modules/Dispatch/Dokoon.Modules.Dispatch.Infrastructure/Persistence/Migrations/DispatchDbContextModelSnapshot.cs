@@ -246,6 +246,19 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryJob", b =>
                 {
+                    b.Property<decimal?>("CommissionRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("commission_rate");
+
+                    b.Property<long?>("CommissionToman")
+                        .HasColumnType("bigint")
+                        .HasColumnName("commission_toman");
+
+                    b.Property<long?>("DeliveryFeeToman")
+                        .HasColumnType("bigint")
+                        .HasColumnName("delivery_fee_toman");
+
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");

@@ -74,4 +74,34 @@ public sealed class DeliveryJobTests
 
     private static DeliveryJob OpenJob()
         => DeliveryJob.Open(Ids.New(), cashOrder: true, dueToman: 52000L, earnToman: 12000L, Now);
+
+    [Theory]
+    [InlineData(0, 12000L)]
+    [InlineData(25, 9000L)]
+    [InlineData(100, 0L)]
+    public void New_job_uses_acceptance_rate_not_offer_preview(int rate, long net)
+    {
+        var job = DeliveryJob.Open(Ids.New(), true, 52000, 12000, Now, 12000);
+        var courier = Ids.New();
+        var offer = job.StartWave([courier], Now, Ttl).ShouldHaveSingleItem();
+        job.OfferEarning(10m).ShouldBe(10800);
+        job.Accept(offer.Id, courier, Now.AddSeconds(1)).IsSuccess.ShouldBeTrue();
+        job.SnapshotCommission(rate);
+        job.EarnToman.ShouldBe(net);
+        job.CommissionRate.ShouldBe((decimal?)rate);
+        job.CommissionToman.ShouldBe(12000 - net);
+    }
+
+    [Fact]
+    public void Legacy_job_retains_original_earnings()
+    {
+        var job = OpenJob();
+        var courier = Ids.New();
+        var offer = job.StartWave([courier], Now, Ttl).ShouldHaveSingleItem();
+        job.OfferEarning(100m).ShouldBe(12000);
+        job.Accept(offer.Id, courier, Now.AddSeconds(1)).IsSuccess.ShouldBeTrue();
+        job.SnapshotCommission(100m);
+        job.EarnToman.ShouldBe(12000);
+        job.CommissionRate.ShouldBeNull();
+    }
 }
