@@ -124,9 +124,10 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         }
 
         bool repeating = Wave >= policy.Waves.Count;
-        if (repeating)
+        // Without a finished window (a courier just withdrew) this round is the last chance before "not found".
+        if (repeating && WaveEndsAt is { } finished)
         {
-            FirstCycleExhaustedAt ??= WaveEndsAt ?? now;
+            FirstCycleExhaustedAt ??= finished;
         }
 
         var next = repeating ? new DispatchWaveRule(null, policy.RepeatSeconds) : policy.Waves[Wave];
@@ -409,11 +410,14 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         Status = JobStatus.Offering;
         Stage = null;
         CourierUserId = null;
-        // The accepted wave is over: the next sweep searches again instead of idling until its window ends.
-        if (WaveEndsAt > now)
-        {
-            WaveEndsAt = now;
-        }
+        // The next sweep searches again at once. "Not found" and the customer's choice belong to the earlier
+        // search: they may only come back after one more round finds nobody.
+        WaveEndsAt = null;
+        FirstCycleExhaustedAt = null;
+        StuckReportedAt = null;
+        CustomerChoice = null;
+        CustomerChoiceId = null;
+        CustomerChoiceAt = null;
 
         Raise(new CourierReleased(Ids.New(), now, OrderId, courierUserId, "withdraw"));
         return Result.Success();
