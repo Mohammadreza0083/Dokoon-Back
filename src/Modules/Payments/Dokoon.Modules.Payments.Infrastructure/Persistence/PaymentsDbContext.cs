@@ -15,6 +15,7 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
     public DbSet<PaymentGatewaySetting> GatewaySettings => Set<PaymentGatewaySetting>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<AdminPaymentAction> AdminPaymentActions => Set<AdminPaymentAction>();
     public DbSet<ReconciliationRun> ReconciliationRuns => Set<ReconciliationRun>();
 
     public static PaymentsDbContext Create(string connectionString)

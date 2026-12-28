@@ -9,6 +9,9 @@ public interface IPaymentGateway
     bool IsConfigured { get; }
     bool SupportsRefund { get; }
     bool InquiryConfirmsAmount => true;
+
+    /// <summary>Whether <see cref="RefundAsync"/> may return less than the paid amount. Undeclared means no.</summary>
+    bool SupportsPartialRefund => false;
     Task<Result<GatewayStart>> StartAsync(GatewayStartRequest request, CancellationToken ct);
     GatewayCallback? ParseCallback(IReadOnlyDictionary<string, string> query);
     Task<Result<GatewayVerification>> VerifyAsync(GatewayVerifyRequest request, CancellationToken ct);
