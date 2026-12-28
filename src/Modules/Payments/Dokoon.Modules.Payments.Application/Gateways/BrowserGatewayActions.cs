@@ -226,6 +226,7 @@ public sealed class BrowserGatewayActionHandler(IAdminCityScope scopes, IAdminRi
         var response = change.Action == GatewayAction.Archive ? null
             : GatewayDirectory.Project(row, defaultId, activity, gateways);
         actions.Record(change, response, previousStatus, now, ipAddress);
+        row.RecordAction(change.ActorUserId, GatewayAdminPolicy.AuditCode(change.Action), now);
         return new GatewayActionReplay(change, response);
     }
 

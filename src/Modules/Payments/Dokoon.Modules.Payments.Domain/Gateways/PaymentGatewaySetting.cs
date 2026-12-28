@@ -101,6 +101,10 @@ public sealed class PaymentGatewaySetting : AggregateRoot<Guid>
         return Enable(true, now, credential);
     }
 
+    /// <summary>Announces a committed admin action for the activity log.</summary>
+    public void RecordAction(Guid actorUserId, string action, DateTimeOffset now)
+        => Raise(new AdminGatewayActionRecorded(Ids.New(), now, actorUserId, action, Id));
+
     public void SetDefault(bool isDefault) => IsDefault = isDefault && Enabled;
 
     public void Archive(DateTimeOffset now)

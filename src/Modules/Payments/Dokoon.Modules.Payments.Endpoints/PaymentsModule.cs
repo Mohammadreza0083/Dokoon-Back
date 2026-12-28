@@ -51,6 +51,8 @@ public sealed class PaymentsModule : IModule
         services.AddScoped<IGatewaySettingsStore, GatewaySettingsStore>();
         services.AddScoped<IBrowserGatewayStore, BrowserGatewayStore>();
         services.AddScoped<IBrowserGatewayActionStore, BrowserGatewayActionStore>();
+        services.AddScoped<Dokoon.BuildingBlocks.Infrastructure.Inbox.InboxGuard<PaymentsDbContext>>();
+        services.AddScoped<IIntegrationEventConsumer<AdminGatewayActionRecorded>, AdminGatewayActionAudit>();
         services.AddScoped<PaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<PaymentStore>());
         services.AddScoped<IPaymentSettlementStore>(sp => sp.GetRequiredService<PaymentStore>());

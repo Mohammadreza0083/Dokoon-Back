@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Ordering;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Contracts;
 using Dokoon.Modules.Payments.Domain.Gateways;
 using Dokoon.Modules.Payments.Domain.Payments;
@@ -103,6 +104,10 @@ public sealed class BrowserGatewayActionTests(ApiStackFixture fx) : IClassFixtur
             audit.Count.ShouldBe(1);
             audit[0].Reason.ShouldBe(Reason);
         }
+
+        (await ActivityLogAsync(zibal, 1)).ShouldBe(["payments.gateway.archived"]);
+        (await ActivityLogAsync(draft, 4)).ShouldBe(["payments.gateway.activated", "payments.gateway.made-default",
+            "payments.gateway.test-failed", "payments.gateway.test-passed"], ignoreOrder: true);
 
         using var gone = await client.PostAsync($"{Route}/{zibal}/test", null, Ct);
         gone.StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -303,6 +308,20 @@ public sealed class BrowserGatewayActionTests(ApiStackFixture fx) : IClassFixtur
     {
         await using var db = PaymentsDbContext.Create(fx.AppConnection);
         return await db.GatewaySettings.AsNoTracking().Where(row => row.IsDefault).ToListAsync(Ct);
+    }
+
+    private async Task<string[]> ActivityLogAsync(Guid gateway, int expected)
+    {
+        await using var identity = IdentityDbContext.Create(fx.AppConnection);
+        var target = gateway.ToString();
+        string[] actions = [];
+        for (var attempt = 0; attempt < 100 && actions.Length < expected; attempt++)
+        {
+            if (attempt > 0) await Task.Delay(200, Ct);
+            actions = await identity.AuditEntries.AsNoTracking().Where(row => row.TargetId == target).Select(row => row.Action).ToArrayAsync(Ct);
+        }
+
+        return actions;
     }
 
     private static object Confirm() => new { reason = Reason, password = Password };

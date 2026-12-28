@@ -55,6 +55,7 @@ public sealed class BrowserGatewayActionStore(PaymentsDbContext db, IBrowserGate
 
         if (credential is not null) setting.RecordPassedTest(credential, at);
         Record(change, null, previousStatus, at, ipAddress);
+        setting.RecordAction(change.ActorUserId, GatewayAdminPolicy.AuditCode(change.Action), at);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return true;
