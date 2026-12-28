@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
+using Dokoon.Modules.Notifications.Contracts;
 using Dokoon.Modules.Notifications.Infrastructure.Push;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Notifications.Infrastructure;
@@ -31,10 +33,25 @@ public sealed class NotificationWebPushOptions
 public sealed class NotificationSmsOptions
 {
     public Dictionary<string, string> Templates { get; set; } = new(StringComparer.Ordinal);
+
+    internal string? ConfiguredTemplate(string kind)
+        => Templates.TryGetValue(kind, out var template) && !string.IsNullOrWhiteSpace(template)
+            && !string.Equals(template.Trim(), "CHANGE_ME", StringComparison.OrdinalIgnoreCase) ? template.Trim() : null;
 }
 
-public sealed class NotificationsOptionsValidator : IValidateOptions<NotificationsOptions>
+public sealed partial class NotificationsOptionsValidator(ILogger<NotificationsOptionsValidator>? logger = null) : IValidateOptions<NotificationsOptions>
 {
+    private static readonly string[] RequiredSmsKinds =
+    [
+        NotificationKinds.OrderRejected,
+        NotificationKinds.OrderCanceledByRestaurant,
+        NotificationKinds.OrderExpired,
+        NotificationKinds.PaymentRefunded,
+    ];
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SMS template is not configured for {Kind}.")]
+    private static partial void MissingSmsTemplate(ILogger logger, string kind);
+
     public ValidateOptionsResult Validate(string? name, NotificationsOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -75,6 +92,17 @@ public sealed class NotificationsOptionsValidator : IValidateOptions<Notificatio
         if (!string.IsNullOrWhiteSpace(options.Fcm.ProjectId) && !HasValidFcmCredential(options.Fcm))
         {
             failures.Add("Notifications:Fcm requires a valid service account.");
+        }
+
+        if (logger is not null)
+        {
+            foreach (var kind in RequiredSmsKinds)
+            {
+                if (options.Sms.ConfiguredTemplate(kind) is null)
+                {
+                    MissingSmsTemplate(logger, kind);
+                }
+            }
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

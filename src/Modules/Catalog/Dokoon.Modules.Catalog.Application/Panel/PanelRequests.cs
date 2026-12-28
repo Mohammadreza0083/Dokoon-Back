@@ -242,8 +242,7 @@ public sealed class PanelHandlers(
         var input = command.Input;
         var limits = (await finance.ReadAsync(cancellationToken)).OwnCourierLimits;
         if ((input.RequestedCourier ?? restaurant.DefaultCourier) == "own" && limits is not null
-            && AboveLimits(limits, input.OwnCourierFee ?? restaurant.OwnCourierFee,
-                input.OwnCourierRadiusKm ?? restaurant.OwnCourierRadiusKm) is { Count: > 0 } fields)
+            && OwnCourierLimitValidation.AboveLimits(limits, input.OwnCourierFee, input.OwnCourierRadiusKm) is { Count: > 0 } fields)
         {
             return CommonErrors.Validation(fields);
         }
@@ -291,22 +290,6 @@ public sealed class PanelHandlers(
         var updated = restaurant.SetOwnCourierAvailability(command.Input.Available!.Value, now);
         return updated.IsFailure ? updated.Error
             : Settings(restaurant, (await finance.ReadAsync(cancellationToken)).OwnCourierLimits, now);
-    }
-
-    private static Dictionary<string, string[]> AboveLimits(OwnCourierLimits limits, long? fee, double? radiusKm)
-    {
-        var fields = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        if (fee > limits.MaxFee)
-        {
-            fields["ownCourierFee"] = ["The fee is above the platform limit."];
-        }
-
-        if (radiusKm > limits.MaxRadiusKm)
-        {
-            fields["ownCourierRadiusKm"] = ["The radius is above the platform limit."];
-        }
-
-        return fields;
     }
 
     private RestaurantSettingsDto Settings(Restaurant restaurant, OwnCourierLimits? limits, DateTimeOffset? time = null)
