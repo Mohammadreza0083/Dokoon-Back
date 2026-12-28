@@ -11,7 +11,7 @@ namespace Dokoon.Modules.Content.Application.Admin;
 
 public sealed record GeneralSettingsMetadata(string Brand, string SettlementHolder, string SettlementShebaMasked)
 {
-    internal static readonly GeneralSettingsMetadata Unconfigured = new("Dokoon", string.Empty, string.Empty);
+    internal static readonly GeneralSettingsMetadata Unconfigured = new("\u0644\u0642\u0645\u0647\u200C\u0686\u06CC", string.Empty, string.Empty);
 }
 
 public sealed record GeneralSettingsAudit(GeneralSettingsMetadata Metadata, string MinVersion,

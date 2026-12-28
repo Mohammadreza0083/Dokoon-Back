@@ -146,7 +146,7 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
     {
         ("PICKUP", _) => "\u062D\u0636\u0648\u0631\u06CC",
         ("DELIVERY", "RESTAURANT") => "\u067E\u06CC\u06A9 \u0631\u0633\u062A\u0648\u0631\u0627\u0646",
-        ("DELIVERY", "DOKOON") => "\u067E\u06CC\u06A9 \u062F\u06A9\u0648\u0646",
+        ("DELIVERY", "DOKOON") => "\u067E\u06CC\u06A9 \u0644\u0642\u0645\u0647\u200C\u0686\u06CC",
         _ => "\u0627\u0631\u0633\u0627\u0644",
     };
 }

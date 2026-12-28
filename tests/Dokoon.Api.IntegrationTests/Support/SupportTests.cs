@@ -59,6 +59,21 @@ public sealed class SupportTests(ApiStackFixture fx) : IClassFixture<ApiStackFix
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Theory]
+    [InlineData("restaurant", "/v1/r/faq", "/v1/c/faq", HttpStatusCode.Forbidden)]
+    [InlineData("courier", "/v1/c/faq", "/v1/r/faq", HttpStatusCode.Unauthorized)] // the courier cookie is not read there
+    public async Task A_partner_app_lists_only_its_own_questions(string app, string path, string otherPath, HttpStatusCode refusal)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = await SignInAsync(app, ct);
+        (await client.GetFromJsonAsync<JsonElement>(path, ct)).ValueKind.ShouldBe(JsonValueKind.Array);
+        using var denied = await client.GetAsync(otherPath, ct);
+        denied.StatusCode.ShouldBe(refusal);
+        using var anonymousClient = fx.Api.Client();
+        using var anonymous = await anonymousClient.GetAsync(path, ct);
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task Courier_consent_needs_csrf_and_replaces_the_callers_saved_choices()
     {

@@ -340,6 +340,37 @@ public sealed class AuthEndpointTests(IdentityApiFixture fx) : IClassFixture<Ide
     }
 
     [Fact]
+    public async Task The_courier_android_app_gets_and_rotates_tokens_in_the_body_without_cookies()
+    {
+        var c = fx.Api.Client();
+        c.DefaultRequestHeaders.Add(SessionCookie.ClientHeader, "courier-android");
+        var phone = IdentityApiFixture.NewPhone();
+        await c.RequestCode("/v1/c/auth/otp", phone);
+
+        var res = await c.PostAsJsonAsync("/v1/c/auth/verify", new { phone, code = IdentityApiFixture.Code }, Ct);
+
+        res.StatusCode.ShouldBe(HttpStatusCode.OK);
+        res.Headers.Contains("Set-Cookie").ShouldBeFalse();
+        var signedIn = await res.Json();
+        signedIn.GetProperty("status").GetString().ShouldBe("new");
+        signedIn.GetProperty("expiresInSec").GetInt32().ShouldBeGreaterThan(0);
+        var refresh = signedIn.GetProperty("refreshToken").GetString();
+
+        var rotated = await c.PostAsJsonAsync("/v1/c/auth/refresh", new { refreshToken = refresh }, Ct);
+        rotated.StatusCode.ShouldBe(HttpStatusCode.OK);
+        rotated.Headers.Contains("Set-Cookie").ShouldBeFalse();
+        var pair = await rotated.Json();
+        pair.GetProperty("refreshToken").GetString().ShouldNotBe(refresh);
+
+        using var authorized = new HttpRequestMessage(HttpMethod.Post, "/v1/c/auth/logout");
+        authorized.Headers.Authorization = new AuthenticationHeaderValue("Bearer", pair.GetProperty("accessToken").GetString());
+        (await c.SendAsync(authorized, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await c.PostAsJsonAsync("/v1/c/auth/refresh", new { refreshToken = refresh }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await c.PostAsJsonAsync("/v1/c/auth/refresh", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task A_courier_refresh_without_the_cookie_is_401()
     {
         var req = Post("/v1/c/auth/refresh");

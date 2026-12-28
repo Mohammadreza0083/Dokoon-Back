@@ -243,7 +243,30 @@ public sealed class AdminPersistenceTests(PostgresFixture db) : IAsyncLifetime
         admin.Permissions.ShouldBe(AdminPermissions.All, ignoreOrder: true);
         admin.PasswordHash.ShouldNotBeNull();
         admin.PasswordHash.ShouldNotContain(BootstrapPassword);
+        admin.PanelRole.ShouldBe(AdminRoles.Super); // no AdminPanel__Assignments needed to open the panel
         new Pbkdf2PasswordHasher().Verify(BootstrapPassword, admin.PasswordHash).ShouldBeTrue();
+        (await read.AuditEntries.CountAsync(e => e.Action == AuditActions.AdminBootstrapped, Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_earlier_bootstrap_admin_without_a_role_becomes_super_once()
+    {
+        var phone = NewPhone();
+        await using (var seed = IdentityDbContext.Create(db.App))
+        {
+            seed.AdminUsers.Add(AdminUser.Create(phone, AdminPermissions.All, null, TimeProvider.System.GetUtcNow()).Value);
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        var (sp, bootstrapper) = Bootstrapper(phone.Value, BootstrapPassword);
+        await using var _ = sp;
+        (await bootstrapper.RunOnceAsync(Ct)).ShouldBeFalse();
+        (await bootstrapper.RunOnceAsync(Ct)).ShouldBeFalse();
+
+        await using var read = IdentityDbContext.Create(db.App);
+        var admin = await read.AdminUsers.SingleAsync(Ct);
+        admin.PanelRole.ShouldBe(AdminRoles.Super);
+        admin.PasswordHash.ShouldBeNull(); // the password in the environment never replaces an account's own
         (await read.AuditEntries.CountAsync(e => e.Action == AuditActions.AdminBootstrapped, Ct)).ShouldBe(1);
     }
 

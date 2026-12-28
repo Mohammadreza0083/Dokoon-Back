@@ -342,7 +342,7 @@ SELECT o.id, o.number, (o.root->'customer'->>'id')::uuid, o.restaurant_id, r.nam
 FROM seed_orders o JOIN catalog.restaurants r ON r.id = o.restaurant_id
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO ordering.order_events (id, order_id, from, to, actor, actor_user_id, at, data)
+INSERT INTO ordering.order_events (id, order_id, "from", "to", actor, actor_user_id, at, data)
 SELECT (event->>'id')::uuid, o.id,
        CASE WHEN event->>'from' IS NULL THEN NULL
             ELSE replace(initcap(lower(replace(event->>'from', '_', ' '))), ' ', '') END,

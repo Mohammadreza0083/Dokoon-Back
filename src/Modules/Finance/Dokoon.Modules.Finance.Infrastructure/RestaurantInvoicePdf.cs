@@ -10,14 +10,14 @@ public sealed class RestaurantInvoicePdf : IRestaurantInvoiceWriter
     public byte[] Write(RestaurantSettlementDto settlement)
     {
         ArgumentNullException.ThrowIfNull(settlement);
-        var page = new StringBuilder("BT /F1 18 Tf 50 785 Td (Dokoon restaurant settlement) Tj /F1 12 Tf\n");
+        var page = new StringBuilder("BT /F1 18 Tf 50 785 Td (Loghme Chi restaurant settlement) Tj /F1 12 Tf\n");
         AddText($"Statement: {settlement.Id}");
         AddText($"Status: {settlement.Status}");
         AddMoney("Online sales", settlement.OnlineSales);
         AddMoney("Cash sales", settlement.CashSales);
         AddMoney("Gross total", settlement.GrossTotal);
         AddMoney("Commission", settlement.CommissionAmount);
-        AddMoney("Dokoon courier fees", settlement.DokoonCourierFees);
+        AddMoney("Loghme Chi courier fees", settlement.DokoonCourierFees);
         AddMoney("Cash received by restaurant", settlement.CashReceivedByRestaurant);
         AddMoney("Adjustments", settlement.Adjustments);
         AddMoney("Debt carried in", settlement.DebtCarriedIn);

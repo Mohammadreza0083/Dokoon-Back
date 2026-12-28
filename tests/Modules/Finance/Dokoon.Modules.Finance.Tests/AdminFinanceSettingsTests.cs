@@ -45,13 +45,13 @@ public sealed class AdminFinanceSettingsTests
         Valid with { Password = "" });
 
     [Fact]
-    public void The_platform_rate_is_exposed_with_zero_as_the_initial_value()
+    public void The_platform_rate_is_exposed_with_twelve_percent_as_the_initial_value()
     {
         var policy = System.Text.Json.JsonSerializer.SerializeToElement(Saved, System.Text.Json.JsonSerializerOptions.Web);
         policy.TryGetProperty("courierCommissionRate", out var rate).ShouldBeTrue();
-        rate.GetDecimal().ShouldBe(0m);
+        rate.GetDecimal().ShouldBe(12m);
         var legacy = System.Text.Json.JsonSerializer.Deserialize<GlobalFinancePolicy>("""{"defaultCommissionRate":12,"defaultDebtCap":null,"debtWarnPercent":80,"ownCourierLimits":null,"courierFeeTiers":[]}""", System.Text.Json.JsonSerializerOptions.Web);
-        legacy!.CourierCommissionRate.ShouldBe(0m);
+        legacy!.CourierCommissionRate.ShouldBe(12m);
     }
 
     [Fact]

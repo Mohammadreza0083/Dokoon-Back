@@ -77,6 +77,22 @@ public sealed class SettingsHandler(ISupportSettings settings) : IQueryHandler<S
     }
 }
 
+public sealed record FaqQuery(string Role) : IQuery<Result<Faq[]>>;
+public sealed class FaqQueryValidator : AbstractValidator<FaqQuery>
+{
+    public FaqQueryValidator() => RuleFor(x => x.Role).Must(x => x is "RESTAURANT" or "COURIER");
+}
+
+/// <summary>The questions an administrator wrote for one partner app; empty until they are written.</summary>
+public sealed class FaqHandler(ISupportSettings settings) : IQueryHandler<FaqQuery, Result<Faq[]>>
+{
+    public async ValueTask<Result<Faq[]>> Handle(FaqQuery request, CancellationToken cancellationToken)
+    {
+        var row = await settings.ReadAsync(cancellationToken);
+        return (request.Role == "COURIER" ? row.CourierFaq : row.RestaurantFaq) ?? [];
+    }
+}
+
 public sealed record ReasonDto(string Code, string Label, bool OrderRequired = false, bool Active = true);
 public sealed record ReasonsQuery(string Role) : IQuery<Result<ReasonDto[]>>;
 public sealed class ReasonsValidator : AbstractValidator<ReasonsQuery>

@@ -73,7 +73,7 @@ public sealed class RestaurantSettlementQueries(RestaurantSettlementReader reade
         ArgumentNullException.ThrowIfNull(query);
         var result = await GetAsync(query.ManagerId, query.Id, cancellationToken);
         return result.IsSuccess
-            ? new RestaurantInvoice(invoices.Write(result.Value), $"dokoon-settlement-{result.Value.Id}.pdf")
+            ? new RestaurantInvoice(invoices.Write(result.Value), $"loghmechi-settlement-{result.Value.Id}.pdf")
             : result.Error;
     }
 

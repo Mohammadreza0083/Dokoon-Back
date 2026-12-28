@@ -13,7 +13,7 @@ public sealed record Faq(string Q, string A);
 public sealed record Rejection(string Id, string Label, string[] AppliesTo, string? Fault);
 public sealed record SupportOptions(string? Phone, string? RestaurantPriorityPhone, Hours? WorkingHours,
     int ActiveOrderGraceMinutes, FileRules Attachments, Dictionary<string, ReasonDto[]> Reasons,
-    Faq[]? RestaurantFaq = null, Rejection[]? RejectReasons = null)
+    Faq[]? RestaurantFaq = null, Rejection[]? RejectReasons = null, Faq[]? CourierFaq = null)
 {
     private static readonly string[] Roles = ["CUSTOMER", "RESTAURANT", "COURIER"];
 
@@ -61,8 +61,8 @@ public sealed class SaveSettingsValidator : AbstractValidator<SaveSettingsComman
             RuleFor(x => x.Settings.Attachments).Must(x => x is { MaxCount: >= 0 and <= 10, MaxBytes: > 0 and <= 5242880, Types.Count: <= 3 }
                 && x.Types.All(type => type is "image/jpeg" or "image/png" or "image/webp"));
             RuleFor(x => x.Settings.Reasons).Must(ValidReasons);
-            RuleFor(x => x.Settings.RestaurantFaq).Must(list => list is null || (list.Length <= 100 &&
-                list.All(x => x is { Q.Length: > 0 and <= 200, A.Length: > 0 and <= 2000 })));
+            RuleFor(x => x.Settings.RestaurantFaq).Must(ValidFaq);
+            RuleFor(x => x.Settings.CourierFaq).Must(ValidFaq);
             RuleFor(x => x.Settings.RejectReasons).Must(list => list is null || (list.Length <= 100 &&
                 list.All(x => x is { Id.Length: > 0 and <= 64, Label.Length: > 0 and <= 200, AppliesTo.Length: > 0 and <= 2 }
                     && x.AppliesTo.All(v => v is "DELIVERY" or "PICKUP") && x.Fault is null or "CUSTOMER" or "RESTAURANT" or "DOKOON" or "NONE")));
@@ -72,6 +72,9 @@ public sealed class SaveSettingsValidator : AbstractValidator<SaveSettingsComman
                 && h.Days.Select(d => d.Day).Distinct().Count() == h.Days.Length));
         });
     }
+
+    private static bool ValidFaq(Faq[]? list) => list is null || (list.Length <= 100 &&
+        list.All(x => x is { Q.Length: > 0 and <= 200, A.Length: > 0 and <= 2000 }));
 
     private static bool ValidTime(string text) => TimeOnly.TryParseExact(text, "HH:mm",
         System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
@@ -113,7 +116,9 @@ public sealed class SaveSettingsHandler(IAdminCityScope scope, IAdminRiskConfirm
         {
             if (pair.Value.Any(r => !request.Settings.Reasons[pair.Key].Any(item => item.Code == r.Code))) return CommonErrors.Conflict;
         }
-        await settings.SaveAsync(request.ActorUserId, request.Reason.Trim(), request.Settings, cancellationToken);
-        return request.Settings;
+        // A panel that does not know the courier list yet must not erase it.
+        var saved = request.Settings with { CourierFaq = request.Settings.CourierFaq ?? old.CourierFaq };
+        await settings.SaveAsync(request.ActorUserId, request.Reason.Trim(), saved, cancellationToken);
+        return saved;
     }
 }

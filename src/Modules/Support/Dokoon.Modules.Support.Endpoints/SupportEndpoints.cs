@@ -30,6 +30,8 @@ internal static class SupportEndpoints
             .WithMetadata(new NativeClientCsrfAttribute());
         MapSettings(restaurant, true);
         MapSettings(courier, false);
+        MapFaq(api, "/r/faq", "RESTAURANT", AuthorizationPolicies.Restaurant);
+        MapFaq(api, "/c/faq", "COURIER", AuthorizationPolicies.Courier);
         MapTickets(restaurant, "RESTAURANT");
         MapTickets(courier, "COURIER");
     }
@@ -38,6 +40,13 @@ internal static class SupportEndpoints
         => group.MapGet("/settings", async (ISender sender, CancellationToken ct)
                 => (await sender.Send(new SettingsQuery(restaurant), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Get support settings").Produces<SettingsDto>();
+
+    private static void MapFaq(RouteGroupBuilder api, string path, string role, string policy)
+        => api.MapGet(path, async (ISender sender, CancellationToken ct)
+                => (await sender.Send(new FaqQuery(role), ct)).ToHttpResult(TypedResults.Ok))
+            .RequireAuthorization(policy)
+            .WithSummary("List frequent questions").Produces<Faq[]>()
+            .ExemptFromPaging("Admin-written list of at most 100 questions.");
 
     private static void MapTickets(RouteGroupBuilder group, string role)
     {

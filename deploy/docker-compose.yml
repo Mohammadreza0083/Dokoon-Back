@@ -28,6 +28,8 @@ services:
       Identity__FixedOtpCode: ${Identity__FixedOtpCode:-}
       Admin__BootstrapPhone: ${Admin__BootstrapPhone:-}
       Admin__BootstrapPassword: ${Admin__BootstrapPassword:-}
+      Admin__BootstrapName: ${Admin__BootstrapName:-}
+      Admin__BootstrapEmail: ${Admin__BootstrapEmail:-}
       Identity__SmsProvider: ${Identity__SmsProvider:-Fake}
       Identity__SmsFallbackProvider: ${Identity__SmsFallbackProvider:-}
       Identity__Sms__AndroidAppHash: ${Identity__Sms__AndroidAppHash:-}

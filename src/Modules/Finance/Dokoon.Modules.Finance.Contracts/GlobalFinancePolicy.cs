@@ -13,7 +13,11 @@ public sealed record OwnCourierLimits(long MaxFee, double MaxRadiusKm);
 
 /// <summary>The saved platform-wide finance values. Orders keep the values that applied when they were placed.</summary>
 public sealed record GlobalFinancePolicy(decimal DefaultCommissionRate, long? DefaultDebtCap, int DebtWarnPercent,
-    OwnCourierLimits? OwnCourierLimits, IReadOnlyList<CourierFeeTier> CourierFeeTiers, decimal CourierCommissionRate = 0);
+    OwnCourierLimits? OwnCourierLimits, IReadOnlyList<CourierFeeTier> CourierFeeTiers, decimal CourierCommissionRate = GlobalFinancePolicy.DefaultCourierCommissionRate)
+{
+    /// <summary>Owner decision 1: 12 percent of the delivery fee until an administrator saves another rate.</summary>
+    public const decimal DefaultCourierCommissionRate = 12m;
+}
 
 public interface IGlobalFinancePolicy
 {
