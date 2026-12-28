@@ -79,8 +79,16 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
            from linkedUser in users.DefaultIfEmpty()
            join admin in db.AdminUsers on linkedUser!.Phone equals admin.Phone into admins
            from linkedAdmin in admins.DefaultIfEmpty()
-           select new AuditRow(entry.Id, entry.OccurredAt, linkedAdmin == null ? entry.ActorId : linkedAdmin.Id,
-               entry.Action.ToUpper().Replace(".", "_").Replace("-", "_"), entry.TargetType, entry.TargetId, entry.Details);
+           select new AuditRow
+           {
+               Id = entry.Id,
+               At = entry.OccurredAt,
+               ActorId = linkedAdmin == null ? entry.ActorId : linkedAdmin.Id,
+               Action = entry.Action.ToUpper().Replace(".", "_").Replace("-", "_"),
+               TargetType = entry.TargetType,
+               TargetId = entry.TargetId,
+               Details = entry.Details,
+           };
 
     private AdminAuditItem Map(AuditRow row)
     {
@@ -140,6 +148,14 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
     [GeneratedRegex("\\A[a-z][a-z-]{0,39}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex TargetKind();
 
-    private sealed record AuditRow(Guid Id, DateTimeOffset At, Guid? ActorId, string Action, string? TargetType,
-        string? TargetId, string? Details);
+    private sealed class AuditRow
+    {
+        public Guid Id { get; init; }
+        public DateTimeOffset At { get; init; }
+        public Guid? ActorId { get; init; }
+        public required string Action { get; init; }
+        public string? TargetType { get; init; }
+        public string? TargetId { get; init; }
+        public string? Details { get; init; }
+    }
 }
