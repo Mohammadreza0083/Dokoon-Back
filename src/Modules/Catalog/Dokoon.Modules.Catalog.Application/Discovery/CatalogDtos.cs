@@ -91,8 +91,12 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
         return CatalogMapper.Card(restaurant) with
         {
             Rating = Math.Round(restaurant.Rating, 1, MidpointRounding.AwayFromZero),
-            Fee = distance is { } away && restaurant.EffectiveCourierAt(now) == "dokoon"
-                ? CourierFeeTier.FeeAt(tiers, away) ?? delivery.FeeFor(restaurant) : delivery.FeeFor(restaurant),
+            Fee = restaurant.EffectiveCourierAt(now) switch
+            {
+                "own" => restaurant.OwnCourierFee ?? delivery.FeeFor(restaurant),
+                "dokoon" when distance is { } away => CourierFeeTier.FeeAt(tiers, away) ?? delivery.FeeFor(restaurant),
+                _ => null,
+            },
             DistanceKm = distance is { } km ? Math.Round(km, 1) : null,
             Open = restaurant.IsOpenAt(now),
             OpensNext = restaurant.OpensNextAfter(now),
