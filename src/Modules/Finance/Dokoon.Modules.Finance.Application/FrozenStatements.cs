@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Dispatch.Contracts;
-using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Finance.Domain;
+using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;

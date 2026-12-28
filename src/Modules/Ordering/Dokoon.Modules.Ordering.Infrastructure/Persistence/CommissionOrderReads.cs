@@ -18,7 +18,9 @@ public sealed class CommissionOrderReads(OrderingDbContext db) : ICommissionOrde
         return await orders.GroupBy(order => new { order.Fulfillment, order.CourierMode })
             .Select(group => new OrderCommission(group.Key.Fulfillment, group.Key.CourierMode, group.Count(),
                 group.Sum(order => order.ItemsTotal + order.DeliveryFee),
-                group.Sum(order => (long)decimal.Floor((order.ItemsTotal + order.DeliveryFee) * order.CommissionPercent / 100m)),
+                // Whole basis points keep this in bigint. Multiplying by the numeric(5,2) percent directly makes EF cast
+                // the amount to numeric(5,2) as well, which overflows from 1,000 toman. Integer division floors.
+                group.Sum(order => (order.ItemsTotal + order.DeliveryFee) * (long)(order.CommissionPercent * 100m) / 10_000L),
                 group.Sum(order => order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon
                     ? order.DeliveryFee : 0L)))
             .ToArrayAsync(ct);

@@ -61,6 +61,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         exportRow[1].GetInt32().ShouldBe(reportRow.GetProperty("orders").GetInt32());
         exportRow[2].GetInt64().ShouldBe(reportRow.GetProperty("grossTotal").GetInt64());
         exportRow[3].GetInt64().ShouldBe(reportRow.GetProperty("commission").GetInt64());
+        exportRow[3].GetInt64().ShouldBe(statement.GetProperty("commission").GetInt64());
 
         await using var db = IdentityDbContext.Create(fx.AppConnection);
         var phone = await db.AdminUsers.Where(row => row.Id == adminId).Select(row => row.Phone).SingleAsync(ct);
