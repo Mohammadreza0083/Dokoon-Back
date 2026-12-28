@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Security;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Promotions.Application.Admin;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
@@ -48,5 +49,11 @@ internal static class AdminDiscountEndpoints
             .Produces<AdminDiscountCode>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        codes.MapGet("/{id:guid}/usage", async (Guid id, int? page, int? pageSize, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new ListDiscountUsageQuery(AccessClaims.UserIdOf(user), id, page ?? 1, pageSize ?? 20), ct))
+                .ToHttpResult(TypedResults.Ok))
+            .WithSummary("Read the scoped orders that used a discount code")
+            .Produces<PromoOrderUsagePage>().ProducesProblem(StatusCodes.Status404NotFound);
     }
 }

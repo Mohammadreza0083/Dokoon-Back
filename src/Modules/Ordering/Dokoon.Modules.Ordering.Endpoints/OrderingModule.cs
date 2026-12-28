@@ -42,6 +42,7 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IPaymentAvailability, PaymentAvailability>();
         services.AddScoped<OrderHistoryReader>();
         services.AddScoped<IAdminCustomerOrders, AdminCustomerOrderReader>();
+        services.AddScoped<IPromoOrderUsage, PromoOrderUsageReader>();
         services.AddScoped<IAdminOrderStore, AdminOrderStore>();
         services.AddScoped<IAdminOrderReportStore, AdminOrderReportStore>();
         services.AddScoped<IAdminOrderLimitStore, AdminOrderLimitStore>();
