@@ -62,12 +62,12 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
         new("name", "\u0631\u0633\u062A\u0648\u0631\u0627\u0646", "text"),
         new("status", "\u0648\u0636\u0639\u06CC\u062A", "text"),
         new("commission", "\u06A9\u0645\u06CC\u0633\u06CC\u0648\u0646", "money"),
-        new("courierCommission", "\u06A9\u0645\u06CC\u0633\u06CC\u0648\u0646 \u067E\u06CC\u06A9", "money"),
         new("cashHeld", "\u0646\u0642\u062F \u0646\u0632\u062F \u0631\u0633\u062A\u0648\u0631\u0627\u0646", "money"),
         new("net", "\u062E\u0627\u0644\u0635", "money"),
         new("holderName", "\u0635\u0627\u062D\u0628 \u062D\u0633\u0627\u0628", "text"),
         new("bank", "\u0628\u0627\u0646\u06A9", "text"),
         new("shebaMasked", "\u0634\u0628\u0627 (\u067E\u0648\u0634\u0627\u0646\u062F\u0647)", "text"),
+        new("courierCommission", "\u06A9\u0645\u06CC\u0633\u06CC\u0648\u0646 \u067E\u06CC\u06A9", "money"),
     ];
 
     private static readonly FinanceExportColumn[] CourierColumns =
@@ -114,7 +114,7 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
             ? await RestaurantStatementsAsync(cityId, query.Status, search, cancellationToken)
             : await CourierStatementsAsync(cityId, query.Status, search, cancellationToken);
         var rows = statements.Select(row => query.Restaurant
-            ? SpreadsheetCells.Row(row.Name, row.Status, row.Commission, row.CourierCommission, row.CashHeld, row.Net, row.HolderName, row.Bank, row.ShebaMasked)
+            ? SpreadsheetCells.Row(row.Name, row.Status, row.Commission, row.CashHeld, row.Net, row.HolderName, row.Bank, row.ShebaMasked, row.CourierCommission)
             : SpreadsheetCells.Row(row.Name, row.Status, row.Earned, row.CashInHand, row.Net, row.HolderName, row.Bank, row.ShebaMasked)).ToArray();
 
         var list = query.Restaurant ? "settlements-restaurant" : "settlements-courier";
