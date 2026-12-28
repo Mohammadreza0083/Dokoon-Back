@@ -76,7 +76,7 @@ public sealed class PaymentsOptionsValidator : IValidateOptions<PaymentsOptions>
         {
             if (!IsReturnUrl(options.ReturnUrl))
             {
-                failures.Add("Payments:ReturnUrl must be an absolute https URL or a dokoon:// URL.");
+                failures.Add("Payments:ReturnUrl must be an absolute https URL or use the scheme of one of the apps.");
             }
             else if (!options.AllowedReturnUrls.Contains(options.ReturnUrl, StringComparer.Ordinal))
             {
@@ -101,9 +101,13 @@ public sealed class PaymentsOptionsValidator : IValidateOptions<PaymentsOptions>
         => Uri.TryCreate(value, UriKind.Absolute, out var uri)
            && (uri.Scheme == Uri.UriSchemeHttps || (httpAllowed && uri.Scheme == Uri.UriSchemeHttp));
 
+    /// <summary>Each Android app registers its own application id as its link scheme.</summary>
+    private static readonly string[] AppSchemes =
+        ["ir.loghmechiapp.customer", "ir.loghmechiapp.restaurant", "ir.loghmechiapp.courier"];
+
     private static bool IsReturnUrl(string value)
         => Uri.TryCreate(value, UriKind.Absolute, out var uri)
-           && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == "dokoon");
+           && (uri.Scheme == Uri.UriSchemeHttps || AppSchemes.Contains(uri.Scheme, StringComparer.Ordinal));
 
     private static bool IsAbsoluteHttps(Uri? uri)
         => uri is { IsAbsoluteUri: true } && uri.Scheme == Uri.UriSchemeHttps;

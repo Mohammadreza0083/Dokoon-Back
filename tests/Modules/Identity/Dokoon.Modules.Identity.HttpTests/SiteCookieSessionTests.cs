@@ -12,7 +12,7 @@ namespace Dokoon.Modules.Identity.HttpTests;
 /// </summary>
 public sealed class SiteCookieSessionTests(IdentityApiFixture fx) : IClassFixture<IdentityApiFixture>
 {
-    private const string SiteOrigin = "https://dokoonapp.ir";
+    private const string SiteOrigin = "https://loghmechiapp.ir";
     private const string ClientHeader = "X-Dokoon-Client";
     private const string CsrfHeader = "X-CSRF-Token";
     private const string CsrfCookie = "dk_csrf";
@@ -132,7 +132,7 @@ public sealed class SiteCookieSessionTests(IdentityApiFixture fx) : IClassFixtur
     [Fact]
     public async Task The_csrf_cookie_covers_the_site_domain_when_configured()
     {
-        var api = fx.NewApi(new() { ["Identity:Web:CsrfCookieDomain"] = "dokoonapp.ir" });
+        var api = fx.NewApi(new() { ["Identity:Web:CsrfCookieDomain"] = "loghmechiapp.ir" });
         var c = api.Client();
         var phone = IdentityApiFixture.NewPhone();
         await c.RequestCode(Customer.Request, phone);
@@ -144,7 +144,7 @@ public sealed class SiteCookieSessionTests(IdentityApiFixture fx) : IClassFixtur
 
         var res = await c.SendAsync(verify, Ct);
 
-        SetCookie(res, CsrfCookie)!.ToLowerInvariant().ShouldContain("domain=dokoonapp.ir");
+        SetCookie(res, CsrfCookie)!.ToLowerInvariant().ShouldContain("domain=loghmechiapp.ir");
     }
 
     [Theory]
@@ -199,7 +199,7 @@ public sealed class SiteCookieSessionTests(IdentityApiFixture fx) : IClassFixtur
         crossed.Headers.Add("Cookie", customer.Session);
         (await customer.Client.SendAsync(crossed, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
-        // One browser on dokoonapp.ir holds both: each surface reads its own cookie.
+        // One browser on loghmechiapp.ir holds both: each surface reads its own cookie.
         var both = $"{customer.Session}; {restaurant.Session}";
         using var asCustomer = new HttpRequestMessage(HttpMethod.Get, Customer.Csrf);
         asCustomer.Headers.Add("Cookie", both);

@@ -92,7 +92,7 @@ public sealed class RestaurantStreamTests(ApiStackFixture fx) : IClassFixture<Ap
         var data = await _data.CheckoutAsync(Ct);
         var ticket = await TicketAsync(data.Manager);
 
-        using var socket = await ConnectAsync(fx.Api, ticket.Value, "https://panel.dokoonapp.ir");
+        using var socket = await ConnectAsync(fx.Api, ticket.Value, "https://panel.loghmechiapp.ir");
 
         socket.State.ShouldBe(WebSocketState.Open);
     }

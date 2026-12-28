@@ -17,6 +17,23 @@ public sealed class PaymentsOptionsTests
         validator.Validate(null, options).Failed.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData("ir.loghmechiapp.customer://pay", true)]
+    [InlineData("ir.loghmechiapp.restaurant://pay", true)]
+    [InlineData("ir.loghmechiapp.courier://pay", true)]
+    [InlineData("https://loghmechiapp.ir/pay", true)]
+    [InlineData("ir.loghmechiapp.other://pay", false)]
+    [InlineData("dokoon://pay", false)]
+    [InlineData("javascript:alert(1)", false)]
+    public void ReturnUrl_accepts_only_https_and_the_app_schemes(string url, bool valid)
+    {
+        var options = ValidOptions();
+        options.ReturnUrl = url;
+        options.AllowedReturnUrls = [url];
+
+        ProductionValidator().Validate(null, options).Succeeded.ShouldBe(valid);
+    }
+
     [Fact]
     public void Http_CallbackBaseUrl_in_production_is_invalid()
     {

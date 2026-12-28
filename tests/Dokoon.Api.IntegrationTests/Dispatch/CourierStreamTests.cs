@@ -16,7 +16,7 @@ public sealed class CourierStreamTests(ApiStackFixture fx) : IClassFixture<ApiSt
         using var order = await _data.PrepareAsync();
         using var courier = await _data.OnlineCourierAsync(order);
         var ticket = await TicketAsync(courier.Client);
-        using var socket = await ConnectAsync(ticket, "https://courier.dokoonapp.ir");
+        using var socket = await ConnectAsync(ticket, "https://courier.loghmechiapp.ir");
 
         await DispatchOfferTestData.ReadyAsync(order);
 

@@ -90,7 +90,7 @@ public sealed class AdminBannerEndpointTests(ApiStackFixture fixture) : IClassFi
             BaseAddress = new Uri("https://localhost"),
             HandleCookies = false,
         });
-        client.DefaultRequestHeaders.Add("Origin", "https://admin.dokoonapp.ir");
+        client.DefaultRequestHeaders.Add("Origin", "https://admin.loghmechiapp.ir");
         client.DefaultRequestHeaders.Add(SessionCookie.ClientHeader, "admin-web");
         var csrf = await SignInAsync(client, phone, password);
 
@@ -104,11 +104,11 @@ public sealed class AdminBannerEndpointTests(ApiStackFixture fixture) : IClassFi
         deniedCsrf.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         client.DefaultRequestHeaders.Add(SessionCookie.CsrfHeader, csrf);
         client.DefaultRequestHeaders.Remove("Origin");
-        client.DefaultRequestHeaders.Add("Origin", "https://panel.dokoonapp.ir");
+        client.DefaultRequestHeaders.Add("Origin", "https://panel.loghmechiapp.ir");
         using var deniedOrigin = await UploadAsync(client, Png(300, 100), Ids.New());
         deniedOrigin.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         client.DefaultRequestHeaders.Remove("Origin");
-        client.DefaultRequestHeaders.Add("Origin", "https://admin.dokoonapp.ir");
+        client.DefaultRequestHeaders.Add("Origin", "https://admin.loghmechiapp.ir");
 
         using var rejectedShape = await UploadAsync(client, Png(100, 100), Ids.New());
         rejectedShape.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
