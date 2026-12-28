@@ -25,6 +25,8 @@ public sealed partial class ZibalGateway(
     /// <summary>The merchant credential comes only from the environment, never from the database.</summary>
     public bool IsConfigured => ConfiguredMerchant is not null;
 
+    public string? CredentialFingerprint => GatewayCredential.Fingerprint(Kind, Settings.BaseUrl, ConfiguredMerchant);
+
     public bool SupportsRefund => false;
 
     private ZibalOptions Settings => options.Value.Gateways.Zibal;
