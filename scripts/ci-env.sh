@@ -36,4 +36,4 @@ awk -v FS='=' -v OFS='=' \
   { print }
 ' .env.example > .env
 
-! grep -q '=CHANGE_ME$' .env || { echo "ci-env: some placeholders were not filled" >&2; exit 1; }
+! grep -Eq '^[^#]*=CHANGE_ME$' .env || { echo "ci-env: some placeholders were not filled" >&2; exit 1; }
