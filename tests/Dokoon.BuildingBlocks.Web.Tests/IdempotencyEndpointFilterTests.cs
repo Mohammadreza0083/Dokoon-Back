@@ -66,6 +66,21 @@ public sealed class IdempotencyEndpointFilterTests
         await _store.DidNotReceiveWithAnyArgs().ReleaseAsync(default!, default!, TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task A_secret_answer_is_never_written_to_the_store()
+    {
+        StartClaim();
+        var context = new DefaultHttpContext();
+        context.Request.Headers[IdempotencyEndpointFilter.HeaderName] = "retry-key";
+        var filter = new IdempotencyEndpointFilter(_store, required: true, storeSuccess: false);
+
+        await filter.InvokeAsync(new DefaultEndpointFilterInvocationContext(context),
+            _ => ValueTask.FromResult<object?>(TypedResults.Ok(new { value = "secret" })));
+
+        await _store.DidNotReceiveWithAnyArgs().CompleteAsync(default!, default!, default, default!, TestContext.Current.CancellationToken);
+        await _store.Received(1).ReleaseAsync(Arg.Any<string>(), "retry-key", Arg.Any<CancellationToken>());
+    }
+
     [Theory]
     [InlineData(400)]
     [InlineData(404)]

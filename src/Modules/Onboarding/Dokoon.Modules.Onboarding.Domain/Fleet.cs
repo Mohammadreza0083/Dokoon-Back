@@ -119,6 +119,13 @@ public sealed class Fleet : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    /// <summary>The account an admin checked with the bank; a fleet cannot change it on its own.</summary>
+    public void SetSheba(Sheba sheba)
+    {
+        ArgumentNullException.ThrowIfNull(sheba);
+        Sheba = sheba.Value;
+    }
+
     public void Suspend() => Status = FleetStatus.Suspended;
 
     public void Activate() => Status = FleetStatus.Active;

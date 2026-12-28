@@ -116,6 +116,10 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("paid_by");
 
+                    b.Property<Guid?>("PayoutAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payout_account_id");
+
                     b.Property<string>("PayoutReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")

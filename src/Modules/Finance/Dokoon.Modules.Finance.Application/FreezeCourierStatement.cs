@@ -31,7 +31,8 @@ public sealed class FreezeCourierStatementValidator : AbstractValidator<FreezeCo
 }
 
 public sealed class FreezeCourierStatementHandler(IAdminCityScope scopes, IAdminRiskConfirmation confirmation,
-    ICourierStatementBeneficiaries beneficiaries, ICourierStatementLedger ledger, TimeProvider clock, PayoutApprovalPolicy payoutPolicy)
+    ICourierStatementBeneficiaries beneficiaries, ICourierStatementLedger ledger, TimeProvider clock,
+    PayoutApprovalPolicy payoutPolicy, IPayoutAccounts accounts)
     : ICommandHandler<FreezeCourierStatementCommand, Result<FrozenStatementDto>>
 {
     public async ValueTask<Result<FrozenStatementDto>> Handle(FreezeCourierStatementCommand command, CancellationToken cancellationToken)
@@ -59,8 +60,10 @@ public sealed class FreezeCourierStatementHandler(IAdminCityScope scopes, IAdmin
         }
 
         var result = await ledger.FreezeAsync(new CourierStatementFreeze(beneficiaryId, isFleet, command.CityId,
-            command.PeriodStart!.Value, command.ActorUserId, clock.GetUtcNow(), command.Reason!.Trim()), cancellationToken);
-        return result.IsFailure ? result.Error : await CourierStatementPresentation.MapAsync(result.Value, beneficiaries, cancellationToken, payoutPolicy.Threshold);
+            command.PeriodStart!.Value, command.ActorUserId, clock.GetUtcNow(), command.Reason!.Trim(),
+            await accounts.CurrentAsync(CourierStatementPresentation.PayoutBeneficiary(beneficiaryId, isFleet), cancellationToken)), cancellationToken);
+        return result.IsFailure ? result.Error : await accounts.DescribeAsync(
+            await CourierStatementPresentation.MapAsync(result.Value, beneficiaries, cancellationToken, payoutPolicy.Threshold), cancellationToken);
     }
 }
 
@@ -68,6 +71,9 @@ internal static class CourierStatementPresentation
 {
     public static CourierStatementBeneficiary Beneficiary(CourierStatementSnapshot statement)
         => new(statement.BeneficiaryId, statement.IsFleet);
+
+    public static PayoutBeneficiary PayoutBeneficiary(Guid beneficiaryId, bool isFleet)
+        => new(isFleet ? PayoutBeneficiaryKind.Fleet : PayoutBeneficiaryKind.Courier, beneficiaryId);
 
     public static async Task<FrozenStatementDto> MapAsync(CourierStatementSnapshot statement, ICourierStatementBeneficiaries directory,
         CancellationToken ct, long threshold = PayoutApproval.DefaultThreshold)
@@ -86,6 +92,9 @@ internal static class CourierStatementPresentation
             null, null, null, null, null, null, null, null, statement.Amount, statement.PaidAt,
             statement.BeneficiaryId, statement.IsFleet, statement.Earnings, statement.CashCollected, statement.DeliveryCount,
             RequiresSecondApproval: statement.PaidAt is null && PayoutApproval.RequiresSecond(statement.Amount, threshold, statement.FirstApprovedBy),
-            FirstApprovedBy: statement.FirstApprovedBy, FirstApprovedAt: statement.FirstApprovedAt);
+            FirstApprovedBy: statement.FirstApprovedBy, FirstApprovedAt: statement.FirstApprovedAt)
+        {
+            PayoutAccountId = statement.PayoutAccountId,
+        };
     }
 }

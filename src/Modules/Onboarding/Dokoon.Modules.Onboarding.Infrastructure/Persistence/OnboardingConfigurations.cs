@@ -99,3 +99,18 @@ internal sealed class ShebaChangeRequestConfiguration : IEntityTypeConfiguration
         builder.HasIndex(x => new { x.UserId, x.Kind }).IsUnique().HasFilter("status = 'Pending'");
     }
 }
+
+internal sealed class PayoutAccountConfiguration : IEntityTypeConfiguration<PayoutAccount>
+{
+    public void Configure(EntityTypeBuilder<PayoutAccount> builder)
+    {
+        builder.ToTable("payout_accounts");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.Sheba).HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength).IsRequired();
+        builder.Property(x => x.HolderName).HasMaxLength(PayoutAccount.HolderNameMaxLength).IsRequired();
+        builder.Property(x => x.Reason).HasMaxLength(PayoutAccount.ReasonMaxLength).IsRequired();
+        builder.HasIndex(x => new { x.Kind, x.BeneficiaryId, x.VerifiedAt });
+    }
+}

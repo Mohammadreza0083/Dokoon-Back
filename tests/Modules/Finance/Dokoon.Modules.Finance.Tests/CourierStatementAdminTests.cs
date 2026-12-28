@@ -12,6 +12,17 @@ namespace Dokoon.Modules.Finance.Tests;
 
 public sealed class CourierStatementAdminTests
 {
+    private static readonly Guid Account = Ids.New();
+
+    private static IPayoutAccounts Accounts(bool verified = true)
+    {
+        var accounts = Substitute.For<IPayoutAccounts>();
+        accounts.CurrentAsync(Arg.Any<PayoutBeneficiary>(), Arg.Any<CancellationToken>()).Returns(verified ? Account : null);
+        accounts.SummariesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(
+            new Dictionary<Guid, PayoutAccountSummary> { [Account] = new("Checked holder", "Test bank", "IR62 **** 4567") });
+        return accounts;
+    }
+
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 9, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Week = new(2026, 12, 12);
 
@@ -36,13 +47,13 @@ public sealed class CourierStatementAdminTests
         }
 
         var ledger = Substitute.For<ICourierStatementLedger>();
-        var request = new CourierStatementFreeze(beneficiary, fleet, city, Week, actor, Now, "Freeze approved week");
+        var request = new CourierStatementFreeze(beneficiary, fleet, city, Week, actor, Now, "Freeze approved week", Account);
         var frozen = new CourierStatementSnapshot(Ids.New(), beneficiary, fleet, city, Week, Week.AddDays(6),
-            95_000, 15_000, 80_000, 4, Now, null);
+            95_000, 15_000, 80_000, 4, Now, null, PayoutAccountId: Account);
         ledger.FreezeAsync(request, ct).Returns(Result<CourierStatementSnapshot>.Success(frozen));
         names.DisplayNamesAsync(Arg.Any<IReadOnlyList<CourierStatementBeneficiary>>(), ct).Returns(
             new Dictionary<CourierStatementBeneficiary, string> { [new(beneficiary, fleet)] = "Partner display name" });
-        var handler = new FreezeCourierStatementHandler(scope, confirmation, names, ledger, new FakeTimeProvider(Now), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold));
+        var handler = new FreezeCourierStatementHandler(scope, confirmation, names, ledger, new FakeTimeProvider(Now), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), Accounts());
 
         var result = await handler.Handle(new FreezeCourierStatementCommand(actor, directoryId, fleet, city, Week,
             "Freeze approved week", "fixture confirmation"), ct);
@@ -52,7 +63,9 @@ public sealed class CourierStatementAdminTests
         result.Value.BeneficiaryId.ShouldBe(beneficiary);
         result.Value.IsFleet.ShouldBe(fleet);
         result.Value.Net.ShouldBe(80_000);
-        result.Value.BankCopyBlockedReason.ShouldBe("NO_VERIFIED_BANK_SNAPSHOT");
+        result.Value.HolderName.ShouldBe("Checked holder");
+        result.Value.ShebaMasked.ShouldBe("IR62 **** 4567");
+        result.Value.BankCopyBlockedReason.ShouldBeNull();
     }
 
     [Fact]
@@ -71,21 +84,44 @@ public sealed class CourierStatementAdminTests
         var frozen = new CourierStatementSnapshot(id, beneficiary, true, city, Week, Week.AddDays(6), 95_000, 15_000,
             80_000, 4, Now.AddHours(-2), Now);
         ledger.FindAsync(id, city, ct).Returns(frozen with { PaidAt = null });
-        ledger.ConfirmPaidAsync(id, city, actor, Now, "Bank transfer recorded", ct)
+        ledger.ConfirmPaidAsync(id, city, actor, Now, "Bank transfer recorded", ct, payoutAccountId: Account)
             .Returns(Result<CourierStatementSnapshot>.Success(frozen));
         var names = Substitute.For<ICourierStatementBeneficiaries>();
         names.DisplayNamesAsync(Arg.Any<IReadOnlyList<CourierStatementBeneficiary>>(), ct).Returns(
             new Dictionary<CourierStatementBeneficiary, string>());
         var handler = new FrozenStatementHandler(scope, confirmation, Substitute.For<IFrozenStatementStore>(),
-            Substitute.For<IRestaurantFinanceOrders>(), new FakeTimeProvider(Now), ledger, names, new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), Substitute.For<IAdminAuditLog>());
+            Substitute.For<IRestaurantFinanceOrders>(), new FakeTimeProvider(Now), ledger, names, new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), Substitute.For<IAdminAuditLog>(), Accounts());
 
         var result = await handler.Handle(new ConfirmFrozenStatementPaidCommand(actor, id,
             "Bank transfer recorded", "fixture confirmation"), ct);
 
-        await ledger.Received(1).ConfirmPaidAsync(id, city, actor, Now, "Bank transfer recorded", ct);
+        await ledger.Received(1).ConfirmPaidAsync(id, city, actor, Now, "Bank transfer recorded", ct, payoutAccountId: Account);
         result.Value.Id.ShouldBe(id);
         result.Value.Status.ShouldBe("PAID");
         result.Value.Net.ShouldBe(frozen.Amount);
+    }
+
+    [Fact]
+    public async Task A_courier_statement_without_a_verified_account_is_not_paid()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (actor, city, id) = (Ids.New(), Ids.New(), Ids.New());
+        var scope = Substitute.For<IAdminCityScope>();
+        scope.GetAsync(actor, ct).Returns(new AdminCityScope(city));
+        var confirmation = Substitute.For<IAdminRiskConfirmation>();
+        confirmation.VerifyAsync(actor, "fixture confirmation", ct).Returns(Result.Success());
+        var ledger = Substitute.For<ICourierStatementLedger>();
+        ledger.FindAsync(id, city, ct).Returns(new CourierStatementSnapshot(id, Ids.New(), false, city, Week, Week.AddDays(6),
+            95_000, 15_000, 80_000, 4, Now, null));
+        var handler = new FrozenStatementHandler(scope, confirmation, Substitute.For<IFrozenStatementStore>(),
+            Substitute.For<IRestaurantFinanceOrders>(), new FakeTimeProvider(Now), ledger, Substitute.For<ICourierStatementBeneficiaries>(),
+            new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), Substitute.For<IAdminAuditLog>(), Accounts(verified: false));
+
+        var result = await handler.Handle(new ConfirmFrozenStatementPaidCommand(actor, id,
+            "Bank transfer recorded", "fixture confirmation"), ct);
+
+        result.Error.Code.ShouldBe("PAYOUT_ACCOUNT_UNAVAILABLE");
+        await ledger.DidNotReceiveWithAnyArgs().ConfirmPaidAsync(default, default, default, default, default!, ct);
     }
 
     [Fact]
@@ -98,7 +134,7 @@ public sealed class CourierStatementAdminTests
         var confirmation = Substitute.For<IAdminRiskConfirmation>();
         var names = Substitute.For<ICourierStatementBeneficiaries>();
         var ledger = Substitute.For<ICourierStatementLedger>();
-        var handler = new FreezeCourierStatementHandler(scope, confirmation, names, ledger, new FakeTimeProvider(Now), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold));
+        var handler = new FreezeCourierStatementHandler(scope, confirmation, names, ledger, new FakeTimeProvider(Now), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), Accounts());
 
         var result = await handler.Handle(new FreezeCourierStatementCommand(actor, Ids.New(), true, Ids.New(), Week,
             "Freeze approved week", "fixture confirmation"), ct);
@@ -133,7 +169,7 @@ public sealed class CourierStatementAdminTests
         audit.HasAdminStatusChangedSinceAsync(first, Now.AddMinutes(-15), ct).Returns(reactivated);
         var handler = new FrozenStatementHandler(scope, confirmation, store, Substitute.For<IRestaurantFinanceOrders>(),
             new FakeTimeProvider(Now), Substitute.For<ICourierStatementLedger>(),
-            Substitute.For<ICourierStatementBeneficiaries>(), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), audit);
+            Substitute.For<ICourierStatementBeneficiaries>(), new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), audit, Accounts());
 
         var result = await handler.Handle(new ConfirmFrozenStatementPaidCommand(actor, statement.Id,
             "Confirm payout", "fixture confirmation"), ct);

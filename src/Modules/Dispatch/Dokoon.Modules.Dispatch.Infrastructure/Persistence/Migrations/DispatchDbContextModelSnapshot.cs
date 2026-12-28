@@ -166,6 +166,10 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("paid_by");
 
+                    b.Property<Guid?>("PayoutAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payout_account_id");
+
                     b.Property<DateOnly>("PeriodEnd")
                         .HasColumnType("date")
                         .HasColumnName("period_end");

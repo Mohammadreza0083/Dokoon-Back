@@ -35,6 +35,9 @@ public sealed class FrozenRestaurantStatement
     public DateTimeOffset? FirstApprovedAt { get; private set; }
     public string? FirstApprovalReason { get; private set; }
 
+    /// <summary>The verified bank account, fixed when the statement is frozen or, if there was none, at the first payout step.</summary>
+    public Guid? PayoutAccountId { get; private set; }
+
     public static FrozenRestaurantStatement Freeze(Guid restaurantId, Guid cityId, string name, Guid actorId, DateTimeOffset at, string reason,
         IReadOnlyList<FrozenOrder> orders, long debtCarriedIn)
     {
@@ -65,6 +68,9 @@ public sealed class FrozenRestaurantStatement
             Net = gross - commission - courierFees - paidToRestaurant - debtCarriedIn - orders.Sum(order => order.CourierCommission),
         };
     }
+
+    /// <summary>Keeps the verified account this statement is paid to; the first one stays.</summary>
+    public void UsePayoutAccount(Guid? accountId) => PayoutAccountId ??= accountId;
 
     public Result ConfirmPaid(Guid actorId, string reason, DateTimeOffset at,
         long threshold = PayoutApproval.DefaultThreshold, Guid? validFirstApprover = null)

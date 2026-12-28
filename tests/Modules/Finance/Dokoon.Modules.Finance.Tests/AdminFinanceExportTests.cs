@@ -23,7 +23,7 @@ public sealed class AdminFinanceExportTests
     private readonly IAdminAuditLog _audit = Substitute.For<IAdminAuditLog>();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private AdminFinanceExportHandler Handler => new(_scopes, _orders, _statements, _ledger, _names, _audit);
+    private AdminFinanceExportHandler Handler => new(_scopes, _orders, _statements, _ledger, _names, _audit, Substitute.For<IPayoutAccounts>());
 
     [Fact]
     public async Task Restaurant_export_uses_the_assigned_city_reports_truncation_and_quotes_formulas()

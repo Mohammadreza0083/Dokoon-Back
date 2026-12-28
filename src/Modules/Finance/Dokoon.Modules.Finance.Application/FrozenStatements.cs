@@ -53,10 +53,15 @@ public sealed record FrozenStatementDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null, long? CourierCommission = null,
     bool RequiresSecondApproval = false, Guid? FirstApprovedBy = null, DateTimeOffset? FirstApprovedAt = null)
 {
-    public string HolderName { get; } = string.Empty;
-    public string Bank { get; } = string.Empty;
-    public string? ShebaMasked { get; }
-    public string BankCopyBlockedReason { get; } = SettlementBankCopy.BlockedReason;
+    public string HolderName { get; init; } = string.Empty;
+    public string Bank { get; init; } = string.Empty;
+    public string? ShebaMasked { get; init; }
+
+    /// <summary>Null when the statement has a verified account and its bank fields can be copied.</summary>
+    public string? BankCopyBlockedReason { get; init; } = SettlementBankCopy.BlockedReason;
+
+    [JsonIgnore]
+    public Guid? PayoutAccountId { get; init; }
 }
 public sealed record FrozenStatementPage(int Page, int PageSize, int Total, IReadOnlyList<FrozenStatementDto> Items);
 
@@ -116,7 +121,8 @@ public sealed class ListFrozenStatementsValidator : AbstractValidator<ListFrozen
 }
 
 public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskConfirmation confirmation, IFrozenStatementStore store,
-    IRestaurantFinanceOrders orders, TimeProvider clock, ICourierStatementLedger courierStatements, ICourierStatementBeneficiaries beneficiaries, PayoutApprovalPolicy payoutPolicy, IAdminAuditLog audit)
+    IRestaurantFinanceOrders orders, TimeProvider clock, ICourierStatementLedger courierStatements, ICourierStatementBeneficiaries beneficiaries, PayoutApprovalPolicy payoutPolicy, IAdminAuditLog audit,
+    IPayoutAccounts accounts)
     : ICommandHandler<FreezeRestaurantStatementCommand, Result<FrozenStatementDto>>,
       ICommandHandler<ConfirmFrozenStatementPaidCommand, Result<FrozenStatementDto>>,
       IQueryHandler<ListFrozenStatementsQuery, Result<FrozenStatementPage>>
@@ -168,8 +174,10 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         var previousDebt = await store.OutstandingDebtAsync(command.RestaurantId, command.CityId, cancellationToken);
         var statement = FrozenRestaurantStatement.Freeze(command.RestaurantId, command.CityId, name,
             command.ActorUserId, now, command.Reason!.Trim(), rows, previousDebt);
+        statement.UsePayoutAccount(await accounts.CurrentAsync(
+            new PayoutBeneficiary(PayoutBeneficiaryKind.Restaurant, command.RestaurantId), cancellationToken));
         store.Add(statement, rows.Select(order => order.OrderId).ToArray());
-        return ToDto(statement, payoutPolicy.Threshold);
+        return await accounts.DescribeAsync(ToDto(statement, payoutPolicy.Threshold), cancellationToken);
     }
 
     public async ValueTask<Result<FrozenStatementDto>> Handle(ConfirmFrozenStatementPaidCommand command,
@@ -199,9 +207,16 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
                 return CommonErrors.NotFound;
             }
 
+            var account = prior.PayoutAccountId ?? await accounts.CurrentAsync(
+                CourierStatementPresentation.PayoutBeneficiary(prior.BeneficiaryId, prior.IsFleet), cancellationToken);
+            if (account is null && prior is { PaidAt: null, Amount: > 0 })
+            {
+                return SettlementBankCopy.Unavailable;
+            }
+
             var valid = await ValidFirstApproverAsync(prior.FirstApprovedBy, prior.FirstApprovedAt, prior.CityId, cancellationToken);
             var courier = await courierStatements.ConfirmPaidAsync(command.Id, scope.CityId, command.ActorUserId,
-                now, command.Reason!.Trim(), cancellationToken, payoutPolicy.Threshold, valid);
+                now, command.Reason!.Trim(), cancellationToken, payoutPolicy.Threshold, valid, account);
             if (courier.IsFailure)
             {
                 return courier.Error;
@@ -209,7 +224,16 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
 
             await AuditApprovalAsync(command, prior.PaidAt, prior.FirstApprovedBy,
                 courier.Value.PaidAt, courier.Value.FirstApprovedBy, cancellationToken);
-            return await CourierStatementPresentation.MapAsync(courier.Value, beneficiaries, cancellationToken, payoutPolicy.Threshold);
+            return await accounts.DescribeAsync(
+                await CourierStatementPresentation.MapAsync(courier.Value, beneficiaries, cancellationToken, payoutPolicy.Threshold), cancellationToken);
+        }
+
+        // A statement frozen before the account was checked takes the verified account now, never an unchecked one.
+        statement.UsePayoutAccount(statement.PayoutAccountId ?? await accounts.CurrentAsync(
+            new PayoutBeneficiary(PayoutBeneficiaryKind.Restaurant, statement.RestaurantId), cancellationToken));
+        if (statement is { PayoutAccountId: null, PaidAt: null, Net: > 0 })
+        {
+            return SettlementBankCopy.Unavailable;
         }
 
         var first = statement.FirstApprovedBy;
@@ -222,7 +246,7 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         }
 
         await AuditApprovalAsync(command, alreadyPaid, first, statement.PaidAt, statement.FirstApprovedBy, cancellationToken);
-        return ToDto(statement, payoutPolicy.Threshold);
+        return await accounts.DescribeAsync(ToDto(statement, payoutPolicy.Threshold), cancellationToken);
     }
 
     private async Task<Guid?> ValidFirstApproverAsync(Guid? first, DateTimeOffset? approvedAt, Guid city, CancellationToken ct)
@@ -256,13 +280,14 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
                 query.Page, query.PageSize, cancellationToken);
             var ids = courierPage.Items.Select(CourierStatementPresentation.Beneficiary).Distinct().ToArray();
             var names = await beneficiaries.DisplayNamesAsync(ids, cancellationToken);
-            return new FrozenStatementPage(query.Page, query.PageSize, courierPage.Total,
-                courierPage.Items.Select(row => CourierStatementPresentation.Map(row, names, payoutPolicy.Threshold)).ToArray());
+            var couriers = courierPage.Items.Select(row => CourierStatementPresentation.Map(row, names, payoutPolicy.Threshold)).ToArray();
+            return new FrozenStatementPage(query.Page, query.PageSize, courierPage.Total, await accounts.DescribeAsync(couriers, cancellationToken));
         }
 
         var (total, rows) = await store.ListAsync(cityId, query.Status, query.Search?.Trim(),
             (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
-        return new FrozenStatementPage(query.Page, query.PageSize, total, rows.Select(row => ToDto(row, payoutPolicy.Threshold)).ToArray());
+        var restaurants = rows.Select(row => ToDto(row, payoutPolicy.Threshold)).ToArray();
+        return new FrozenStatementPage(query.Page, query.PageSize, total, await accounts.DescribeAsync(restaurants, cancellationToken));
     }
 
     internal static FrozenStatementDto ToDto(FrozenRestaurantStatement statement)
@@ -275,5 +300,8 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
             statement.OnlineSales, statement.CashSales, statement.Commission, statement.CourierFees,
             statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt, CourierCommission: statement.CourierCommission,
             RequiresSecondApproval: statement.PaidAt is null && PayoutApproval.RequiresSecond(statement.Net, threshold, statement.FirstApprovedBy),
-            FirstApprovedBy: statement.FirstApprovedBy, FirstApprovedAt: statement.FirstApprovedAt);
+            FirstApprovedBy: statement.FirstApprovedBy, FirstApprovedAt: statement.FirstApprovedAt)
+        {
+            PayoutAccountId = statement.PayoutAccountId,
+        };
 }

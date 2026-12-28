@@ -10,6 +10,9 @@ using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 using Dokoon.Modules.Finance.Domain;
 using Dokoon.Modules.Finance.Infrastructure;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Dokoon.Modules.Onboarding.Contracts;
+using Dokoon.Modules.Onboarding.Domain;
+using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -116,8 +119,15 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         admin.DefaultRequestHeaders.Remove("Idempotency-Key");
         admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
         using var payout = await admin.PostAsJsonAsync(payoutPath, input, ct);
-        payout.EnsureSuccessStatusCode();
-        var paid = await OrderingTestData.JsonAsync(payout, ct);
+        await OrderingTestData.ErrorAsync(payout, HttpStatusCode.Conflict, "PAYOUT_ACCOUNT_UNAVAILABLE", ct);
+        await VerifyAccountAsync(PayoutBeneficiaryKind.Restaurant, data.Restaurant.Id, ct);
+        admin.DefaultRequestHeaders.Remove("Idempotency-Key");
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
+        using var verified = await admin.PostAsJsonAsync(payoutPath, input, ct);
+        verified.EnsureSuccessStatusCode();
+        var paid = await OrderingTestData.JsonAsync(verified, ct);
+        paid.GetProperty("holderName").GetString().ShouldBe("Checked Holder");
+        paid.GetProperty("bankCopyBlockedReason").ValueKind.ShouldBe(JsonValueKind.Null);
         paid.GetProperty("net").GetInt64().ShouldBe(original);
         paid.GetProperty("status").GetString().ShouldBe("PAID");
 
@@ -150,6 +160,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
             await using var db = FinanceDbContext.Create(fx.AppConnection);
             var statement = FrozenRestaurantStatement.Freeze(Ids.New(), city, "Synthetic restaurant", frozenBy, now,
                 "Period approved", [new FrozenOrder(Ids.New(), 50_000_000, 0, 50_000_000, 0, 0, 0)], 0);
+            statement.UsePayoutAccount(await VerifyAccountAsync(PayoutBeneficiaryKind.Restaurant, statement.RestaurantId, ct));
             statementId = statement.Id;
             db.Statements.Add(statement);
             await db.SaveChangesAsync(ct);
@@ -160,6 +171,8 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
             var db = scope.ServiceProvider.GetRequiredService<DispatchDbContext>();
             var statement = CourierSettlement.Freeze(Ids.New(), kind == "fleet", city, DateOnly.FromDateTime(now.UtcDateTime),
                 frozenBy, now, "Period approved", [new CourierStatementLine(Ids.New(), 50_000_000, 0)]).Value;
+            statement.UsePayoutAccount(await VerifyAccountAsync(kind == "fleet" ? PayoutBeneficiaryKind.Fleet : PayoutBeneficiaryKind.Courier,
+                statement.BeneficiaryId, ct));
             statementId = statement.Id;
             db.CourierSettlements.Add(statement);
             await db.SaveChangesAsync(ct);
@@ -303,6 +316,16 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
 
         using var rejected = await OrderingTestData.PlaceAsync(buyer, draft, ct);
         await OrderingTestData.ErrorAsync(rejected, HttpStatusCode.UnprocessableEntity, "CASH_NOT_ALLOWED", ct);
+    }
+
+    private async Task<Guid> VerifyAccountAsync(PayoutBeneficiaryKind kind, Guid id, CancellationToken ct)
+    {
+        await using var db = OnboardingDbContext.Create(fx.AppConnection);
+        var account = PayoutAccount.Verify(new PayoutBeneficiary(kind, id), Sheba.Create("IR580000000000000098765432").Value,
+            "Checked Holder", Ids.New(), "Checked with the bank", fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow());
+        db.PayoutAccounts.Add(account);
+        await db.SaveChangesAsync(ct);
+        return account.Id;
     }
 
     private static async Task CompleteCashOrderAsync(CheckoutFixture data, CancellationToken ct, bool collectFullAmount = false)

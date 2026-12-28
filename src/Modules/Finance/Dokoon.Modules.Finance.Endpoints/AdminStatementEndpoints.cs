@@ -66,10 +66,14 @@ internal static class AdminStatementEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
-        group.MapPost("/{id:guid}/copy", async (Guid id, CopyInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
-            => (await sender.Send(new CopySettlementFieldCommand(AccessClaims.UserIdOf(user), id, body.Field), ct))
-                .ToHttpResult(TypedResults.Ok))
-            .RequireIdempotencyKey()
+        group.MapPost("/{id:guid}/copy", async (Guid id, CopyInput body, ClaimsPrincipal user, ISender sender, HttpResponse response,
+                CancellationToken ct) =>
+            {
+                response.Headers.CacheControl = "no-store";
+                return (await sender.Send(new CopySettlementFieldCommand(AccessClaims.UserIdOf(user), id, body.Field), ct))
+                    .ToHttpResult(TypedResults.Ok);
+            })
+            .RequireIdempotencyKeyWithoutStoring()
             .Produces<SettlementCopyDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);

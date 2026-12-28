@@ -39,6 +39,9 @@ public sealed class CourierSettlement
     public DateTimeOffset? FirstApprovedAt { get; private set; }
     public string? FirstApprovalReason { get; private set; }
 
+    /// <summary>The verified bank account, fixed when the statement is frozen or, if there was none, at the first payout step.</summary>
+    public Guid? PayoutAccountId { get; private set; }
+
     public static Result<CourierSettlement> Freeze(Guid beneficiaryId, bool isFleet, Guid cityId, DateOnly start,
         Guid actor, DateTimeOffset now, string reason, IReadOnlyList<CourierStatementLine> lines)
     {
@@ -73,6 +76,9 @@ public sealed class CourierSettlement
             FreezeReason = reason.Trim(),
         };
     }
+
+    /// <summary>Keeps the verified account this statement is paid to; the first one stays.</summary>
+    public void UsePayoutAccount(Guid? accountId) => PayoutAccountId ??= accountId;
 
     public Result ConfirmPaid(Guid actor, DateTimeOffset now, string reason,
         long threshold = PayoutApproval.DefaultThreshold, Guid? validFirstApprover = null)
