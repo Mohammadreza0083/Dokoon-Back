@@ -55,6 +55,15 @@ public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<Ap
         var snapshotOrder = snapshotBody.RootElement.GetProperty("items").EnumerateArray().ShouldHaveSingleItem();
         snapshotOrder.GetProperty("id").GetGuid().ShouldBe(localOrderId);
 
+        using var export = await browser.GetAsync($"/v1/admin/exports/orders?cityId={foreign}&filters%5BfulfillmentType%5D=DELIVERY&q=09125432110", Ct);
+        export.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var exportJson = await export.Content.ReadAsStringAsync(Ct);
+        using var exported = JsonDocument.Parse(exportJson);
+        exported.RootElement.GetProperty("rows").GetArrayLength().ShouldBe(1);
+        exportJson.ShouldContain("90901005");
+        exportJson.ShouldNotContain("90901006");
+        exportJson.ShouldNotContain("09125432110");
+
         var client = api.Server.CreateWebSocketClient();
         client.ConfigureRequest = request =>
         {

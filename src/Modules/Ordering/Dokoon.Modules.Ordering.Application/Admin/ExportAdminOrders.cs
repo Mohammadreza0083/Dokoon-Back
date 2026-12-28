@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -20,7 +21,7 @@ public sealed class ExportAdminOrdersValidator : AbstractValidator<ExportAdminOr
         => RuleFor(request => new ListAdminOrders(request.ActorUserId, request.Filter)).SetValidator(new ListAdminOrdersValidator());
 }
 
-public sealed class ExportAdminOrdersHandler(IAdminCityScope scopes, IAdminOrderStore store)
+public sealed class ExportAdminOrdersHandler(IAdminCityScope scopes, IAdminOrderStore store, IAdminAuditLog audit)
     : IQueryHandler<ExportAdminOrders, Result<AdminOrderExportTable>>
 {
     private const int MaxExportRows = 5_000;
@@ -41,7 +42,7 @@ public sealed class ExportAdminOrdersHandler(IAdminCityScope scopes, IAdminOrder
     public async ValueTask<Result<AdminOrderExportTable>> Handle(ExportAdminOrders request, CancellationToken cancellationToken)
     {
         var scope = await scopes.GetAsync(request.ActorUserId, cancellationToken);
-        if (scope is null || (request.Filter.CityId is { } cityId && !scope.Allows(cityId)))
+        if (scope is null)
         {
             return CommonErrors.Forbidden;
         }
@@ -53,6 +54,7 @@ public sealed class ExportAdminOrdersHandler(IAdminCityScope scopes, IAdminOrder
             row.Number, row.CreatedAt, row.Restaurant.Name, row.CustomerPhone, row.Status,
             row.FulfillmentType, row.DeliveryProvider, row.PayMethod, row.Total,
         }).ToArray();
+        await audit.WriteAsync(request.ActorUserId, "orders.export_served", "orders", cancellationToken);
         return new AdminOrderExportTable("Orders", Columns, rows, page.Total > MaxExportRows);
     }
 }
