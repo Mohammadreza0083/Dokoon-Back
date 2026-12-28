@@ -2,7 +2,9 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Dokoon.Api.Tests.Infrastructure;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using YamlDotNet.Serialization;
 
 namespace Dokoon.ContractTests;
@@ -14,8 +16,19 @@ public sealed partial class AdminDraftContractTests
     [Fact(SkipUnless = nameof(RequireAllAdminRoutes), Skip = "Set DOKOON_STRICT_ADMIN_CONTRACT=1 to verify the complete admin API route surface.")]
     public void Integrated_api_registers_every_browser_admin_operation()
     {
-        using var api = new DokoonApiFactory();
-        using var client = api.Https();
+        using var factory = new DokoonApiFactory();
+        using var api = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            // Route registration does not depend on jobs or external services.
+            var workers = services.Where(registration => registration.ServiceType == typeof(IHostedService) &&
+                (registration.ImplementationType ?? registration.ImplementationFactory?.Method.ReturnType)?.Namespace
+                    ?.StartsWith("Dokoon.", StringComparison.Ordinal) == true).ToArray();
+            foreach (var worker in workers)
+            {
+                services.Remove(worker);
+            }
+        }));
+        using var client = api.CreateClient();
         var routes = api.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])
                 .Select(method => NormalizeRoute(method, endpoint.RoutePattern.RawText ?? string.Empty)))

@@ -43,6 +43,7 @@ try {
   }, { path, method });
   assert.equal(await request('me'), 200, 'Current admin from session cookie');
   assert.equal(await request('customers'), 200, 'Customer list permission');
+  assert.equal(await request('settings/order-pauses'), 200, 'City pause settings');
   assert.equal(await request('auth/logout', 'POST'), 403, 'Missing CSRF rejected');
 
   await page.getByRole('button', { name: /Fixture Admin/ }).click();

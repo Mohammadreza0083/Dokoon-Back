@@ -87,7 +87,7 @@ public sealed class AdminBrowserJourneyTests(ApiStackFixture fixture) : IClassFi
     private async Task<Guid> SeedAdminAsync(string phone, string password, CancellationToken ct)
     {
         var now = TimeProvider.System.GetUtcNow();
-        var actor = AdminUser.Create(PhoneNumber.Create(phone).Value, [AdminPermissions.UsersView], null, now).Value;
+        var actor = AdminUser.Create(PhoneNumber.Create(phone).Value, [AdminPermissions.UsersView, AdminPermissions.OrdersView], null, now).Value;
         actor.SetPasswordHash(new Pbkdf2PasswordHasher().Hash(password), now);
         await using var db = IdentityDbContext.Create(fixture.AppConnection);
         db.AdminUsers.Add(actor);
