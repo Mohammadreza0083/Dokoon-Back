@@ -2,15 +2,19 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Dokoon.Api.IntegrationTests.Ordering;
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Domain.Admins;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Payments.Application.Abstractions;
 using Dokoon.Modules.Payments.Domain.Gateways;
 using Dokoon.Modules.Payments.Domain.Payments;
 using Dokoon.Modules.Payments.Domain.Refunds;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -26,7 +30,9 @@ public sealed class AdminRefundEndpointTests(ApiStackFixture fx) : IClassFixture
     {
         var refund = await SeedRefundAsync(completed: false);
         var (client, _) = await SignedInAdminAsync(fx, Ct, AdminPermissions.UsersView);
-        using var admin = client;
+        using var original = client;
+        await using var app = WithScope(null);
+        using var admin = AdminClient(app, original);
 
         using var list = await admin.GetAsync(Path + "?status=manual_required", Ct);
         using var complete = await admin.PostAsJsonAsync($"{Path}/{refund.Id}/complete", new { bankReference = "BANK1234" }, Ct);
@@ -41,7 +47,9 @@ public sealed class AdminRefundEndpointTests(ApiStackFixture fx) : IClassFixture
         var manual = await SeedRefundAsync(completed: false);
         var completed = await SeedRefundAsync(completed: true);
         var (client, _) = await SignedInAdminAsync(fx, Ct, "payments.manage");
-        using var admin = client;
+        using var original = client;
+        await using var app = WithScope(null);
+        using var admin = AdminClient(app, original);
 
         using var response = await admin.GetAsync(Path + "?status=manual_required", Ct);
 
@@ -62,7 +70,9 @@ public sealed class AdminRefundEndpointTests(ApiStackFixture fx) : IClassFixture
     {
         var refund = await SeedRefundAsync(completed: false);
         var (client, adminId) = await SignedInAdminAsync(fx, Ct, "payments.manage");
-        using var admin = client;
+        using var original = client;
+        await using var app = WithScope(null);
+        using var admin = AdminClient(app, original);
 
         using var response = await admin.PostAsJsonAsync($"{Path}/{refund.Id}/complete", new { bankReference = "BANK1234" }, Ct);
 
@@ -80,7 +90,9 @@ public sealed class AdminRefundEndpointTests(ApiStackFixture fx) : IClassFixture
     {
         var refund = await SeedRefundAsync(completed: false);
         var (client, _) = await SignedInAdminAsync(fx, Ct, "payments.manage");
-        using var admin = client;
+        using var original = client;
+        await using var app = WithScope(null);
+        using var admin = AdminClient(app, original);
         var path = $"{Path}/{refund.Id}/complete";
         using var first = await admin.PostAsJsonAsync(path, new { bankReference = "BANK1234" }, Ct);
         first.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -92,12 +104,60 @@ public sealed class AdminRefundEndpointTests(ApiStackFixture fx) : IClassFixture
         (await db.AuditEntries.CountAsync(value => value.TargetId == refund.Id.ToString(), Ct)).ShouldBe(1);
     }
 
-    private async Task<Refund> SeedRefundAsync(bool completed)
+    [Fact]
+    public async Task City_admin_can_only_list_and_complete_own_city_refunds()
+    {
+        var checkout = await new OrderingTestData(fx).CheckoutAsync(Ct);
+        using var customer = checkout.Customer;
+        using var manager = checkout.Manager;
+        var order = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Rejected, TimeProvider.System.GetUtcNow(), Ct,
+            publishEvents: false);
+        var refund = await SeedRefundAsync(completed: false, order.Id);
+        var orphan = await SeedRefundAsync(completed: false);
+        var (client, _) = await SignedInAdminAsync(fx, Ct, "payments.manage");
+        using var original = client;
+        await using var otherApp = WithScope(Ids.New());
+        using var other = AdminClient(otherApp, original);
+        using var deniedList = await other.GetAsync(Path + "?status=manual_required", Ct);
+        deniedList.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OrderingTestData.JsonAsync(deniedList, Ct)).GetProperty("items").GetArrayLength().ShouldBe(0);
+        using var denied = await other.PostAsJsonAsync($"{Path}/{refund.Id}/complete", new { bankReference = "BANK1234" }, Ct);
+        denied.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        await using var ownApp = WithScope(checkout.City.CityId);
+        using var own = AdminClient(ownApp, original);
+        using var list = await own.GetAsync(Path + "?status=manual_required", Ct);
+        list.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var rows = (await OrderingTestData.JsonAsync(list, Ct)).GetProperty("items").EnumerateArray().ToArray();
+        rows.ShouldHaveSingleItem().GetProperty("id").GetGuid().ShouldBe(refund.Id);
+        using var orphanDenied = await own.PostAsJsonAsync($"{Path}/{orphan.Id}/complete", new { bankReference = "BANK1234" }, Ct);
+        orphanDenied.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var completed = await own.PostAsJsonAsync($"{Path}/{refund.Id}/complete", new { bankReference = "BANK1234" }, Ct);
+        completed.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private WebApplicationFactory<Program> WithScope(Guid? cityId)
+        => fx.Api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<IAdminCityScope>(new AdminScope(cityId))));
+
+    private static HttpClient AdminClient(WebApplicationFactory<Program> app, HttpClient original)
+    {
+        var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
+        return client;
+    }
+
+    private sealed class AdminScope(Guid? cityId) : IAdminCityScope
+    {
+        public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct)
+            => Task.FromResult<AdminCityScope?>(new AdminCityScope(cityId));
+    }
+
+    private async Task<Refund> SeedRefundAsync(bool completed, Guid? existingOrderId = null)
     {
         await using var scope = fx.Api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
-        var orderId = Ids.New();
+        var orderId = existingOrderId ?? Ids.New();
         var payment = Payment.Initiate(orderId, Ids.New(), 125_000L, "zibal", now.AddMinutes(15), now);
         payment.Attach(Ids.New().ToString("N"));
         payment.Succeed(new GatewayVerification(true, 1_250_000L, "BANK0001", null), now).IsSuccess.ShouldBeTrue();
