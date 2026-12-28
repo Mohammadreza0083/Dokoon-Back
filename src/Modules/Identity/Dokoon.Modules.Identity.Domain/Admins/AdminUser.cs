@@ -12,6 +12,7 @@ public static class AdminPermissions
     public const string ZonesManage = "zones.manage";
     public const string PartnersReview = "partners.review";
     public const string ReviewsManage = "reviews.manage";
+    public const string CampaignsManage = "campaigns.manage";
     public const string PaymentsManage = "payments.manage";
     public const string SupportManage = "support.manage";
     public const string AuditView = "audit.view";
@@ -19,7 +20,7 @@ public static class AdminPermissions
     public const string OrdersManage = "orders.manage";
 
     public static readonly IReadOnlyList<string> All =
-        [AdminsManage, UsersView, UsersBan, ContentManage, ReviewsManage, ZonesManage, PartnersReview, SupportManage,
+        [AdminsManage, UsersView, UsersBan, ContentManage, ReviewsManage, CampaignsManage, ZonesManage, PartnersReview, SupportManage,
             AuditView, "catalog.photos.review", PaymentsManage, "fleets.manage", OrdersView, OrdersManage,
             "orders.reports.manage", "notifications.broadcast"];
 }
