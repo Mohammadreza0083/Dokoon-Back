@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
-using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Domain.Admins;
@@ -43,7 +42,6 @@ internal static class AdminAccountEndpoints
         group.MapGet("", async (ClaimsPrincipal principal, ISender sender, CancellationToken ct)
             => (await sender.Send(new ListAdminAccountsQuery(AccessClaims.UserIdOf(principal)), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("List the explicitly assigned admin panel accounts")
-            .ExemptFromPaging("The admin contract returns the short directory of panel accounts as one list.")
             .Produces<AdminAccountList>();
 
         group.MapPost("", async (CreateBody body, HttpContext http, ISender sender, CancellationToken ct)
