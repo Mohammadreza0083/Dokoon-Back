@@ -129,8 +129,8 @@ public sealed class AdminShebaRequestTests(ApiStackFixture fx) : IClassFixture<A
         await NotificationDispatchTests.PublishAsync(host, notification);
         await NotificationDispatchTests.PublishAsync(host, notification);
 
-        var call = sms.Calls.ShouldHaveSingleItem();
-        call.Phone.ShouldBe(phone);
+        // The host also delivers rejections that other tests left in the shared outbox.
+        var call = sms.Calls.Where(sent => sent.Phone == phone).ShouldHaveSingleItem();
         call.Template.ShouldBe("test-sheba-rejection");
         call.Values.ShouldBe(["Test body"]);
     }
