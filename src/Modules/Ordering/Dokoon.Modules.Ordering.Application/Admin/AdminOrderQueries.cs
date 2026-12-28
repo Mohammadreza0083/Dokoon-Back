@@ -31,10 +31,6 @@ public sealed record ListLiveAdminOrders(Guid ActorUserId, Guid? CityId, Guid? B
 {
     public string Permission => AdminOrderPermissions.Read;
 }
-public sealed record GetAdminOrderLimits(Guid ActorUserId) : IQuery<Result<AdminOrderLimits>>, IAdminRequest
-{
-    public string Permission => AdminOrderPermissions.Read;
-}
 
 public sealed class ListAdminOrdersValidator : AbstractValidator<ListAdminOrders>
 {
@@ -71,10 +67,6 @@ public sealed class ListLiveAdminOrdersValidator : AbstractValidator<ListLiveAdm
         RuleFor(x => x.BrowserSessionId).NotEqual(Guid.Empty);
     }
 }
-public sealed class GetAdminOrderLimitsValidator : AbstractValidator<GetAdminOrderLimits>
-{
-    public GetAdminOrderLimitsValidator() => RuleFor(x => x.ActorUserId).NotEmpty();
-}
 
 public sealed record AdminNamedEntity(Guid Id, string Name);
 public sealed record AdminOrderRow(Guid Id, string Number, DateTimeOffset CreatedAt, AdminNamedEntity Restaurant,
@@ -85,7 +77,6 @@ public sealed record AdminLiveOrder(Guid Id, string Number, AdminNamedEntity Res
     int Attempts, long Total, bool CourierAssigned, bool CustomerUnreachable, OrderDispatchSearch? Dispatch = null);
 public sealed record AdminLiveOrders(DateTimeOffset ServerTime, IReadOnlyList<AdminLiveOrder> Items,
     [property: JsonIgnore] Guid? AssignedCityId = null);
-public sealed record AdminOrderLimits(int PaymentUnknownMin, int RestaurantMin, int CourierMin, int CustomerMin);
 
 public interface IAdminOrderStore
 {
@@ -100,8 +91,7 @@ public sealed class AdminOrderQueries(IAdminCityScope scopes, IAdminOrderStore s
     TimeProvider clock, IAdminBrowserSessionStatus browserSessions)
     : IQueryHandler<ListAdminOrders, Result<AdminOrderPage>>,
       IQueryHandler<GetAdminOrder, Result<AdminOrderDetail>>,
-      IQueryHandler<ListLiveAdminOrders, Result<AdminLiveOrders>>,
-      IQueryHandler<GetAdminOrderLimits, Result<AdminOrderLimits>>
+      IQueryHandler<ListLiveAdminOrders, Result<AdminLiveOrders>>
 {
     public async ValueTask<Result<AdminOrderPage>> Handle(ListAdminOrders request, CancellationToken cancellationToken)
     {
@@ -147,9 +137,4 @@ public sealed class AdminOrderQueries(IAdminCityScope scopes, IAdminOrderStore s
         return new AdminLiveOrders(now, items, scope.CityId);
     }
 
-    public async ValueTask<Result<AdminOrderLimits>> Handle(GetAdminOrderLimits request, CancellationToken cancellationToken)
-    {
-        var scope = await scopes.GetAsync(request.ActorUserId, cancellationToken);
-        return scope is null ? CommonErrors.Forbidden : new AdminOrderLimits(5, 3, 5, 10);
-    }
 }

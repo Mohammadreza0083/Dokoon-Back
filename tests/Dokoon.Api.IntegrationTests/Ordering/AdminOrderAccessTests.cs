@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text.Json;
 using Dokoon.BuildingBlocks.Application.Security;
@@ -9,6 +10,7 @@ using Dokoon.Modules.Identity.Domain.Sessions;
 using Dokoon.Modules.Identity.Domain.Users;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Ordering.Application.Admin;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
@@ -114,6 +116,62 @@ public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<Ap
     }
 
     [Fact]
+    public async Task Order_limits_are_global_and_only_super_can_write_one_audited_revision()
+    {
+        var (super, _, superToken) = await CreateBrowserSessionAsync(AdminOrderPermissions.Manage);
+        var (_, _, cityToken) = await CreateBrowserSessionAsync(AdminOrderPermissions.Manage);
+        var password = Ids.New().ToString("N");
+        await using var api = fx.Api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IAdminCityScope>(new GlobalAndCity(super, Ids.New()));
+            services.AddSingleton<IAdminRiskConfirmation>(new OrderLimitsConfirmation(password));
+        }));
+        using var superClient = api.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var cityClient = api.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        superClient.DefaultRequestHeaders.Authorization = new("Bearer", superToken);
+        cityClient.DefaultRequestHeaders.Authorization = new("Bearer", cityToken);
+
+        const string route = "/v1/admin/settings/order-limits";
+        using var initial = await cityClient.GetAsync(route, Ct);
+        initial.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var initialBody = JsonDocument.Parse(await initial.Content.ReadAsStringAsync(Ct));
+        initialBody.RootElement.GetProperty("paymentUnknownMin").GetInt32().ShouldBe(5);
+
+        using var forbidden = await PutOrderLimitsAsync(cityClient, Ids.New(), password);
+        forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var wrong = await PutOrderLimitsAsync(superClient, Ids.New(), Ids.New().ToString("N"));
+        wrong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var invalid = await PutOrderLimitsAsync(superClient, Ids.New(), password, paymentUnknownMin: 241);
+        invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        var key = Ids.New();
+        using var saved = await PutOrderLimitsAsync(superClient, key, password);
+        saved.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var replay = await PutOrderLimitsAsync(superClient, key, password);
+        replay.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var display = await cityClient.GetAsync(route, Ct);
+        display.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var expected = await saved.Content.ReadAsStringAsync(Ct);
+        (await replay.Content.ReadAsStringAsync(Ct)).ShouldBe(expected);
+        (await display.Content.ReadAsStringAsync(Ct)).ShouldBe(expected);
+        using var displayBody = JsonDocument.Parse(expected);
+        displayBody.RootElement.GetProperty("paymentUnknownMin").GetInt32().ShouldBe(8);
+
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        var policy = scope.ServiceProvider.GetRequiredService<IOrderStuckPolicy>();
+        (await policy.ReadAsync(Ct)).ShouldBe(new OrderStuckLimits(8, 4, 6, 12));
+        var revisions = await db.Database.SqlQuery<string>($"""
+            SELECT json_build_object('before', previous_policy_json, 'after', policy_json, 'reason', reason)::text AS "Value"
+            FROM ordering.order_limit_revisions WHERE actor_user_id = {super}
+            """).ToArrayAsync(Ct);
+        using var revision = JsonDocument.Parse(revisions.ShouldHaveSingleItem());
+        revision.RootElement.GetProperty("before").GetProperty("paymentUnknownMin").GetInt32().ShouldBe(5);
+        revision.RootElement.GetProperty("after").GetProperty("paymentUnknownMin").GetInt32().ShouldBe(8);
+        revision.RootElement.GetProperty("reason").GetString().ShouldBe("Update stuck thresholds");
+    }
+
+    [Fact]
     public async Task Admin_search_uses_order_city_and_exact_normalized_phone_and_returns_only_a_mask()
     {
         await using var scope = fx.Api.Services.CreateAsyncScope();
@@ -195,7 +253,7 @@ public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<Ap
             20_000L, 0L, 120_000L, 20, 30, null, now, now.AddMinutes(5)));
     }
 
-    private async Task<(Guid UserId, Guid SessionId, string Token)> CreateBrowserSessionAsync()
+    private async Task<(Guid UserId, Guid SessionId, string Token)> CreateBrowserSessionAsync(params string[] extraPermissions)
     {
         await using var scope = fx.Api.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -204,7 +262,7 @@ public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<Ap
         var tokens = services.GetRequiredService<ITokenService>();
         var phone = PhoneNumber.Create(ApiStackFixture.NewPhone()).Value;
         var user = User.Register(phone, now);
-        var admin = AdminUser.Create(phone, [AdminOrderPermissions.Read], null, now).Value;
+        var admin = AdminUser.Create(phone, [AdminOrderPermissions.Read, .. extraPermissions], null, now).Value;
         var token = tokens.NewToken();
         var session = Session.Start(user.Id, Audience.Admin, tokens.Hash(token), tokens.Hash(tokens.NewToken()),
             SessionPolicy.AdminBrowserDeviceId, now);
@@ -241,5 +299,29 @@ public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<Ap
     {
         public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct)
             => Task.FromResult<AdminCityScope?>(new AdminCityScope(cityId));
+    }
+
+    private static async Task<HttpResponseMessage> PutOrderLimitsAsync(HttpClient client, Guid key, string password,
+        int paymentUnknownMin = 8)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, "/v1/admin/settings/order-limits")
+        {
+            Content = JsonContent.Create(new { paymentUnknownMin, restaurantMin = 4, courierMin = 6, customerMin = 12,
+                reason = "  Update stuck thresholds  ", password }),
+        };
+        request.Headers.Add("Idempotency-Key", key.ToString());
+        return await client.SendAsync(request, Ct);
+    }
+
+    private sealed class GlobalAndCity(Guid super, Guid city) : IAdminCityScope
+    {
+        public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct)
+            => Task.FromResult<AdminCityScope?>(new AdminCityScope(actorUserId == super ? null : city));
+    }
+
+    private sealed class OrderLimitsConfirmation(string password) : IAdminRiskConfirmation
+    {
+        public Task<Result> VerifyAsync(Guid actorUserId, string supplied, CancellationToken ct)
+            => Task.FromResult(password == supplied ? Result.Success() : Result.Failure(AdminActionErrors.InvalidPassword));
     }
 }

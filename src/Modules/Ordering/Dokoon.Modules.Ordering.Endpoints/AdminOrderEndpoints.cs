@@ -4,6 +4,7 @@ using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Ordering.Application.Admin;
+using Dokoon.Modules.Ordering.Contracts;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +15,9 @@ namespace Dokoon.Modules.Ordering.Endpoints;
 
 internal static class AdminOrderEndpoints
 {
+    private static readonly IReadOnlyDictionary<string, int> OrderLimitsStatuses =
+        new Dictionary<string, int>(StringComparer.Ordinal) { ["VALIDATION_FAILED"] = StatusCodes.Status400BadRequest };
+
     internal sealed record AdminOrderListParameters(Guid? CityId, string? Q, string? Status, string? FulfillmentType,
         string? DeliveryProvider, Guid? RestaurantId, DateOnly? From, DateOnly? To, int? Page, int? PageSize);
 
@@ -122,9 +126,25 @@ internal static class AdminOrderEndpoints
             .RequireRateLimiting(RateLimitPolicies.General)
             .WithTags("admin-orders")
             .WithSummary("Read the stage thresholds for stuck orders")
-            .Produces<AdminOrderLimits>()
+            .Produces<OrderStuckLimits>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        v1.MapPut("/admin/settings/order-limits", async (AdminOrderLimitsInput input, HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(new SaveAdminOrderLimits(AccessClaims.UserIdOf(http.User), input,
+                        http.Connection.RemoteIpAddress?.ToString()), ct)).ToHttpResult(TypedResults.Ok, OrderLimitsStatuses))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminOrderPermissions.Manage))
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .RequireIdempotencyKey()
+            .WithTags("admin-orders")
+            .WithSummary("Change and audit the global stuck-order thresholds")
+            .Produces<OrderStuckLimits>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         v1.MapGet("/admin/exports/orders", async (Guid? cityId, string? q,

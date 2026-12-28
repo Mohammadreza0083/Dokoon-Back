@@ -389,6 +389,50 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("orders", "ordering");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Ordering.Infrastructure.Persistence.OrderLimitRevision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_address");
+
+                    b.Property<string>("PolicyJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("policy_json");
+
+                    b.Property<string>("PreviousPolicyJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("previous_policy_json");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_order_limit_revisions");
+
+                    b.ToTable("order_limit_revisions", "ordering");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Ordering.Infrastructure.Persistence.OrderRatingEntry", b =>
                 {
                     b.Property<Guid>("Id")
