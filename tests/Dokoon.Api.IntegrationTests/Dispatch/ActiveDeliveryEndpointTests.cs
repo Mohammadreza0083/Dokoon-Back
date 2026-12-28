@@ -270,7 +270,7 @@ internal sealed class ActiveDeliveryTestData(ApiStackFixture fx)
             var userId = await _ordering.Catalog.UserIdOfAsync(phone, ct);
             var now = TimeProvider.System.GetUtcNow();
             var courier = Courier.RegisterIndependent(userId, new IndependentCourierRegistration(
-                "Test Courier", NationalId.Create("1234567891").Value, "AB-12", VehicleType.Motorcycle,
+                "Test Courier", NationalId.Create("1234567891").Value, "12345678", VehicleType.Motorcycle,
                 Sheba.Create(OnboardingTestData.ValidSheba).Value), now).Value;
             courier.Approve(now).IsSuccess.ShouldBeTrue();
             await using var db = OnboardingDbContext.Create(fx.AppConnection);

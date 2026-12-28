@@ -69,7 +69,7 @@ public sealed class FulfillmentDispatchTests(ApiStackFixture fx) : IClassFixture
         var userId = await _data.Catalog.UserIdOfAsync(phone, Ct);
         var now = TimeProvider.System.GetUtcNow();
         var courier = Courier.RegisterIndependent(userId, new IndependentCourierRegistration(
-            "Test Courier", NationalId.Create("1234567891").Value, "AB-12", VehicleType.Car,
+            "Test Courier", NationalId.Create("1234567891").Value, "12\u062834567", VehicleType.Car,
             Sheba.Create(OnboardingTestData.ValidSheba).Value), now).Value;
         courier.Approve(now).IsSuccess.ShouldBeTrue();
 

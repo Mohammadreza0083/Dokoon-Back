@@ -90,7 +90,7 @@ builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
 builder.Services.AddDokoonApplication(typeof(RequestOtpCommand).Assembly, typeof(GetCitiesQuery).Assembly, typeof(GetAppConfigQuery).Assembly,
     typeof(UploadImageCommand).Assembly, typeof(GetMeQuery).Assembly, typeof(ListRestaurantsQuery).Assembly, typeof(SubmitRestaurantRegistrationCommand).Assembly,
-    typeof(QuoteCheckoutQuery).Assembly, typeof(SetCourierStatusCommand).Assembly, typeof(ListPromosQuery).Assembly, typeof(GetFoodReviewsQuery).Assembly, typeof(ListNotificationsQuery).Assembly, typeof(GetTicketQuery).Assembly, typeof(ListGatewaysQuery).Assembly, typeof(GetRestaurantReportQuery).Assembly);
+    typeof(QuoteCheckoutQuery).Assembly, typeof(SetCourierStatusCommand).Assembly, typeof(ListPromosQuery).Assembly, typeof(GetFoodReviewsQuery).Assembly, typeof(ListNotificationsQuery).Assembly, typeof(GetTicketQuery).Assembly, typeof(TestBrowserGateway).Assembly, typeof(GetRestaurantReportQuery).Assembly);
 builder.Services.AddDokoonSettings();
 builder.Services.AddScoped(sp => PlatformDbContext.Create(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString!));
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();

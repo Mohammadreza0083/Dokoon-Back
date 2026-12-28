@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Finance.Contracts;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -47,7 +48,7 @@ public sealed class UpdateAdminFaultCostSettingsValidator : AbstractValidator<Up
 }
 
 public sealed class AdminFaultCostSettingsHandler(IAdminCityScope scopes, IAdminRiskConfirmation confirmation,
-    IFaultCostPolicy faultCosts, IGlobalFinancePolicy finance, IFinanceSettingsStore store, TimeProvider clock)
+    IFaultCostPolicy faultCosts, IGlobalFinancePolicy finance, IFinanceSettingsStore store, IAdminAuditLog audit, TimeProvider clock)
     : IQueryHandler<GetAdminFaultCostSettings, Result<FaultCostSettings>>,
         ICommandHandler<UpdateAdminFaultCostSettings, Result<FaultCostSettings>>
 {
@@ -77,6 +78,7 @@ public sealed class AdminFaultCostSettingsHandler(IAdminCityScope scopes, IAdmin
         var after = new FaultCostPolicy(input.FaultCancelFeePercent);
         store.Append(before, after, new SettingsChange(command.ActorUserId, clock.GetUtcNow(), input.Reason!.Trim(),
             command.RemoteIpAddress));
+        await audit.WriteAsync(command.ActorUserId, "finance.fault-costs.updated", "global", cancellationToken);
         return await ToDtoAsync(after, cancellationToken);
     }
 

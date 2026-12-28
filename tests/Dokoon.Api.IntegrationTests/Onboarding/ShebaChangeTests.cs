@@ -109,7 +109,7 @@ public sealed class ShebaChangeTests(ApiStackFixture fx) : IClassFixture<ApiStac
             var managerId = await new CatalogTestData(fx).UserIdOfAsync(managerPhone, Ct);
             var fleet = Fleet.Create("Test Fleet", FleetType.MotorTeam, managerId, now).Value;
             context.Set<Fleet>().Add(fleet);
-            context.Set<Courier>().Add(fleet.AddDriver(userId, "Test Driver", VehicleType.Car, null, 0, now).Value);
+            context.Set<Courier>().Add(fleet.AddDriver(userId, "Test Driver", VehicleType.Car, null, now).Value);
             await context.SaveChangesAsync(Ct);
         }
 
@@ -202,7 +202,7 @@ public sealed class ShebaChangeTests(ApiStackFixture fx) : IClassFixture<ApiStac
             var (courier, _) = await _data.CourierSignInAsync(phone, Ct);
             var courierId = await fixture.UserIdOfAsync(phone, Ct);
             var record = Courier.RegisterIndependent(courierId, new IndependentCourierRegistration(
-                "Test Courier", NationalId.Create("1234567891").Value, "AB-12", VehicleType.Car,
+                "Test Courier", NationalId.Create("1234567891").Value, "12\u062834567", VehicleType.Car,
                 Sheba.Create(OnboardingTestData.ValidSheba).Value), now).Value;
             if (approved) record.Approve(now).IsSuccess.ShouldBeTrue();
             context.Set<Courier>().Add(record);

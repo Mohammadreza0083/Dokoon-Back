@@ -62,11 +62,11 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
                 .When(command => command.Draft.SelectedFulfillment != Order.Pickup)
                 .WithMessage("addressId is required for delivery.");
             RuleFor(command => command.Draft.Lines)
-                .Must(lines => lines is { Count: >= 1 and <= QuoteCheckoutQueryValidator.MaxLines });
+                .Must(lines => lines is { Count: >= 1 });
             RuleForEach(command => command.Draft.Lines).ChildRules(line =>
             {
                 line.RuleFor(l => l.FoodId).NotEmpty();
-                line.RuleFor(l => l.Qty).InclusiveBetween(1, QuoteCheckoutQueryValidator.MaxQuantity);
+                line.RuleFor(l => l.Qty).GreaterThan(0);
             });
             RuleFor(command => command.Draft.PayMethod).Must(method => method is "cash" or "online");
             RuleFor(command => command.Draft.Note).MaximumLength(QuoteCheckoutQueryValidator.MaxNoteLength);

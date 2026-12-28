@@ -131,8 +131,8 @@ public sealed class TestBrowserGatewayHandler(IAdminCityScope scopes, IGatewaySe
     IBrowserGatewayActionStore actions, IPaymentGatewayRegistry gateways, IPaymentSettings payments, TimeProvider clock)
     : ICommandHandler<TestBrowserGateway, Result<BrowserGatewayTestResult>>
 {
-    /// <summary>The smallest amount both providers accept. The started attempt is never paid and simply lapses.</summary>
-    private const long ProbeAmountRial = 10_000;
+    /// <summary>10,000 toman (owner decision 36). The started attempt is never paid and simply lapses.</summary>
+    private const long ProbeAmountRial = 100_000;
 
     public async ValueTask<Result<BrowserGatewayTestResult>> Handle(TestBrowserGateway request, CancellationToken cancellationToken)
     {
@@ -155,18 +155,18 @@ public sealed class TestBrowserGatewayHandler(IAdminCityScope scopes, IGatewaySe
 
     private async Task<BrowserGatewayTestResult> ProbeAsync(IPaymentGateway? plugin, string? credential, CancellationToken ct)
     {
-        if (plugin is null || !plugin.IsConfigured) return new(false, null, "The gateway credential is not configured.");
-        if (string.IsNullOrEmpty(credential)) return new(false, null, "This provider does not support a connection test.");
+        if (plugin is null || !plugin.IsConfigured) return new(false, null, "\u06A9\u0644\u06CC\u062F \u0627\u06CC\u0646 \u062F\u0631\u06AF\u0627\u0647 \u0631\u0648\u06CC \u0633\u0631\u0648\u0631 \u062A\u0646\u0638\u06CC\u0645 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.");
+        if (string.IsNullOrEmpty(credential)) return new(false, null, "\u0627\u06CC\u0646 \u062F\u0631\u06AF\u0627\u0647 \u062A\u0633\u062A \u0627\u062A\u0635\u0627\u0644 \u0646\u062F\u0627\u0631\u062F.");
         if (payments.CallbackBaseUrl is not { Length: > 0 } callbackBase)
-            return new(false, null, "The payment callback address is not configured.");
+            return new(false, null, "\u0622\u062F\u0631\u0633 \u0628\u0627\u0632\u06AF\u0634\u062A \u067E\u0631\u062F\u0627\u062E\u062A \u0631\u0648\u06CC \u0633\u0631\u0648\u0631 \u062A\u0646\u0638\u06CC\u0645 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.");
 
         var startedAt = clock.GetTimestamp();
         var result = await plugin.StartAsync(new GatewayStartRequest(Ids.New(), ProbeAmountRial,
             new Uri($"{callbackBase.TrimEnd('/')}/v1/payments/callback/{plugin.Kind}"), null), ct);
         var latency = (int)clock.GetElapsedTime(startedAt).TotalMilliseconds;
         return result.IsSuccess
-            ? new(true, latency, "The connection works.")
-            : new(false, latency, "The gateway did not accept the connection test.");
+            ? new(true, latency, "\u0627\u062A\u0635\u0627\u0644 \u0628\u0631\u0642\u0631\u0627\u0631 \u0627\u0633\u062A.")
+            : new(false, latency, "\u062F\u0631\u06AF\u0627\u0647 \u062A\u0633\u062A \u0627\u062A\u0635\u0627\u0644 \u0631\u0627 \u0646\u067E\u0630\u06CC\u0631\u0641\u062A.");
     }
 }
 

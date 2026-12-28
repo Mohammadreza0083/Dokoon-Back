@@ -89,7 +89,6 @@ public sealed class PaymentsModule : IModule
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
-        AdminGatewayEndpoints.Map(v1);
         BrowserGatewayEndpoints.Map(v1);
         PaymentCallbackEndpoints.Map(v1);
         AdminRefundEndpoints.Map(v1);

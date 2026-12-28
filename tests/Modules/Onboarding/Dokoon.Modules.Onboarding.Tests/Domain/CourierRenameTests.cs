@@ -30,6 +30,6 @@ public sealed class CourierRenameTests
 
     private static Courier NewCourier()
         => Courier.RegisterIndependent(Ids.New(), new IndependentCourierRegistration("Test Driver",
-            NationalId.Create("1234567891").Value, "AB-12", VehicleType.Motorcycle,
+            NationalId.Create("1234567891").Value, "12345678", VehicleType.Motorcycle,
             Sheba.Create("IR890000000000000012344567").Value), Now).Value;
 }

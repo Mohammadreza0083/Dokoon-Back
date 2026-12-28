@@ -138,7 +138,7 @@ public sealed class AdminCourierAccessTests(ApiStackFixture fx) : IClassFixture<
 
     private static Courier Independent(string name, DateTimeOffset at, bool approve = true)
     {
-        var registration = new IndependentCourierRegistration(name, NationalId.Create("1234567891").Value, "AB-1234",
+        var registration = new IndependentCourierRegistration(name, NationalId.Create("1234567891").Value, "12\u062834567",
             VehicleType.Car, Sheba.Create("IR890000000000000012344567").Value);
         var courier = Courier.RegisterIndependent(Ids.New(), registration, at).Value;
         if (approve)

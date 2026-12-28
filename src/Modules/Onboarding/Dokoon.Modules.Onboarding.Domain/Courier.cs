@@ -16,7 +16,6 @@ public sealed class Courier : AggregateRoot<Guid>
 {
     public const int NameMinLength = 2;
     public const int NameMaxLength = 60;
-    public const int PlateMinLength = 4;
     public const int PlateMaxLength = 20;
     public const int RejectReasonMaxLength = 300;
 
@@ -56,7 +55,7 @@ public sealed class Courier : AggregateRoot<Guid>
     public static Result<Courier> RegisterIndependent(Guid userId, IndependentCourierRegistration registration, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(registration);
-        var valid = Validate(userId, registration.Name, registration.Plate);
+        var valid = Validate(userId, registration.Name, registration.Plate, registration.VehicleType);
         if (valid.IsFailure)
         {
             return valid.Error;
@@ -68,7 +67,7 @@ public sealed class Courier : AggregateRoot<Guid>
             UserId = userId,
             Name = registration.Name.Trim(),
             NationalId = registration.NationalId.Value,
-            Plate = NormalizePlate(registration.Plate),
+            Plate = VehiclePlate.Normalize(registration.Plate),
             VehicleType = registration.VehicleType,
             Sheba = registration.Sheba.Value,
             Status = CourierStatus.Pending,
@@ -85,7 +84,7 @@ public sealed class Courier : AggregateRoot<Guid>
             return OnboardingErrors.AlreadyRegistered;
         }
 
-        var valid = Validate(UserId, registration.Name, registration.Plate);
+        var valid = Validate(UserId, registration.Name, registration.Plate, registration.VehicleType);
         if (valid.IsFailure)
         {
             return valid.Error;
@@ -93,7 +92,7 @@ public sealed class Courier : AggregateRoot<Guid>
 
         Name = registration.Name.Trim();
         NationalId = registration.NationalId.Value;
-        Plate = NormalizePlate(registration.Plate);
+        Plate = VehiclePlate.Normalize(registration.Plate);
         VehicleType = registration.VehicleType;
         Sheba = registration.Sheba.Value;
         Status = CourierStatus.Pending;
@@ -247,20 +246,7 @@ public sealed class Courier : AggregateRoot<Guid>
 
     public void Reinstate() => Status = Status == CourierStatus.Suspended ? CourierStatus.Approved : Status;
 
-    /// <summary>Digits are folded to ASCII, spaces dropped and letters upper-cased: " AB-\u06F1\u06F2 " becomes "AB-12".</summary>
-    public static string NormalizePlate(string plate)
-    {
-        ArgumentNullException.ThrowIfNull(plate);
-        var chars = plate.Trim().Where(c => c != ' ').Select(c => c switch
-        {
-            >= '\u06F0' and <= '\u06F9' => (char)('0' + (c - '\u06F0')),
-            >= '\u0660' and <= '\u0669' => (char)('0' + (c - '\u0660')),
-            _ => char.ToUpperInvariant(c),
-        });
-        return string.Concat(chars);
-    }
-
-    private static Result Validate(Guid userId, string? name, string? plate)
+    private static Result Validate(Guid userId, string? name, string? plate, VehicleType vehicleType)
     {
         var fields = new Dictionary<string, string[]>();
         if (userId == Guid.Empty)
@@ -273,10 +259,9 @@ public sealed class Courier : AggregateRoot<Guid>
             fields["name"] = [$"The name is {NameMinLength}..{NameMaxLength} characters."];
         }
 
-        var normalized = plate is null ? string.Empty : NormalizePlate(plate);
-        if (normalized.Length is < PlateMinLength or > PlateMaxLength)
+        if (!VehiclePlate.IsValid(vehicleType, plate))
         {
-            fields["plate"] = [$"The plate is {PlateMinLength}..{PlateMaxLength} characters."];
+            fields["plate"] = [VehiclePlate.FormatMessage(vehicleType)];
         }
 
         return fields.Count == 0 ? Result.Success() : CommonErrors.Validation(fields);

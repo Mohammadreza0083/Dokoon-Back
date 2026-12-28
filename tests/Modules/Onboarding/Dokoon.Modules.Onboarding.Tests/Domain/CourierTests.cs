@@ -6,7 +6,7 @@ public sealed class CourierTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
     private static IndependentCourierRegistration Registration()
-        => new("Test Courier", NationalId.Create("1234567891").Value, "  AB-\u06F1\u06F2  ", VehicleType.Car,
+        => new("Test Courier", NationalId.Create("1234567891").Value, " \u06F1\u06F2 \u0628 \u06F3\u06F4\u06F5-67 ", VehicleType.Car,
             Sheba.Create("IR890000000000000012344567").Value);
 
     [Fact]
@@ -19,7 +19,7 @@ public sealed class CourierTests
         courier.FleetId.ShouldBeNull();
         courier.Status.ShouldBe(CourierStatus.Pending);
         courier.VehicleType.ShouldBe(VehicleType.Car);
-        courier.Plate.ShouldBe("AB-12");
+        courier.Plate.ShouldBe("12\u062834567");
     }
 
     [Theory]
@@ -40,23 +40,44 @@ public sealed class CourierTests
         var id = courier.Id;
         courier.Reject("Document unreadable", Now.AddDays(1)).IsSuccess.ShouldBeTrue();
 
-        courier.Reregister(Registration() with { Plate = "AB-34" }, Now.AddDays(2)).IsSuccess.ShouldBeTrue();
+        courier.Reregister(Registration() with { Plate = "98\u062F76554" }, Now.AddDays(2)).IsSuccess.ShouldBeTrue();
 
         courier.Id.ShouldBe(id);
         courier.Status.ShouldBe(CourierStatus.Pending);
-        courier.Plate.ShouldBe("AB-34");
+        courier.Plate.ShouldBe("98\u062F76554");
     }
 
     [Theory]
-    [InlineData(1, 4, false)]
-    [InlineData(2, 4, true)]
-    [InlineData(60, 20, true)]
-    [InlineData(61, 4, false)]
-    [InlineData(2, 3, false)]
-    [InlineData(2, 21, false)]
-    public void Name_and_plate_length_limits_are_inclusive(int name, int plate, bool valid)
-        => Courier.RegisterIndependent(Ids.New(), Registration() with { Name = new string('N', name), Plate = new string('P', plate) }, Now)
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(60, true)]
+    [InlineData(61, false)]
+    public void Name_length_limits_are_inclusive(int name, bool valid)
+        => Courier.RegisterIndependent(Ids.New(), Registration() with { Name = new string('N', name) }, Now)
             .IsSuccess.ShouldBe(valid);
+
+    [Theory]
+    [InlineData(VehicleType.Motorcycle, "123 45678", "12345678")]
+    [InlineData(VehicleType.Motorcycle, "\u06F1\u06F2\u06F3-\u06F4\u06F5\u06F6\u06F7\u06F8", "12345678")]
+    [InlineData(VehicleType.Motorcycle, "1234567", null)]
+    [InlineData(VehicleType.Motorcycle, "123456789", null)]
+    [InlineData(VehicleType.Motorcycle, "12\u062834567", null)]
+    [InlineData(VehicleType.Car, "12 \u0628 345 67", "12\u062834567")]
+    [InlineData(VehicleType.Car, "12\u0627\u0644\u064134567", "12\u0627\u0644\u064134567")]
+    [InlineData(VehicleType.Car, "12\u064A34567", "12\u06CC34567")]
+    [InlineData(VehicleType.Car, "12B34567", null)]
+    [InlineData(VehicleType.Car, "12345678", null)]
+    [InlineData(VehicleType.Car, "1\u0628234567", null)]
+    [InlineData(VehicleType.Car, "", null)]
+    public void The_plate_must_be_an_iranian_plate_of_the_vehicle(VehicleType vehicle, string plate, string? stored)
+    {
+        var result = Courier.RegisterIndependent(Ids.New(), Registration() with { VehicleType = vehicle, Plate = plate }, Now);
+
+        result.IsSuccess.ShouldBe(stored is not null);
+        if (stored is not null) result.Value.Plate.ShouldBe(stored);
+        else ((IReadOnlyDictionary<string, string[]>)result.Error.Details!["fields"]!).Keys.ShouldBe(["plate"]);
+    }
+
     [Fact]
     public void Suspending_an_approved_courier_revokes_access_once()
     {

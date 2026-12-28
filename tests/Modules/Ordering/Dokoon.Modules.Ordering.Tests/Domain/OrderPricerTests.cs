@@ -72,12 +72,20 @@ public sealed class OrderPricerTests
     }
 
     [Fact]
-    public void A_cart_rejects_more_than_30_distinct_lines()
+    public void A_cart_has_no_line_limit()
     {
-        var menu = Enumerable.Range(0, 31).Select(_ => Food()).ToArray();
+        var menu = Enumerable.Range(0, 200).Select(_ => Food()).ToArray();
         var lines = menu.Select(item => new DraftLine(item.Id, 1, [])).ToArray();
 
-        OrderPricer.Price(_restaurant, menu, lines, 0).IsFailure.ShouldBeTrue();
+        OrderPricer.Price(_restaurant, menu, lines, 0).Value.Lines.Count.ShouldBe(200);
+    }
+
+    [Fact]
+    public void A_total_that_does_not_fit_is_refused_instead_of_wrapping_around()
+    {
+        var food = Food() with { Price = long.MaxValue / 1_000 };
+
+        OrderPricer.Price(_restaurant, [food], [new(food.Id, int.MaxValue, [])], 0).Error.Code.ShouldBe(CommonErrors.BadRequest.Code);
     }
 
     [Fact]
@@ -99,10 +107,10 @@ public sealed class OrderPricerTests
 
     [Theory]
     [InlineData(1, true)]
-    [InlineData(20, true)]
-    [InlineData(21, false)]
+    [InlineData(500, true)]
     [InlineData(0, false)]
-    public void Quantity_has_inclusive_limits(int quantity, bool expected)
+    [InlineData(-1, false)]
+    public void Quantity_only_has_to_be_positive(int quantity, bool expected)
     {
         var food = Food();
 

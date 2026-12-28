@@ -15,7 +15,6 @@ public sealed class Fleet : AggregateRoot<Guid>
     public const int NameMaxLength = 80;
 
     /// <summary>Owner decision: a fleet may have this many drivers (a fleet is a company, not a person).</summary>
-    public const int MaxDrivers = 500;
 
     private Fleet() { }
 
@@ -70,7 +69,7 @@ public sealed class Fleet : AggregateRoot<Guid>
     /// for a driver of another fleet never names that fleet.
     /// </summary>
     public Result<Courier> AddDriver(
-        Guid userId, string name, VehicleType vehicleType, Courier? existing, int currentDriverCount, DateTimeOffset now)
+        Guid userId, string name, VehicleType vehicleType, Courier? existing, DateTimeOffset now)
     {
         if (Status != FleetStatus.Active)
         {
@@ -93,11 +92,6 @@ public sealed class Fleet : AggregateRoot<Guid>
             {
                 return OnboardingErrors.PhoneIsIndependentCourier;
             }
-        }
-
-        if (currentDriverCount >= MaxDrivers)
-        {
-            return OnboardingErrors.FleetDriverLimit;
         }
 
         if (existing is not null)

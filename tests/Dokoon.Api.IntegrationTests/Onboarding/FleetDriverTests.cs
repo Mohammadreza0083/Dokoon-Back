@@ -152,7 +152,7 @@ public sealed class FleetDriverTests(ApiStackFixture fx) : IClassFixture<ApiStac
             using var existingDriver = await fx.SignedInAsync(phone: driverPhone);
             await _data.ResetOtpResendWindowAsync(driverPhone, Ct);
             var userId = await new CatalogTestData(fx).UserIdOfAsync(driverPhone, Ct);
-            context.Set<Courier>().Add(fleet.AddDriver(userId, "Test Driver", VehicleType.Car, null, 0, now).Value);
+            context.Set<Courier>().Add(fleet.AddDriver(userId, "Test Driver", VehicleType.Car, null, now).Value);
         }
         if (suspended) fleet.Suspend();
         context.Set<Fleet>().Add(fleet);

@@ -79,7 +79,7 @@ public sealed class AcceptOrderHandler(IRestaurantCatalog catalog, IRestaurantOr
 
         var routeMinutes = order.Fulfillment == Order.Pickup
             ? 0
-            : routes.EstimateMinutes(order.RestaurantLocation, order.DeliveryLocation);
+            : await routes.EstimateMinutesAsync(order.RestaurantLocation, order.DeliveryLocation, cancellationToken);
         var accepted = await orders.AcceptAsync(command.OrderId, restaurantId.Value, command.PrepMinutes, routeMinutes, now,
             cancellationToken);
         return accepted.IsFailure

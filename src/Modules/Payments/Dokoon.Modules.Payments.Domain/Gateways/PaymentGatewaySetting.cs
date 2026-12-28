@@ -27,8 +27,6 @@ public sealed class PaymentGatewaySetting : AggregateRoot<Guid>
         "LAST_DEFAULT", "One active default gateway must always remain.", ErrorKind.Conflict);
     public static readonly Error NotActive = new(
         "NOT_ACTIVE", "Only an active gateway can be the default.", ErrorKind.Conflict);
-    public static readonly Error ArchiveRequired = new(
-        "GATEWAY_ARCHIVE_REQUIRED", "Archive this gateway instead of deleting it.", ErrorKind.Conflict);
 
     private PaymentGatewaySetting()
     {

@@ -86,7 +86,7 @@ public sealed class OnboardingTestData(ApiStackFixture fx)
         return (client, body);
     }
 
-    public static object CourierRegistration(string nationalId = "1234567891", string sheba = ValidSheba, string plate = "AB-12")
+    public static object CourierRegistration(string nationalId = "1234567891", string sheba = ValidSheba, string plate = "12345678")
         => new { name = "Test Courier", nationalId, plate, sheba };
 
     private static string Cookie(HttpResponseMessage response, string name)

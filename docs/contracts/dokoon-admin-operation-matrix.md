@@ -138,10 +138,6 @@
 | Supplement | `POST /admin/partner-applications/{id}/resolution` | KAN-73 | `support.manage` | Pending scope | `204,400,401,403,404,409,422,429` | Permission registration pending |
 | Supplement | `POST /admin/notification-broadcasts` | KAN-73 | `notifications.broadcast` | Pending scope | `202,400,401,403,409,422,429` | Permission registration pending |
 | Supplement | `GET /admin/notification-broadcasts/{id}` | KAN-73 | `notifications.broadcast` | Pending scope | `200,401,403,404,429` | Permission registration pending |
-| Legacy payments | `GET /admin/payments/gateways` | KAN-73 | `payments.manage` | Existing privileged policy | `200,401,403,429` | Legacy compatibility |
-| Legacy payments | `POST /admin/payments/gateways` | KAN-73 | `payments.manage` | Existing privileged policy | `201,401,403,409,422,429` | Legacy compatibility |
-| Legacy payments | `PATCH /admin/payments/gateways/{id}` | KAN-73 | `payments.manage` | Existing privileged policy | `200,401,403,404,422,429` | Legacy compatibility |
-| Legacy payments | `DELETE /admin/payments/gateways/{id}` | KAN-73 | `payments.manage` | Existing privileged policy | `204,401,403,404,409,429` | Legacy compatibility |
 | Legacy payments | `GET /admin/payments/refunds` | KAN-73 | `payments.manage` | Existing privileged policy | `200,401,403,422,429` | Legacy compatibility |
 | Legacy payments | `POST /admin/payments/refunds/{id}/complete` | KAN-73 | `payments.manage` | Existing privileged policy | `200,401,403,404,409,422,429` | Legacy compatibility |
 | Browser/legacy | `WS /admin/orders/live/stream` | KAN-70 | Admin session + order capability | City | `101,401,403` | Same scope as snapshot; handshake and expiry tests |

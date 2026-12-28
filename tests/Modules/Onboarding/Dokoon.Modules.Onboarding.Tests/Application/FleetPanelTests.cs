@@ -34,15 +34,16 @@ public sealed class FleetPanelTests
     }
 
     [Fact]
-    public async Task A_full_fleet_does_not_provision_a_user()
+    public async Task A_large_fleet_can_still_add_a_driver()
     {
         var fleet = Fleet.Create("Test Fleet", FleetType.Taxi, _managerId, Now).Value;
         _fleets.FindByManagerAsync(_managerId, Arg.Any<CancellationToken>()).Returns(fleet);
-        _couriers.CountForFleetAsync(fleet.Id, Arg.Any<CancellationToken>()).Returns(Fleet.MaxDrivers);
+        _couriers.CountForFleetAsync(fleet.Id, Arg.Any<CancellationToken>()).Returns(5_000);
+        _provisioning.EnsureUserAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>()).Returns(Ids.New());
 
         var result = await Handler().Handle(Command(), TestContext.Current.CancellationToken);
 
-        result.Error.Code.ShouldBe("FLEET_DRIVER_LIMIT");
-        await _provisioning.DidNotReceive().EnsureUserAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>());
+        result.IsSuccess.ShouldBeTrue();
+        await _provisioning.Received(1).EnsureUserAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>());
     }
 }

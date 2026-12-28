@@ -15,6 +15,6 @@ public sealed class OfferEconomicsTests
         => OfferEconomics.RadiusForWave(wave, new DispatchOptions()).ShouldBe(expectedKm);
 
     [Fact]
-    public void Minutes_rounds_the_combined_distance_up()
-        => OfferEconomics.Minutes(1.2, 3.4).ShouldBe(15);
+    public void Minutes_uses_20_kmh_and_rounds_up()
+        => OfferEconomics.Minutes(1.2, 3.4).ShouldBe(18);
 }

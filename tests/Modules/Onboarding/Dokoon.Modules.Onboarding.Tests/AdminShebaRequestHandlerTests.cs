@@ -34,7 +34,7 @@ public sealed class AdminShebaRequestHandlerTests
     private (ShebaChangeRequest Request, Courier Courier) CourierRequest()
     {
         var courier = Courier.RegisterIndependent(_user, new IndependentCourierRegistration("Test Courier",
-            NationalId.Create("1234567891").Value, "AB-12", VehicleType.Car, Sheba.Create(Current).Value), Now).Value;
+            NationalId.Create("1234567891").Value, "12\u062834567", VehicleType.Car, Sheba.Create(Current).Value), Now).Value;
         courier.Approve(Now).IsSuccess.ShouldBeTrue();
         var request = ShebaChangeRequest.Request(_user, DocumentOwner.Courier, Current, NewAccount, false, Now).Value;
         _couriers.FindAsync(_user, Arg.Any<CancellationToken>()).Returns(courier);

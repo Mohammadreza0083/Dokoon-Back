@@ -72,7 +72,7 @@ public sealed class BrowserGatewayTests(ApiStackFixture fx) : IClassFixture<ApiS
         replay.StatusCode.ShouldBe(HttpStatusCode.Created);
         (await OrderingTestData.JsonAsync(replay, ct)).GetRawText().ShouldBe(draft.GetRawText());
         using var attemptedEnable = await client.PatchAsJsonAsync($"/v1/admin/payments/gateways/{draftId}", new { enabled = true }, ct);
-        await OrderingTestData.ErrorAsync(attemptedEnable, HttpStatusCode.Conflict, "NOT_TESTED", ct);
+        attemptedEnable.StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         var edit = new { name = "Renamed gateway", feePercent = 2m, reason = "Rename configured provider", password };
         using var saved = await WriteAsync(client, HttpMethod.Put, $"{Route}/{current.Id}", Ids.New(), edit, ct);

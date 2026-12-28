@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Finance.Contracts;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -99,7 +100,7 @@ public sealed class UpdateAdminFinanceSettingsValidator : AbstractValidator<Upda
 }
 
 public sealed class AdminFinanceSettingsHandler(IAdminCityScope scopes, IAdminRiskConfirmation confirmation,
-    IGlobalFinancePolicy policy, IFinanceSettingsStore store, TimeProvider clock)
+    IGlobalFinancePolicy policy, IFinanceSettingsStore store, IAdminAuditLog audit, TimeProvider clock)
     : IQueryHandler<GetAdminFinanceSettings, Result<GlobalFinancePolicy>>,
         IQueryHandler<CheckAdminFinanceSettingsScope, Result<string>>,
         ICommandHandler<UpdateAdminFinanceSettings, Result<GlobalFinancePolicy>>
@@ -138,6 +139,7 @@ public sealed class AdminFinanceSettingsHandler(IAdminCityScope scopes, IAdminRi
             input.DebtWarnPercent!.Value, limits, tiers);
         store.Append(before, after, new SettingsChange(command.ActorUserId, clock.GetUtcNow(), input.Reason!.Trim(),
             command.RemoteIpAddress));
+        await audit.WriteAsync(command.ActorUserId, "finance.settings.updated", "global", cancellationToken);
         return after;
     }
 
