@@ -30,6 +30,7 @@ public sealed class AdminPaymentReadTests(ApiStackFixture fx) : IClassFixture<Ap
         payment.Succeed(new GatewayVerification(true, 1_000_000L, "FIXTURE-REF", card), now).IsSuccess.ShouldBeTrue();
         payment.ClearDomainEvents();
         var refund = Refund.Request(payment.Id, payment.OrderId, 25_000, "pickup_fee", now);
+        refund.RequireManual(now);
         await using (var db = PaymentsDbContext.Create(fx.AppConnection))
         {
             db.Payments.Add(payment);

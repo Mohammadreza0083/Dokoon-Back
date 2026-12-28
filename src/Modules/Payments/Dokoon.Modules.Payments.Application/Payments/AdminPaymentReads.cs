@@ -70,16 +70,16 @@ public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymen
 {
     private const int BatchSize = 128;
 
-    public async ValueTask<Result<AdminPaymentPage>> Handle(AdminPaymentFilter query, CancellationToken ct)
+    public async ValueTask<Result<AdminPaymentPage>> Handle(AdminPaymentFilter query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var scope = await scopes.GetAsync(query.ActorUserId, ct);
+        var scope = await scopes.GetAsync(query.ActorUserId, cancellationToken);
         if (scope is null) return CommonErrors.Forbidden;
 
         var city = scope.CityId ?? query.CityId;
         var search = query.Search is null ? null : PersianText.NormalizeDigits(query.Search.Trim());
-        await using var online = OnlineAsync(query, city, search, ct).GetAsyncEnumerator(ct);
-        await using var local = CashAsync(query, city, search, ct).GetAsyncEnumerator(ct);
+        await using var online = OnlineAsync(query, city, search, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        await using var local = CashAsync(query, city, search, cancellationToken).GetAsyncEnumerator(cancellationToken);
         var hasOnline = await online.MoveNextAsync();
         var hasCash = await local.MoveNextAsync();
         var skip = (query.Page - 1) * query.PageSize;
@@ -98,24 +98,24 @@ public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymen
         return new AdminPaymentPage(query.Page, query.PageSize, total, rows);
     }
 
-    public async ValueTask<Result<AdminPaymentRow>> Handle(AdminPaymentDetailQuery query, CancellationToken ct)
+    public async ValueTask<Result<AdminPaymentRow>> Handle(AdminPaymentDetailQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var scope = await scopes.GetAsync(query.ActorUserId, ct);
+        var scope = await scopes.GetAsync(query.ActorUserId, cancellationToken);
         if (scope is null) return CommonErrors.Forbidden;
 
-        if (await payments.FindAsync(query.Id, ct) is not { } found)
+        if (await payments.FindAsync(query.Id, cancellationToken) is not { } found)
         {
-            return await cash.FindAsync(query.Id, scope.CityId, ct) is { } cashOrder
+            return await cash.FindAsync(query.Id, scope.CityId, cancellationToken) is { } cashOrder
                 ? Cash(cashOrder) with { Trail = [], Refunds = [] } : CommonErrors.NotFound;
         }
 
-        var order = (await orders.GetAsync([found.Payment.OrderId], ct)).SingleOrDefault();
+        var order = (await orders.GetAsync([found.Payment.OrderId], cancellationToken)).SingleOrDefault();
         if (!scope.Allows(order?.CityId)) return CommonErrors.NotFound;
         var row = Online(found, order);
         var trail = new List<AdminPaymentTrail> { new(found.Payment.CreatedAt, "Payment initiated.") };
         if (found.Payment.SettledAt is { } at && row.GatewayStatusText is { } outcome) trail.Add(new(at, outcome));
-        var refunds = await payments.RefundsAsync(query.Id, ct);
+        var refunds = await payments.RefundsAsync(query.Id, cancellationToken);
         return row with
         {
             Trail = trail,
