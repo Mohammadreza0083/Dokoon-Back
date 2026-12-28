@@ -1,4 +1,7 @@
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Finance.Contracts;
+using Dokoon.Modules.Finance.Domain;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -9,6 +12,9 @@ public sealed record RestaurantDebtDto(Guid RestaurantId, Guid CityId, string Na
     long? Cap, string Level, bool CashDisabled, DateTimeOffset? LastOffsetAt);
 
 public sealed record RestaurantDebtPage(int Page, int PageSize, int Total, IReadOnlyList<RestaurantDebtDto> Items);
+
+/// <summary>Selects the accounts at one level; an override replaces the default cap of its restaurant.</summary>
+public sealed record DebtLevelFilter(string Level, long? DefaultCap, int WarnPercent, IReadOnlyDictionary<Guid, long> CapOverrides);
 
 public sealed record ListRestaurantDebtsQuery(Guid ActorUserId, Guid? CityId, string? Level, string? Search, int Page, int PageSize)
     : IQuery<Result<RestaurantDebtPage>>, IAdminRequest
@@ -29,12 +35,10 @@ public sealed class ListRestaurantDebtsValidator : AbstractValidator<ListRestaur
     }
 }
 
-public sealed class ListRestaurantDebtsHandler(IAdminCityScope scopes, IFrozenStatementStore store)
+public sealed class ListRestaurantDebtsHandler(IAdminCityScope scopes, IFrozenStatementStore store, IGlobalFinancePolicy policy,
+    IRestaurantFinanceScope restaurants)
     : IQueryHandler<ListRestaurantDebtsQuery, Result<RestaurantDebtPage>>
 {
-    private static readonly Error CapsUnavailable = new("DEBT_CAPS_UNAVAILABLE", "Cash debt caps are not yet configured.",
-        ErrorKind.Conflict);
-
     public async ValueTask<Result<RestaurantDebtPage>> Handle(ListRestaurantDebtsQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -44,15 +48,18 @@ public sealed class ListRestaurantDebtsHandler(IAdminCityScope scopes, IFrozenSt
             return CommonErrors.Forbidden;
         }
 
-        if (query.Level is "warn" or "capped")
-        {
-            return CapsUnavailable;
-        }
-
-        var (total, rows) = await store.ListDebtsAsync(scope.CityId ?? query.CityId, query.Search?.Trim(),
+        var settings = await policy.ReadAsync(cancellationToken);
+        var overrides = await restaurants.DebtCapOverridesAsync(cancellationToken);
+        var filter = query.Level is CashDebtLimit.Warn or CashDebtLimit.Capped
+            ? new DebtLevelFilter(query.Level, settings.DefaultDebtCap, settings.DebtWarnPercent, overrides) : null;
+        var (total, rows) = await store.ListDebtsAsync(scope.CityId ?? query.CityId, query.Search?.Trim(), filter,
             (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
         return new RestaurantDebtPage(query.Page, query.PageSize, total, rows.Select(row =>
-            new RestaurantDebtDto(row.RestaurantId, row.CityId, row.Name, -row.Net, null, "ok", false,
-                row.DebtCarriedIn > 0 && row.Net > -row.DebtCarriedIn ? row.FrozenAt : null)).ToArray());
+        {
+            long? cap = overrides.TryGetValue(row.RestaurantId, out var own) ? own : settings.DefaultDebtCap;
+            return new RestaurantDebtDto(row.RestaurantId, row.CityId, row.Name, -row.Net, cap,
+                CashDebtLimit.LevelOf(-row.Net, cap, settings.DebtWarnPercent), CashDebtLimit.BlocksCash(-row.Net, cap),
+                row.DebtCarriedIn > 0 && row.Net > -row.DebtCarriedIn ? row.FrozenAt : null);
+        }).ToArray());
     }
 }

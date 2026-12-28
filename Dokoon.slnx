@@ -40,6 +40,7 @@
   </Folder>
   <Folder Name="/src/Modules/Finance/">
     <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Application/Dokoon.Modules.Finance.Application.csproj" />
+    <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Contracts/Dokoon.Modules.Finance.Contracts.csproj" />
     <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Domain/Dokoon.Modules.Finance.Domain.csproj" />
     <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Endpoints/Dokoon.Modules.Finance.Endpoints.csproj" />
     <Project Path="src/Modules/Finance/Dokoon.Modules.Finance.Infrastructure/Dokoon.Modules.Finance.Infrastructure.csproj" />

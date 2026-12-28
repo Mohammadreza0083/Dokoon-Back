@@ -3,6 +3,7 @@ using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Domain.Menu;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
 using Dokoon.Modules.Customers.Contracts;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Promotions.Contracts;
 using Riok.Mapperly.Abstractions;
 
@@ -67,8 +68,12 @@ internal static partial class CatalogMapper
     internal static partial OptionItemDto Option(OptionItem option);
 }
 
-public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites, IRestaurantHighlights? highlights = null)
+public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites, IRestaurantHighlights? highlights = null,
+    IGlobalFinancePolicy? finance = null)
 {
+    public async Task<IReadOnlyList<CourierFeeTier>> CourierFeeTiersAsync(CancellationToken ct)
+        => finance is null ? [] : (await finance.ReadAsync(ct)).CourierFeeTiers;
+
     public async Task<IReadOnlySet<Guid>?> FavoriteIdsAsync(Guid? customerId, IEnumerable<Guid> restaurantIds, CancellationToken ct)
         => customerId is { } id ? await favorites.FavoriteIdsAsync(id, restaurantIds.Distinct().ToArray(), ct) : null;
 
@@ -79,14 +84,15 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
             : highlights.ForRestaurantsAsync(restaurants.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => (Guid?)r.CityId), ct);
 
     public RestaurantCardDto Card(Restaurant restaurant, double? distance, DateTimeOffset now, IReadOnlySet<Guid>? saved = null,
-        IReadOnlyDictionary<Guid, RestaurantHighlight>? promotions = null)
+        IReadOnlyDictionary<Guid, RestaurantHighlight>? promotions = null, IReadOnlyList<CourierFeeTier>? tiers = null)
     {
         ArgumentNullException.ThrowIfNull(restaurant);
         var highlight = promotions?.GetValueOrDefault(restaurant.Id);
         return CatalogMapper.Card(restaurant) with
         {
             Rating = Math.Round(restaurant.Rating, 1, MidpointRounding.AwayFromZero),
-            Fee = delivery.FeeFor(restaurant),
+            Fee = distance is { } away && restaurant.EffectiveCourierAt(now) == "dokoon"
+                ? CourierFeeTier.FeeAt(tiers, away) ?? delivery.FeeFor(restaurant) : delivery.FeeFor(restaurant),
             DistanceKm = distance is { } km ? Math.Round(km, 1) : null,
             Open = restaurant.IsOpenAt(now),
             OpensNext = restaurant.OpensNextAfter(now),

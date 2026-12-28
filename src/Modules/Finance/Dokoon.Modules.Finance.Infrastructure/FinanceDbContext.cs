@@ -32,6 +32,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
         orders.Property(order => order.OrderId).ValueGeneratedNever();
         orders.HasOne<FrozenRestaurantStatement>().WithMany().HasForeignKey(order => order.StatementId)
             .OnDelete(DeleteBehavior.Restrict);
+        FinanceSettingsStore.Configure(modelBuilder.Entity<FinanceSettingsRevision>());
     }
 
     public static FinanceDbContext Create(string connectionString)

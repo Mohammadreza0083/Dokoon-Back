@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Application.Specifications;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Domain.Menu;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Dokoon.Modules.Finance.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -34,11 +35,56 @@ public sealed class CatalogReadStore(CatalogDbContext db, IOptions<CatalogOption
         var rows = sort switch
         {
             "eta" => scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.Restaurant.EtaMin }),
-            "fee" => scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.Restaurant.DeliveryFee }),
+            "fee" => ScoreByFee(scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.Restaurant.DeliveryFee }),
+                point is null ? null : criteria.CourierFeeTiers, now),
             "distance" => scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.DistanceKm ?? 0 }),
             _ => scored.Select(c => new RestaurantRow { Restaurant = c.Restaurant, DistanceKm = c.DistanceKm, Score = c.Restaurant.Rating }),
         };
         return await rows.Apply(new RestaurantPage(sort, after, count)).ToArrayAsync(ct);
+    }
+
+    /// <summary>Sorts by the fee that the card shows: the distance tier for a Dokoon courier, otherwise the restaurant fee.</summary>
+    private static IQueryable<RestaurantRow> ScoreByFee(IQueryable<RestaurantRow> rows, IReadOnlyList<CourierFeeTier>? tiers, DateTimeOffset now)
+    {
+        if (tiers is not { Count: > 0 })
+        {
+            return rows;
+        }
+
+        // Start from the open tier and add the step back to every nearer tier that still covers the distance.
+        double open = tiers[^1].Fee;
+        var priced = rows.Select(row => new FeeRow
+        {
+            Row = row,
+            Tiered = row.Restaurant.DefaultCourier == "dokoon"
+                || (row.Restaurant.OwnCourierUnavailableUntil > now && row.Restaurant.FallbackToDokoon),
+            Fee = open,
+        });
+        for (var index = 0; index < tiers.Count - 1; index++)
+        {
+            double step = tiers[index].Fee - tiers[index + 1].Fee;
+            var reach = tiers[index].UpToKm;
+            priced = priced.Select(item => new FeeRow
+            {
+                Row = item.Row,
+                Tiered = item.Tiered,
+                Fee = item.Fee + (item.Row.DistanceKm <= reach ? step : 0),
+            });
+        }
+
+        return priced.Select(item => new RestaurantRow
+        {
+            Restaurant = item.Row.Restaurant,
+            DistanceKm = item.Row.DistanceKm,
+            Score = item.Tiered ? item.Fee : item.Row.Score,
+        });
+    }
+
+    private sealed class FeeRow
+    {
+        public required RestaurantRow Row { get; init; }
+        public required bool Tiered { get; init; }
+        public required double Fee { get; init; }
     }
 
     public Task<RestaurantDetailsRow?> RestaurantAsync(Guid id, CancellationToken ct)

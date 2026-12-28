@@ -133,6 +133,8 @@ public sealed class ReorderHandler(ICustomerOrderStore orders, IRestaurantCatalo
             {
                 return OrderingErrors.OutOfZone;
             }
+
+            restaurant = restaurant.DeliveringTo(address.Location);
         }
 
         var foods = await catalog.FoodsForCheckoutAsync(order.Lines.Select(line => line.FoodId).Distinct().ToArray(), cancellationToken);

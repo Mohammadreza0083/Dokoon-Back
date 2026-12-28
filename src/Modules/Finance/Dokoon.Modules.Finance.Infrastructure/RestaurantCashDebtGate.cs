@@ -1,21 +1,16 @@
 using Dokoon.Modules.Finance.Application;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Finance.Domain;
 using Dokoon.Modules.Ordering.Contracts;
-using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Finance.Infrastructure;
 
-public sealed class CashDebtOptions
-{
-    public long? DefaultCap { get; set; }
-}
-
 public sealed class RestaurantCashDebtGate(IFrozenStatementStore statements, IRestaurantFinanceOrders orders,
-    IOptions<CashDebtOptions> options, TimeProvider clock) : IRestaurantCashDebtGate
+    IGlobalFinancePolicy policy, TimeProvider clock) : IRestaurantCashDebtGate
 {
     public async Task<bool> BlocksCashAsync(Guid restaurantId, long? capOverride, CancellationToken ct)
     {
-        var cap = capOverride ?? options.Value.DefaultCap;
+        var cap = capOverride ?? (await policy.ReadAsync(ct)).DefaultDebtCap;
         if (cap is null)
         {
             return false;

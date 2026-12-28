@@ -99,13 +99,14 @@ public sealed class DiscoveryHandlers(ICatalogReads reads, CatalogPresentation p
         }
 
         var now = clock.GetUtcNow();
+        var tiers = await presentation.CourierFeeTiersAsync(cancellationToken);
         var criteria = new RestaurantCriteria(location.Value.CityId, location.Value.Point, query.Category,
-            query.OpenNow, query.HasDiscount, query.MinRating, query.Tags?.Select(tag => tag.ToLowerInvariant()).ToArray() ?? []);
+            query.OpenNow, query.HasDiscount, query.MinRating, query.Tags?.Select(tag => tag.ToLowerInvariant()).ToArray() ?? [], tiers);
         var rows = await reads.RestaurantsAsync(criteria, sort, after, query.Limit + 1, now, cancellationToken);
         var page = rows.Take(query.Limit).ToArray();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, page.Select(r => r.Restaurant.Id), cancellationToken);
         var highlights = await presentation.HighlightsAsync(page.Select(r => r.Restaurant), cancellationToken);
-        var items = page.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights)).ToArray();
+        var items = page.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers)).ToArray();
         var cursor = rows.Count > query.Limit
             ? ScoreCursorCodec.Encode(new ScorePosition(sort, rows[query.Limit - 1].Score, rows[query.Limit - 1].Restaurant.Id))
             : null;

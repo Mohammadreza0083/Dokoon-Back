@@ -1,5 +1,6 @@
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Onboarding.Contracts;
@@ -109,7 +110,7 @@ public sealed class SetRestaurantFinanceCommandValidator : AbstractValidator<Set
 
 public sealed class RestaurantAdminHandler(IAdminCityScope scopes, IAdminRiskConfirmation risk, IAdminRestaurants store,
     IRestaurantOrderVolumes orders, IRestaurantPayoutInfo payout, IUserDirectory users, IPublicCityNames cities,
-    IAdminAuditLog audit, TimeProvider clock)
+    IAdminAuditLog audit, IGlobalFinancePolicy finance, TimeProvider clock)
     : IQueryHandler<ListAdminRestaurantsQuery, Result<AdminRestaurantPage>>,
       IQueryHandler<GetAdminRestaurantQuery, Result<AdminRestaurantProfile>>,
       ICommandHandler<SuspendAdminRestaurantCommand, Result<AdminRestaurantProfile>>,
@@ -223,7 +224,7 @@ public sealed class RestaurantAdminHandler(IAdminCityScope scopes, IAdminRiskCon
         var row = Map(restaurant, owner, volume.Orders, now);
         return new AdminRestaurantProfile(row.Id, row.Name, row.Owner, row.Rating, row.Orders30d, row.Status, row.Online, row.CityId,
             MaskPhone(restaurant.Phone), cityName ?? "", account?.ShebaMasked, menu, new AdminRestaurantStats(volume.Orders, volume.Revenue),
-            Overrides(restaurant), Restaurant.DefaultCommissionPercent);
+            Overrides(restaurant), (await finance.ReadAsync(ct)).DefaultCommissionRate);
     }
 
     private static AdminRestaurantRow Map(Restaurant restaurant, string owner, int count, DateTimeOffset now)

@@ -3,6 +3,7 @@ using Dokoon.Modules.Catalog.Application.Admin;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Domain;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
@@ -38,7 +39,7 @@ public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? DefaultCourier = null, string? DeliveryProvider = null, bool FallbackToDokoon = true,
     bool OwnCourierAvailableToday = true, DateTimeOffset? OwnCourierUnavailableUntil = null,
-    long? OwnCourierFee = null, double? OwnCourierRadiusKm = null);
+    long? OwnCourierFee = null, double? OwnCourierRadiusKm = null, OwnCourierLimits? OwnCourierLimits = null);
 
 public sealed record GetPanelProfileQuery(Guid ManagerId) : IQuery<Result<RestaurantProfileDto>>;
 public sealed record AcceptPanelTermsCommand(Guid ManagerId, string Version) : ICommand<Result<RestaurantProfileDto>>;
@@ -137,7 +138,8 @@ public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestau
 public sealed class PanelHandlers(
     IManagedRestaurants restaurants, IUserDirectory users, CatalogLocationResolver locations, IOrderPolicyInfo orderPolicy,
     Dokoon.Modules.Onboarding.Contracts.IRestaurantPayoutInfo payouts,
-    Dokoon.Modules.Onboarding.Contracts.IRestaurantTermsConfirmation terms, TimeProvider clock, IRestaurantDeliveryHistory deliveryHistory)
+    Dokoon.Modules.Onboarding.Contracts.IRestaurantTermsConfirmation terms, TimeProvider clock, IRestaurantDeliveryHistory deliveryHistory,
+    IGlobalFinancePolicy finance)
     : IQueryHandler<GetPanelProfileQuery, Result<RestaurantProfileDto>>,
       ICommandHandler<AcceptPanelTermsCommand, Result<RestaurantProfileDto>>,
       ICommandHandler<UpdatePanelProfileCommand, Result<RestaurantProfileDto>>,
@@ -225,7 +227,8 @@ public sealed class PanelHandlers(
     public async ValueTask<Result<RestaurantSettingsDto>> Handle(GetRestaurantSettingsQuery query, CancellationToken cancellationToken)
     {
         var restaurant = await restaurants.FindAsync(query.ManagerId, cancellationToken);
-        return restaurant is null ? CommonErrors.Forbidden : Settings(restaurant);
+        return restaurant is null ? CommonErrors.Forbidden
+            : Settings(restaurant, (await finance.ReadAsync(cancellationToken)).OwnCourierLimits);
     }
 
     public async ValueTask<Result<RestaurantSettingsDto>> Handle(SetRestaurantSettingsCommand command, CancellationToken cancellationToken)
@@ -237,6 +240,14 @@ public sealed class PanelHandlers(
         }
 
         var input = command.Input;
+        var limits = (await finance.ReadAsync(cancellationToken)).OwnCourierLimits;
+        if ((input.RequestedCourier ?? restaurant.DefaultCourier) == "own" && limits is not null
+            && AboveLimits(limits, input.OwnCourierFee ?? restaurant.OwnCourierFee,
+                input.OwnCourierRadiusKm ?? restaurant.OwnCourierRadiusKm) is { Count: > 0 } fields)
+        {
+            return CommonErrors.Validation(fields);
+        }
+
         var before = RestaurantDeliveryValues.From(restaurant);
         var updated = restaurant.UpdateSettings(input.AllowCash!.Value, input.AllowExtras!.Value, input.EtaMin!.Value,
             input.EtaMax!.Value, input.RequestedCourier, input.FallbackToDokoon, input.OwnCourierFee, input.OwnCourierRadiusKm);
@@ -253,7 +264,7 @@ public sealed class PanelHandlers(
                 reason: null, command.RemoteIpAddress));
         }
 
-        return Settings(restaurant);
+        return Settings(restaurant, limits);
     }
 
     private async Task<RestaurantProfileDto> ProfileAsync(Restaurant restaurant, CancellationToken ct)
@@ -263,7 +274,7 @@ public sealed class PanelHandlers(
         var payout = await payouts.ForManagerAsync(restaurant.ManagerUserId, ct);
         var partnerTerms = await terms.GetAsync(restaurant.ManagerUserId, ct);
         return new RestaurantProfileDto(restaurant.Id, restaurant.Name, masked, restaurant.AddressText, restaurant.Lat, restaurant.Lng,
-            restaurant.Rating, restaurant.ReviewCount, restaurant.IsOpenSwitch, restaurant.CommissionPercent,
+            restaurant.Rating, restaurant.ReviewCount, restaurant.IsOpenSwitch, restaurant.CommissionRateFor((await finance.ReadAsync(ct)).DefaultCommissionRate),
             payout?.ShebaMasked, payout?.PendingShebaChange ?? false, partnerTerms.Accepted, partnerTerms.Version);
     }
 
@@ -278,17 +289,34 @@ public sealed class PanelHandlers(
 
         var now = clock.GetUtcNow();
         var updated = restaurant.SetOwnCourierAvailability(command.Input.Available!.Value, now);
-        return updated.IsFailure ? updated.Error : Settings(restaurant, now);
+        return updated.IsFailure ? updated.Error
+            : Settings(restaurant, (await finance.ReadAsync(cancellationToken)).OwnCourierLimits, now);
     }
 
-    private RestaurantSettingsDto Settings(Restaurant restaurant, DateTimeOffset? time = null)
+    private static Dictionary<string, string[]> AboveLimits(OwnCourierLimits limits, long? fee, double? radiusKm)
+    {
+        var fields = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (fee > limits.MaxFee)
+        {
+            fields["ownCourierFee"] = ["The fee is above the platform limit."];
+        }
+
+        if (radiusKm > limits.MaxRadiusKm)
+        {
+            fields["ownCourierRadiusKm"] = ["The radius is above the platform limit."];
+        }
+
+        return fields;
+    }
+
+    private RestaurantSettingsDto Settings(Restaurant restaurant, OwnCourierLimits? limits, DateTimeOffset? time = null)
     {
         var unavailableUntil = restaurant.OwnCourierUnavailableUntilAt(time ?? clock.GetUtcNow());
         var ownCourier = restaurant.DefaultCourier == "own";
         return new RestaurantSettingsDto(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax,
             orderPolicy.AcceptTimeoutSec, restaurant.DefaultCourier, ownCourier ? "RESTAURANT" : "DOKOON",
             restaurant.FallbackToDokoon, unavailableUntil is null, unavailableUntil,
-            ownCourier ? restaurant.OwnCourierFee : null, ownCourier ? restaurant.OwnCourierRadiusKm : null);
+            ownCourier ? restaurant.OwnCourierFee : null, ownCourier ? restaurant.OwnCourierRadiusKm : null, limits);
     }
 
     private static RestaurantHourDto[] Hours(WeeklySchedule schedule)

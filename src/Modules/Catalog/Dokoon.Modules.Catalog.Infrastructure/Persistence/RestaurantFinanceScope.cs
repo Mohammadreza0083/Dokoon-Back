@@ -18,4 +18,8 @@ public sealed class RestaurantFinanceScope(CatalogDbContext db) : IRestaurantFin
             && restaurant.IsOpenSwitch && CatalogSql.ScheduledOpen(restaurant.Schedule, day, time), ct);
         return new RestaurantDashboardCounts(online, total);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, long>> DebtCapOverridesAsync(CancellationToken ct)
+        => await db.Restaurants.AsNoTracking().Where(restaurant => restaurant.DebtCapOverride != null)
+            .ToDictionaryAsync(restaurant => restaurant.Id, restaurant => restaurant.DebtCapOverride!.Value, ct);
 }

@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application.Specifications;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Dokoon.Modules.Catalog.Infrastructure.Persistence;
 
 public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentation presentation, IDeliveryFeePolicy delivery,
-    IOptions<CatalogOptions> options, TimeProvider clock)
+    IGlobalFinancePolicy finance, IOptions<CatalogOptions> options, TimeProvider clock)
     : IRestaurantCatalog, IRestaurantCards
 {
     public Task<Guid[]> RestaurantsInCityAsync(Guid cityId, CancellationToken ct)
@@ -32,6 +33,7 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
         }
 
         var now = clock.GetUtcNow();
+        var platform = await finance.ReadAsync(ct);
         var effectiveCourier = restaurant.EffectiveCourierAt(now);
         var fee = effectiveCourier == "own" && restaurant.OwnCourierFee is { } ownFee ? ownFee : delivery.FeeFor(restaurant);
         var radius = effectiveCourier == "own" && restaurant.OwnCourierRadiusKm is { } ownRadius
@@ -39,8 +41,8 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
         return new RestaurantCheckoutSnapshot(
             restaurant.Id, restaurant.CityId, restaurant.Location, restaurant.IsOpenAt(now),
             restaurant.AllowCash, restaurant.AllowExtras, fee, restaurant.MinOrder, restaurant.EtaMin,
-            restaurant.EtaMax, restaurant.CommissionPercent, restaurant.DefaultCourier, restaurant.DebtCapOverride,
-            effectiveCourier is not null, effectiveCourier, radius);
+            restaurant.EtaMax, restaurant.CommissionRateFor(platform.DefaultCommissionRate), restaurant.DefaultCourier, restaurant.DebtCapOverride,
+            effectiveCourier is not null, effectiveCourier, radius, platform.CourierFeeTiers);
     }
 
     public async Task<IReadOnlyList<FoodCheckoutSnapshot>> FoodsForCheckoutAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
@@ -66,8 +68,9 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
             .ToArrayAsync(ct);
         var saved = await presentation.FavoriteIdsAsync(customerId, rows.Select(r => r.Restaurant.Id), ct);
         var highlights = await presentation.HighlightsAsync(rows.Select(r => r.Restaurant), ct);
+        var tiers = await presentation.CourierFeeTiersAsync(ct);
         var now = clock.GetUtcNow();
-        return rows.ToDictionary(r => r.Restaurant.Id, r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights));
+        return rows.ToDictionary(r => r.Restaurant.Id, r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers));
     }
 
     /// <summary>Same radius rule as the customer list: the straight-line distance to the restaurant is within the limit.</summary>
