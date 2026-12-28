@@ -18,18 +18,21 @@ public static class ImageIngestion
         IObjectStorage storage,
         IUploadRepository uploads,
         TimeProvider clock,
-        CancellationToken ct, bool forTicket = false)
+        CancellationToken ct, bool forTicket = false, bool forBanner = false)
     {
+        var maxBytes = forBanner ? MediaPolicy.MaxBannerBytes : MediaPolicy.MaxBytes;
+        var tooLarge = forBanner ? MediaErrors.BannerTooLarge : MediaErrors.TooLarge;
+
         // The declared length is checked first, but never trusted: the read below is capped too.
-        if (declaredLength > MediaPolicy.MaxBytes)
+        if (declaredLength > maxBytes)
         {
-            return MediaErrors.TooLarge;
+            return tooLarge;
         }
 
-        var bytes = await ReadCappedAsync(content, ct);
+        var bytes = await ReadCappedAsync(content, maxBytes, ct);
         if (bytes is null)
         {
-            return MediaErrors.TooLarge;
+            return tooLarge;
         }
 
         var format = ImageSniffer.Detect(bytes.AsSpan(0, Math.Min(bytes.Length, ImageSniffer.HeaderLength)));
@@ -45,7 +48,13 @@ public static class ImageIngestion
         }
 
         var image = processed.Value;
-        var upload = Upload.Create(ownerId, image.Format, image.Bytes.LongLength, image.Width, image.Height, clock.GetUtcNow(), forTicket);
+        if (forBanner && Math.Abs((long)image.Width - 3L * image.Height) * 100L > 6L * image.Height)
+        {
+            return MediaErrors.BannerRatio;
+        }
+
+        var upload = Upload.Create(ownerId, image.Format, image.Bytes.LongLength, image.Width, image.Height, clock.GetUtcNow(),
+            forTicket, forBanner);
 
         // Stored first, recorded second (one atomic insert, no open transaction during the slow work above): a failed
         // save leaves an unreferenced object (cleanup job), never a row that points at nothing.
@@ -55,15 +64,15 @@ public static class ImageIngestion
         return upload;
     }
 
-    /// <returns>The content, or null when it is longer than <see cref="MediaPolicy.MaxBytes"/>.</returns>
-    private static async Task<byte[]?> ReadCappedAsync(Stream content, CancellationToken ct)
+    /// <returns>The content, or null when it exceeds this upload's byte limit.</returns>
+    private static async Task<byte[]?> ReadCappedAsync(Stream content, long maxBytes, CancellationToken ct)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[81_920];
         int read;
         while ((read = await content.ReadAsync(chunk, ct)) > 0)
         {
-            if (buffer.Length + read > MediaPolicy.MaxBytes)
+            if (buffer.Length + read > maxBytes)
             {
                 return null;
             }

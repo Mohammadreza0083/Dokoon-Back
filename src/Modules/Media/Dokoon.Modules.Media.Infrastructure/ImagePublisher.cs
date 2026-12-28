@@ -8,13 +8,24 @@ using Microsoft.EntityFrameworkCore;
 namespace Dokoon.Modules.Media.Infrastructure;
 
 /// <summary>See <see cref="IImagePublisher"/>. Keys: <c>public/{uploadId:N}-{random}/{edge}.webp</c> or similar.</summary>
-public sealed class ImagePublisher(MediaDbContext db, IObjectStorage storage) : IImagePublisher
+public sealed class ImagePublisher(MediaDbContext db, IObjectStorage storage) : IImagePublisher, IBannerImagePublisher
 {
     private static readonly SemaphoreSlim DecoderSlots = new(MediaPolicy.MaxConcurrentDecodes);
 
-    public async Task<PublishedImage?> PublishAsync(Guid uploadId, Guid ownerId, CancellationToken ct)
+    public Task<PublishedImage?> PublishAsync(Guid uploadId, Guid ownerId, CancellationToken ct)
+        => PublishOwnedAsync(uploadId, ownerId, forBanner: false, ct);
+
+    public Task<PublishedImage?> PublishBannerAsync(Guid uploadId, Guid ownerId, CancellationToken ct)
+        => PublishOwnedAsync(uploadId, ownerId, forBanner: true, ct);
+
+    private async Task<PublishedImage?> PublishOwnedAsync(Guid uploadId, Guid ownerId, bool forBanner, CancellationToken ct)
     {
         var owned = db.Uploads.Where(u => u.Id == uploadId && u.OwnerId == ownerId);
+        if (forBanner)
+        {
+            owned = owned.Where(upload => upload.ForBanner);
+        }
+
         var upload = await owned.AsNoTracking().SingleOrDefaultAsync(ct);
         if (upload is null)
         {

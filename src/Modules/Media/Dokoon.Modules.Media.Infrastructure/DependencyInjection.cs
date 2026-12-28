@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<IUploadRepository>(sp => sp.GetRequiredService<UploadRepository>());
         services.AddScoped<IUploadQuery>(sp => sp.GetRequiredService<UploadRepository>());
         services.AddScoped<IImagePublisher, ImagePublisher>();
+        services.AddScoped<IBannerImagePublisher, ImagePublisher>();
         services.AddScoped<IPrivateImageIngest, PrivateImageIngest>();
         services.AddSingleton<IImageProcessor>(_ => new ThrottledImageProcessor(new SkiaImageProcessor(), MediaPolicy.MaxConcurrentDecodes));
         services.AddSingleton<IObjectStorage>(sp => new S3ObjectStorage(

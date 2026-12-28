@@ -149,6 +149,11 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
         request.EnableBuffering();
         // The binder may already have read the body; the buffer keeps the bytes so rewind first.
         request.Body.Position = 0;
+        if (request.HasFormContentType && request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return await HashMultipartAsync(http, authorizationScope);
+        }
+
         string body;
         using (var reader = new StreamReader(request.Body, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true))
         {
@@ -163,6 +168,29 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+    }
+
+    private static async Task<string> HashMultipartAsync(HttpContext http, string? authorizationScope)
+    {
+        var request = http.Request;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var prefix = $"multipart\n{authorizationScope}\n{request.Method}\n{request.Path.Value}\n{request.ContentType}\n";
+        hash.AppendData(Encoding.UTF8.GetBytes(prefix));
+        var buffer = new byte[81_920];
+        try
+        {
+            int read;
+            while ((read = await request.Body.ReadAsync(buffer, http.RequestAborted)) > 0)
+            {
+                hash.AppendData(buffer.AsSpan(0, read));
+            }
+
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+        finally
+        {
+            request.Body.Position = 0;
+        }
     }
 
     private static JsonSerializerOptions SerializerOptions(HttpContext http)

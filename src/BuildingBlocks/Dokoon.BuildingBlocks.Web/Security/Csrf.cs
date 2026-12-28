@@ -209,6 +209,10 @@ public static class SessionCookie
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
 public sealed class NativeClientCsrfAttribute : Attribute;
 
+/// <summary>Allows multipart for the admin banner upload while keeping cookie-bound antiforgery.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class AdminBannerMultipartCsrfAttribute : Attribute;
+
 /// <summary>
 /// CSRF protection for state-changing requests that a cookie gives authority to:
 /// <list type="bullet">
@@ -330,7 +334,24 @@ public sealed partial class CookieCsrfFilter(
             return await IsTokenValidAsync(context) ? null : "antiforgery token missing or invalid";
         }
 
-        if (hasBody && !request.HasJsonContentType())
+        var bannerMultipart = HttpMethods.IsPost(request.Method)
+            && string.Equals(request.Path.Value, "/v1/admin/uploads/banner-image", StringComparison.OrdinalIgnoreCase)
+            && context.GetEndpoint()?.Metadata.GetMetadata<AdminBannerMultipartCsrfAttribute>() is not null
+            && request.HasFormContentType
+            && request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) == true;
+        if (bannerMultipart && !string.Equals(origin, configuration["Cors:AdminOrigin"] ?? "https://admin.dokoonapp.ir",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return "origin not allowed";
+        }
+
+        // Avoid parsing an upload to look for a form token when the required browser header is missing.
+        if (bannerMultipart && string.IsNullOrEmpty(request.Headers[SessionCookie.CsrfHeader].ToString()))
+        {
+            return "antiforgery token missing or invalid";
+        }
+
+        if (hasBody && !request.HasJsonContentType() && !bannerMultipart)
         {
             return "content type is not JSON";
         }

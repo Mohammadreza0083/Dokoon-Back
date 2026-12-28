@@ -43,6 +43,7 @@ public sealed class PromotionsModule : IModule
         services.AddSingleton<IPromoQuoteState, PromoQuoteState>();
         services.AddScoped<IPromotionReads, PromotionReads>();
         services.AddScoped<IAdminDiscountCodes, AdminDiscountCodes>();
+        services.AddScoped<IAdminBannerStore, AdminBannerStore>();
         services.AddScoped<ICampaignBanners, CampaignBanners>();
         services.AddScoped<IRestaurantHighlights, RestaurantHighlights>();
         services.AddScoped<IIntegrationEventConsumer<OrderCanceled>, ReservationReleaseConsumers>();
@@ -58,6 +59,7 @@ public sealed class PromotionsModule : IModule
     {
         PromoEndpoints.Map(v1);
         AdminDiscountEndpoints.Map(v1);
+        AdminBannerEndpoints.Map(v1);
         CampaignEndpoints.Map(v1);
     }
 }

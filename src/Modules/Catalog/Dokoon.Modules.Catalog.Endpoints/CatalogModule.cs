@@ -50,6 +50,7 @@ public sealed class CatalogModule : IModule
         services.AddScoped<CatalogCardsProvider>();
         services.AddScoped<IRestaurantCards>(sp => sp.GetRequiredService<CatalogCardsProvider>());
         services.AddScoped<IRestaurantCatalog>(sp => sp.GetRequiredService<CatalogCardsProvider>());
+        services.AddScoped<IBannerTargetCatalog, BannerTargetCatalog>();
         services.AddScoped<ICatalogExplore, CatalogExploreStore>();
         services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, DeleteCatalogSearchHistory>();
         services.AddScoped<IIntegrationEventConsumer<OrderRated>, ApplyOrderRating>();
