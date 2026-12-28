@@ -1,6 +1,6 @@
 using Dokoon.Modules.Notifications.Contracts;
-using Dokoon.Modules.Notifications.Infrastructure;
 using Dokoon.Modules.Notifications.Domain;
+using Dokoon.Modules.Notifications.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
