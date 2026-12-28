@@ -43,6 +43,7 @@ public sealed class CatalogModule : IModule
         services.AddScoped<ICatalogReads, CatalogReadStore>();
         services.AddScoped<IRestaurantFinanceScope, RestaurantFinanceScope>();
         services.AddScoped<IAdminRestaurants, AdminRestaurants>();
+        services.AddScoped<IRestaurantDeliveryHistory, RestaurantDeliveryHistory>();
         services.AddScoped<IAdminDishPhotos, AdminDishPhotos>();
         services.AddScoped<CatalogLocationResolver>();
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();

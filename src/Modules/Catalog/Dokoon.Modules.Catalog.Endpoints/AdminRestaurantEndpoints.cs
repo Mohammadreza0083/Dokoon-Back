@@ -3,6 +3,7 @@ using Dokoon.BuildingBlocks.Web.Errors;
 using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Catalog.Application.Admin;
+using Dokoon.SharedKernel;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -12,6 +13,11 @@ namespace Dokoon.Modules.Catalog.Endpoints;
 
 internal static class AdminRestaurantEndpoints
 {
+    private static readonly IReadOnlyDictionary<string, int> DeliveryStatusCodes = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["VALIDATION_FAILED"] = StatusCodes.Status400BadRequest,
+    };
+
     internal sealed record SuspensionInput(bool? Suspended, string? Reason, string? Password);
     internal sealed record ArchiveInput(string? Reason);
     internal sealed record ForceCloseInput(DateTimeOffset? Until, string? Reason);
@@ -38,6 +44,22 @@ internal static class AdminRestaurantEndpoints
             => (await sender.Send(new GetAdminRestaurantQuery(AccessClaims.UserIdOf(user), id), ct)).ToHttpResult(TypedResults.Ok))
             .Produces<AdminRestaurantProfile>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        partners.MapGet("/{id:guid}/delivery", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new GetAdminRestaurantDelivery(AccessClaims.UserIdOf(user), id), ct)).ToHttpResult(TypedResults.Ok))
+            .Produces<AdminRestaurantDelivery>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        partners.MapPut("/{id:guid}/delivery", async (Guid id, AdminRestaurantDeliveryInput body, HttpContext http, ISender sender,
+                CancellationToken ct)
+            => (await sender.Send(new SetAdminRestaurantDelivery(AccessClaims.UserIdOf(http.User), id, body,
+                    http.Connection.RemoteIpAddress?.ToString()), ct)).ToHttpResult(TypedResults.Ok, DeliveryStatusCodes))
+            .RequireIdempotencyKey(AuthorizeDeliveryMutation)
+            .Produces<AdminRestaurantDelivery>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         partners.MapPut("/{id:guid}/suspension", async (Guid id, SuspensionInput body, ClaimsPrincipal user, ISender sender,
                 CancellationToken ct)
@@ -73,4 +95,8 @@ internal static class AdminRestaurantEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
     }
+
+    private static ValueTask<Result<string>> AuthorizeDeliveryMutation(EndpointFilterInvocationContext request)
+        => request.GetArgument<ISender>(3).Send(new CheckAdminRestaurantDeliveryScope(
+            AccessClaims.UserIdOf(request.HttpContext.User), request.GetArgument<Guid>(0)), request.HttpContext.RequestAborted);
 }

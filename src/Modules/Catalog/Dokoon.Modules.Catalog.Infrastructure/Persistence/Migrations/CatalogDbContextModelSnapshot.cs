@@ -484,6 +484,34 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.ToTable("restaurant_cuisines", "catalog");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Catalog.Infrastructure.Persistence.RestaurantDeliveryRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("AuditJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("audit_json");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("restaurant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_restaurant_delivery_revisions");
+
+                    b.HasIndex("RestaurantId", "At", "Id")
+                        .HasDatabaseName("ix_restaurant_delivery_revisions_restaurant_id_at_id");
+
+                    b.ToTable("restaurant_delivery_revisions", "catalog");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Catalog.Domain.Menu.Food", b =>
                 {
                     b.HasOne("Dokoon.Modules.Catalog.Domain.Restaurants.Restaurant", null)

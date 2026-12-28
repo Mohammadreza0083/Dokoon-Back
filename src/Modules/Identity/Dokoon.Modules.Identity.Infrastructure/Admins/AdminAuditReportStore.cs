@@ -1,13 +1,15 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Dokoon.Modules.Identity.Application.Admins;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Admins;
 
-public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions<AdminPanelOptions> options) : IAdminAuditReportStore
+public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions<AdminPanelOptions> options)
+    : IAdminAuditReportStore, IAdminActorNames
 {
     private const int FacetLimit = 500;
     private const string ActionPattern = "^[A-Z_]{1,40}$";
@@ -19,6 +21,9 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
             join admin in db.AdminUsers on user.Phone equals admin.Phone
             where user.Id == userId
             select (Guid?)admin.Id).SingleOrDefaultAsync(ct);
+
+    public async Task<string> DisplayNameAsync(Guid userId, CancellationToken ct)
+        => Actor(await ResolveAdminIdAsync(userId, ct) ?? userId).Name;
 
     public async Task<AdminAuditPage> ListAsync(ListAdminAuditQuery query, DateTimeOffset? fromUtc, DateTimeOffset? untilUtc, CancellationToken ct)
     {

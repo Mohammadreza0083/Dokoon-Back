@@ -78,8 +78,9 @@ internal static class PanelEndpoints
                 => (await sender.Send(new GetRestaurantSettingsQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Read the restaurant's order preferences").Produces<RestaurantSettingsDto>().WithStandardErrors();
 
-        panel.MapPut("/settings", async (RestaurantSettingsInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
-                => (await sender.Send(new SetRestaurantSettingsCommand(AccessClaims.UserIdOf(user), body), ct)).ToHttpResult(TypedResults.Ok))
+        panel.MapPut("/settings", async (RestaurantSettingsInput body, HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(new SetRestaurantSettingsCommand(AccessClaims.UserIdOf(http.User), body,
+                    http.Connection.RemoteIpAddress?.ToString()), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Update cash, extras and preparation settings").Produces<RestaurantSettingsDto>().WithStandardErrors()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 

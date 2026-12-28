@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dokoon.Modules.Catalog.Application.Admin;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Domain;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
@@ -55,7 +56,8 @@ public sealed record SetRestaurantOpenCommand(Guid ManagerId, RestaurantOpenInpu
 public sealed record GetRestaurantHoursQuery(Guid ManagerId) : IQuery<Result<RestaurantHourDto[]>>;
 public sealed record SetRestaurantHoursCommand(Guid ManagerId, RestaurantHourInput[] Input) : ICommand<Result<RestaurantHourDto[]>>;
 public sealed record GetRestaurantSettingsQuery(Guid ManagerId) : IQuery<Result<RestaurantSettingsDto>>;
-public sealed record SetRestaurantSettingsCommand(Guid ManagerId, RestaurantSettingsInput Input) : ICommand<Result<RestaurantSettingsDto>>;
+public sealed record SetRestaurantSettingsCommand(Guid ManagerId, RestaurantSettingsInput Input, string? RemoteIpAddress = null)
+    : ICommand<Result<RestaurantSettingsDto>>;
 public sealed record SetRestaurantCourierAvailabilityCommand(Guid ManagerId, RestaurantCourierAvailabilityInput Input)
     : ICommand<Result<RestaurantSettingsDto>>;
 
@@ -117,6 +119,7 @@ public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestau
     public SetRestaurantSettingsValidator()
     {
         RuleFor(q => q.ManagerId).NotEmpty();
+        RuleFor(q => q.RemoteIpAddress).MaximumLength(64);
         RuleFor(q => q.Input.AllowCash).NotNull();
         RuleFor(q => q.Input.AllowExtras).NotNull();
         RuleFor(q => q.Input.EtaMin).NotNull();
@@ -134,7 +137,7 @@ public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestau
 public sealed class PanelHandlers(
     IManagedRestaurants restaurants, IUserDirectory users, CatalogLocationResolver locations, IOrderPolicyInfo orderPolicy,
     Dokoon.Modules.Onboarding.Contracts.IRestaurantPayoutInfo payouts,
-    Dokoon.Modules.Onboarding.Contracts.IRestaurantTermsConfirmation terms, TimeProvider clock)
+    Dokoon.Modules.Onboarding.Contracts.IRestaurantTermsConfirmation terms, TimeProvider clock, IRestaurantDeliveryHistory deliveryHistory)
     : IQueryHandler<GetPanelProfileQuery, Result<RestaurantProfileDto>>,
       ICommandHandler<AcceptPanelTermsCommand, Result<RestaurantProfileDto>>,
       ICommandHandler<UpdatePanelProfileCommand, Result<RestaurantProfileDto>>,
@@ -234,9 +237,23 @@ public sealed class PanelHandlers(
         }
 
         var input = command.Input;
+        var before = RestaurantDeliveryValues.From(restaurant);
         var updated = restaurant.UpdateSettings(input.AllowCash!.Value, input.AllowExtras!.Value, input.EtaMin!.Value,
             input.EtaMax!.Value, input.RequestedCourier, input.FallbackToDokoon, input.OwnCourierFee, input.OwnCourierRadiusKm);
-        return updated.IsSuccess ? Settings(restaurant) : updated.Error;
+        if (updated.IsFailure)
+        {
+            return updated.Error;
+        }
+
+        var after = RestaurantDeliveryValues.From(restaurant);
+        if (before != after)
+        {
+            var actor = new RestaurantDeliveryActor(command.ManagerId, restaurant.Name);
+            deliveryHistory.Add(restaurant.Id, RestaurantDeliveryChange.Record(restaurant, before, after, actor, clock.GetUtcNow(),
+                reason: null, command.RemoteIpAddress));
+        }
+
+        return Settings(restaurant);
     }
 
     private async Task<RestaurantProfileDto> ProfileAsync(Restaurant restaurant, CancellationToken ct)
