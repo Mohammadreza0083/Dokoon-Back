@@ -43,6 +43,23 @@ public sealed class AdminRestaurants(CatalogDbContext db) : IAdminRestaurants
         return (track ? rows : rows.AsNoTracking()).SingleOrDefaultAsync(row => row.Id == id, ct);
     }
 
+    public async Task<(int Total, IReadOnlyList<AdminFinanceOverrideRow> Rows)> ListFinanceOverridesAsync(string? search,
+        int skip, int take, CancellationToken ct)
+    {
+        var rows = Scope(null).AsNoTracking().Where(row => row.CommissionRateOverride != null || row.DebtCapOverride != null);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var normalized = PersianText.Normalize(search);
+            rows = rows.Where(row => row.SearchText.Contains(normalized));
+        }
+
+        var total = await rows.CountAsync(ct);
+        var page = await rows.OrderBy(row => row.Name).ThenBy(row => row.Id).Skip(skip).Take(take)
+            .Select(row => new AdminFinanceOverrideRow(row.Id, row.Name, row.CityId, row.CommissionRateOverride, row.DebtCapOverride))
+            .ToArrayAsync(ct);
+        return (total, page);
+    }
+
     public async Task<IReadOnlyList<AdminMenuCategory>> CategoriesAsync(Guid restaurantId, CancellationToken ct)
         => await db.Categories.Where(category => category.RestaurantId == restaurantId)
             .OrderBy(category => category.Sort).ThenBy(category => category.Id)

@@ -25,6 +25,18 @@ internal static class AdminRestaurantEndpoints
 
     public static void Map(IEndpointRouteBuilder v1)
     {
+        v1.MapGet("/admin/finance-overrides", async (string? q, int? page, int? pageSize, ClaimsPrincipal user,
+                ISender sender, CancellationToken ct)
+            => (await sender.Send(new ListAdminFinanceOverrides(AccessClaims.UserIdOf(user), q, page ?? 1, pageSize ?? 20), ct))
+                .ToHttpResult(TypedResults.Ok))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(RestaurantAdminPolicy.Finance))
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithTags("admin-finance")
+            .Produces<AdminFinanceOverridePage>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         var root = v1.MapGroup("/admin/restaurants")
             .RequireAuthorization(AuthorizationPolicies.Admin)
             .RequireRateLimiting(RateLimitPolicies.General)

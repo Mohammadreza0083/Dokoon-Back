@@ -22,6 +22,8 @@ public interface IAdminRestaurants
         DateTimeOffset now, int skip, int take, CancellationToken ct);
     Task<Restaurant?> FindAsync(Guid id, Guid? cityId, bool track, CancellationToken ct);
     Task<IReadOnlyList<AdminMenuCategory>> CategoriesAsync(Guid restaurantId, CancellationToken ct);
+    Task<(int Total, IReadOnlyList<AdminFinanceOverrideRow> Rows)> ListFinanceOverridesAsync(string? search, int skip, int take,
+        CancellationToken ct);
 }
 
 public sealed record AdminMenuCategory(string Category, int Count);
