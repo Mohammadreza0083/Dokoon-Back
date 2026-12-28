@@ -13,6 +13,7 @@ public sealed class RestaurantFinanceTests(ApiStackFixture fx) : IClassFixture<A
         var data = await new OrderingTestData(fx).CheckoutAsync(ct);
         using var customer = data.Customer;
         using var manager = data.Manager;
+        await FulfillmentOrderTestData.UseOwnCourierAsync(manager, ct);
         using var placed = await OrderingTestData.PlaceAsync(customer, data.Draft(), ct);
         placed.EnsureSuccessStatusCode();
         var order = (await OrderingTestData.JsonAsync(placed, ct)).GetProperty("order");

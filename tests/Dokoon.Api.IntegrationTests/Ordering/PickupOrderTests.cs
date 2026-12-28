@@ -245,6 +245,14 @@ internal static class FulfillmentOrderTestData
         return draft;
     }
 
+    /// <summary>The provider is snapshotted at placement (D-207), so the restaurant chooses its courier beforehand.</summary>
+    internal static async Task UseOwnCourierAsync(HttpClient manager, CancellationToken ct)
+    {
+        using var settings = await manager.PutAsJsonAsync("/v1/r/settings",
+            new { allowCash = true, allowExtras = true, etaMin = 30, etaMax = 45, defaultCourier = "own" }, ct);
+        settings.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     internal static async Task<Guid> PlaceAndAcceptAsync(CheckoutFixture data, object draft, CancellationToken ct)
     {
         using var placed = await OrderingTestData.PlaceAsync(data.Customer, draft, ct);
