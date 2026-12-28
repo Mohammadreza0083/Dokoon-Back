@@ -78,7 +78,7 @@ public sealed class BrowserGatewayAdminHandler(IAdminCityScope scopes, IAdminRis
     IGatewaySettingsStore settings, IBrowserGatewayStore store, IPaymentGatewayRegistry gateways, TimeProvider clock)
     : IQueryHandler<ListBrowserGateways, Result<BrowserGatewayList>>, ICommandHandler<SaveBrowserGateway, Result<BrowserGateway>>
 {
-    private static readonly Error ForbiddenRole = new("FORBIDDEN_ROLE", "Only a global administrator can manage gateways.", ErrorKind.Forbidden);
+    internal static readonly Error ForbiddenRole = new("FORBIDDEN_ROLE", "Only a global administrator can manage gateways.", ErrorKind.Forbidden);
     private static readonly Error EnvCredentials = new("GATEWAY_CREDENTIALS_ENV_MANAGED",
         "Gateway credentials are managed by the deployment environment.", ErrorKind.Validation);
 
@@ -88,10 +88,10 @@ public sealed class BrowserGatewayAdminHandler(IAdminCityScope scopes, IAdminRis
 
         var rows = await settings.ListAsync(cancellationToken);
         var activity = await store.ActivityAsync(clock.GetUtcNow().AddDays(-1), cancellationToken);
-        var defaultId = DefaultId(rows);
+        var defaultId = GatewayDirectory.DefaultId(rows, gateways);
         var providers = gateways.All.OrderBy(gateway => gateway.Kind, StringComparer.Ordinal)
-            .Select(gateway => new BrowserGatewayProvider(gateway.Kind, Label(gateway.Kind))).ToArray();
-        return new BrowserGatewayList(rows.Select(row => Project(row, defaultId, activity)).ToArray(), providers);
+            .Select(gateway => new BrowserGatewayProvider(gateway.Kind, GatewayDirectory.Label(gateway.Kind))).ToArray();
+        return new BrowserGatewayList(rows.Select(row => GatewayDirectory.Project(row, defaultId, activity, gateways)).ToArray(), providers);
     }
 
     public async ValueTask<Result<BrowserGateway>> Handle(SaveBrowserGateway request, CancellationToken cancellationToken)
@@ -119,7 +119,7 @@ public sealed class BrowserGatewayAdminHandler(IAdminCityScope scopes, IAdminRis
         var (row, previousName, previousFee) = entity.Value;
         var rows = await settings.ListAsync(cancellationToken);
         var activity = await store.ActivityAsync(now.AddDays(-1), cancellationToken);
-        var response = Project(row, DefaultId(rows), activity);
+        var response = GatewayDirectory.Project(row, GatewayDirectory.DefaultId(rows, gateways), activity, gateways);
         store.Record(change, response, previousName, previousFee, now, request.IpAddress);
         return response;
     }
@@ -129,6 +129,13 @@ public sealed class BrowserGatewayAdminHandler(IAdminCityScope scopes, IAdminRis
     {
         if (gateways.Find(change.Provider!) is not { } plugin) return PaymentErrors.GatewayKindUnknown;
         if (!plugin.IsConfigured) return PaymentErrors.GatewayNotConfigured;
+        if (await settings.FindArchivedAsync(plugin.Kind, ct) is { } archived)
+        {
+            var previous = (archived, archived.DisplayName, archived.FeePercent);
+            archived.RestoreDraft(change.Name, change.FeePercent, now);
+            return previous;
+        }
+
         if (await settings.KindExistsAsync(plugin.Kind, ct)) return PaymentErrors.GatewayExists;
 
         var draft = PaymentGatewaySetting.RegisterDraft(plugin.Kind, change.Name, change.FeePercent, now);
@@ -147,25 +154,4 @@ public sealed class BrowserGatewayAdminHandler(IAdminCityScope scopes, IAdminRis
         setting.EditPresentation(change.Name, change.FeePercent, now);
         return previous;
     }
-
-    private Guid? DefaultId(IReadOnlyList<PaymentGatewaySetting> rows) => rows.FirstOrDefault(IsActive)?.Id;
-    private bool IsActive(PaymentGatewaySetting row) => row.Enabled && gateways.Find(row.Kind)?.IsConfigured == true;
-
-    private BrowserGateway Project(PaymentGatewaySetting row, Guid? defaultId,
-        IReadOnlyDictionary<string, BrowserGatewayActivity> activity)
-    {
-        var stats = activity.GetValueOrDefault(row.Kind, BrowserGatewayActivity.Empty);
-        var rate = stats.CompletedAttempts == 0 ? (int?)null : (int)(100L * stats.Successes / stats.CompletedAttempts);
-        return new(row.Id, row.DisplayName ?? Label(row.Kind), row.Kind, Label(row.Kind),
-            row.RequiresConnectionTest ? "TEST" : IsActive(row) ? "ACTIVE" : "OFF", defaultId == row.Id,
-            row.FeePercent, gateways.Find(row.Kind)?.IsConfigured == true ? "****" : string.Empty, false,
-            stats.Pending + stats.OutstandingRefunds, stats.Pending, rate, stats.LastTxnAt);
-    }
-
-    private static string Label(string kind) => kind switch
-    {
-        GatewayKinds.Zibal => "Zibal",
-        GatewayKinds.Zarinpal => "Zarinpal",
-        _ => kind,
-    };
 }

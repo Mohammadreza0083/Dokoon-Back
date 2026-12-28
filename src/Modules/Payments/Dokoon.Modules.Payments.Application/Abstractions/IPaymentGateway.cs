@@ -12,6 +12,12 @@ public interface IPaymentGateway
 
     /// <summary>Whether <see cref="RefundAsync"/> may return less than the paid amount. Undeclared means no.</summary>
     bool SupportsPartialRefund => false;
+
+    /// <summary>
+    /// One-way fingerprint of the deployed credential and endpoint. Null when the plugin cannot be
+    /// connection-tested or has no credential, so an unknown plugin can never count as tested.
+    /// </summary>
+    string? CredentialFingerprint => null;
     Task<Result<GatewayStart>> StartAsync(GatewayStartRequest request, CancellationToken ct);
     GatewayCallback? ParseCallback(IReadOnlyDictionary<string, string> query);
     Task<Result<GatewayVerification>> VerifyAsync(GatewayVerifyRequest request, CancellationToken ct);

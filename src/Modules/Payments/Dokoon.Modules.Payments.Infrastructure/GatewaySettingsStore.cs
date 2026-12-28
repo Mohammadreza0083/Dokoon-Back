@@ -10,12 +10,17 @@ public sealed class GatewaySettingsStore(PaymentsDbContext db) : IGatewaySetting
 {
     public async Task<IReadOnlyList<PaymentGatewaySetting>> ListAsync(CancellationToken ct)
         => await db.GatewaySettings.AsNoTracking()
-            .OrderBy(setting => setting.Priority)
+            .Where(setting => setting.ArchivedAt == null)
+            .OrderByDescending(setting => setting.IsDefault)
+            .ThenBy(setting => setting.Priority)
             .ThenBy(setting => setting.Kind)
             .ToArrayAsync(ct);
 
     public Task<PaymentGatewaySetting?> FindAsync(Guid id, CancellationToken ct)
-        => db.GatewaySettings.SingleOrDefaultAsync(setting => setting.Id == id, ct);
+        => db.GatewaySettings.SingleOrDefaultAsync(setting => setting.Id == id && setting.ArchivedAt == null, ct);
+
+    public Task<PaymentGatewaySetting?> FindArchivedAsync(string kind, CancellationToken ct)
+        => db.GatewaySettings.SingleOrDefaultAsync(setting => setting.Kind == kind && setting.ArchivedAt != null, ct);
 
     public Task<bool> KindExistsAsync(string kind, CancellationToken ct)
         => db.GatewaySettings.AnyAsync(setting => setting.Kind == kind, ct);

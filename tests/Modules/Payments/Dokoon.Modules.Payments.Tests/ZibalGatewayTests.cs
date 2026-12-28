@@ -40,6 +40,20 @@ public sealed class ZibalGatewayTests
             """);
     }
 
+    [Fact]
+    public void The_credential_fingerprint_follows_the_credential_and_endpoint_and_reveals_neither()
+    {
+        using var first = new GatewayTestHarness("zibal", "https://zibal.example.test");
+        using var second = new GatewayTestHarness("zibal", "https://zibal.example.test");
+        var fingerprint = first.Create<ZibalGateway>().CredentialFingerprint;
+
+        fingerprint.ShouldNotBeNull().Length.ShouldBe(64);
+        fingerprint.ShouldNotContain(first.Merchant);
+        first.Create<ZibalGateway>().CredentialFingerprint.ShouldBe(fingerprint);
+        second.Create<ZibalGateway>().CredentialFingerprint.ShouldNotBe(fingerprint);
+        first.Create<ZarinpalGateway>().CredentialFingerprint.ShouldNotBe(fingerprint);
+    }
+
     [Theory]
     [InlineData(100)]
     [InlineData(201)]

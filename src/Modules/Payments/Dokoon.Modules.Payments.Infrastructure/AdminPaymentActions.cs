@@ -19,7 +19,6 @@ public static class AdminPaymentActionServices
         services.AddScoped<AdminPaymentPresenter>();
         services.AddScoped<IAdminPaymentActionStore, AdminPaymentActionStore>();
         services.AddScoped<ICashRefunds, UnavailableCashRefunds>();
-        services.AddScoped<InboxGuard<PaymentsDbContext>>();
         services.AddScoped<IIntegrationEventConsumer<AdminPaymentActionRecorded>, AdminPaymentActionAudit>();
         return services;
     }

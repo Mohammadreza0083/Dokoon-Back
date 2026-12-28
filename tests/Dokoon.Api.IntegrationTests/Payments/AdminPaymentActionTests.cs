@@ -324,6 +324,55 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
         (await db.Payments.AsNoTracking().SingleAsync(value => value.Id == payment.Id, Ct)).Status.ShouldBe(PaymentStatus.Succeeded);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_old_payment_keeps_its_provider_after_its_gateway_is_off_or_archived(bool archived)
+    {
+        var now = TimeProvider.System.GetUtcNow();
+        var retired = PaymentGatewaySetting.Add("zibal", 1, now).Value;
+        retired.Enable(true, now).IsSuccess.ShouldBeTrue();
+        if (archived)
+            retired.Archive(now);
+        else
+            retired.Disable(now);
+        var current = PaymentGatewaySetting.Add("zarinpal", 2, now).Value;
+        current.Enable(true, now).IsSuccess.ShouldBeTrue();
+        current.SetDefault(true);
+        await using (var db = PaymentsDbContext.Create(fx.AppConnection))
+        {
+            await db.GatewaySettings.ExecuteDeleteAsync(Ct);
+            db.GatewaySettings.AddRange(retired, current);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var open = await SeedAsync(succeeded: false);
+        using var original = await AdminAsync();
+        var zibal = new Gateway { State = GatewayPaymentState.PaidUnverified, SupportsPartialRefund = true, RefundSucceeds = true };
+        var zarinpal = new Gateway { Kind = "zarinpal", State = GatewayPaymentState.Failed };
+        await using var app = App(null, zibal, other: zarinpal);
+        using var client = Client(app, original);
+
+        using var inquired = await PostAsync(client, Inquiry(open.Id), Ids.New(), null);
+        inquired.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OrderingTestData.JsonAsync(inquired, Ct)).GetProperty("payment").GetProperty("state").GetString().ShouldBe("SUCCESS");
+        zibal.InquiryCalls.ShouldBe(1);
+        zarinpal.InquiryCalls.ShouldBe(0);
+
+        using var refunded = await PostAsync(client, PaymentRefund(open.Id), Ids.New(), Form(30_000));
+        refunded.StatusCode.ShouldBe(HttpStatusCode.Created);
+        using (var processor = ActivatorUtilities.CreateInstance<RefundProcessor>(app.Services))
+        {
+            await processor.RunOnceAsync(Ct);
+        }
+
+        // The shared host sweeps the same table with the real plugins, so either sweep may have taken it.
+        var refund = (await RefundsAsync(open.Id)).ShouldHaveSingleItem();
+        refund.Status.ShouldBeOneOf(RefundStatus.Succeeded, RefundStatus.ManualRequired);
+        refund.Status.ShouldBe(zibal.RefundCalls == 1 ? RefundStatus.Succeeded : RefundStatus.ManualRequired);
+        zarinpal.RefundCalls.ShouldBe(0);
+    }
+
     private static string Inquiry(Guid id) => $"/v1/admin/payments/{id}/inquiry";
     private static string PaymentRefund(Guid id) => $"/v1/admin/payments/{id}/refunds";
     private static string OrderRefund(Guid id) => $"/v1/admin/orders/{id}/refunds";
@@ -361,12 +410,14 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
         return await db.AuditEntries.CountAsync(entry => entry.TargetId == subject.ToString(), Ct);
     }
 
-    private WebApplicationFactory<Program> App(Guid? cityId, Gateway gateway, Guid? realAdminId = null)
+    private WebApplicationFactory<Program> App(Guid? cityId, Gateway gateway, Guid? realAdminId = null, Gateway? other = null)
         => fx.Api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IHostedService>();
             services.RemoveAll<IPaymentGateway>();
             services.AddSingleton<IPaymentGateway>(gateway);
+            if (other is not null)
+                services.AddSingleton<IPaymentGateway>(other);
             if (realAdminId is { } adminId)
             {
                 services.PostConfigure<AdminPanelOptions>(options => options.Assignments[adminId.ToString("D")] =
@@ -410,14 +461,17 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
     {
         private int _inquiries;
         private int _verifications;
+        private int _refunds;
 
-        public string Kind => "zibal";
+        public string Kind { get; init; } = "zibal";
         public bool IsConfigured => true;
         public bool SupportsRefund => true;
         public bool SupportsPartialRefund { get; init; }
+        public bool RefundSucceeds { get; init; }
         public GatewayPaymentState State { get; set; }
         public int InquiryCalls => _inquiries;
         public int VerifyCalls => _verifications;
+        public int RefundCalls => _refunds;
 
         public Task<Result<GatewayInquiry>> InquireAsync(string providerRef, long amountRial, CancellationToken ct)
         {
@@ -432,7 +486,12 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
         }
 
         public Task<Result<GatewayRefundResult>> RefundAsync(GatewayRefundRequest request, CancellationToken ct)
-            => Task.FromResult(Result<GatewayRefundResult>.Failure(PaymentErrors.GatewayError));
+        {
+            Interlocked.Increment(ref _refunds);
+            return Task.FromResult(RefundSucceeds
+                ? Result<GatewayRefundResult>.Success(new GatewayRefundResult("REFUND0001"))
+                : Result<GatewayRefundResult>.Failure(PaymentErrors.GatewayError));
+        }
 
         public Task<Result<GatewayStart>> StartAsync(GatewayStartRequest request, CancellationToken ct) => throw new NotSupportedException();
 

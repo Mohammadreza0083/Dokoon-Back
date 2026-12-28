@@ -25,6 +25,8 @@ public sealed partial class ZarinpalGateway(
     /// <summary>The merchant credential comes only from the environment, never from the database.</summary>
     public bool IsConfigured => ConfiguredMerchantId is not null;
 
+    public string? CredentialFingerprint => GatewayCredential.Fingerprint(Kind, Settings.BaseUrl, ConfiguredMerchantId);
+
     public bool SupportsRefund => false;
 
     public bool InquiryConfirmsAmount => false;
