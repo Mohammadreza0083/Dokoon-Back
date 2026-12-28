@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Contracts;
+using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Payments.Application.Gateways;
 using Dokoon.Modules.Payments.Domain.Refunds;
 using Dokoon.SharedKernel;
@@ -34,21 +35,49 @@ public sealed class ListRefundsQueryValidator : AbstractValidator<ListRefundsQue
     }
 }
 
-public sealed class ListRefundsQueryHandler(IAdminRefundStore refunds)
+public sealed class ListRefundsQueryHandler(IAdminRefundStore refunds, IAdminCityScope scopes, IOrderPaymentView orders)
     : IQueryHandler<ListRefundsQuery, Result<RefundPageDto>>
 {
     private const int PageSize = 20;
 
     public async ValueTask<Result<RefundPageDto>> Handle(ListRefundsQuery request, CancellationToken cancellationToken)
     {
+        if (await scopes.GetAsync(request.ActorUserId, cancellationToken) is not { } scope)
+        {
+            return CommonErrors.Forbidden;
+        }
+
         var hasCursor = CursorCodec.TryDecode(request.Cursor, out var cursor);
-        var rows = await refunds.ListAsync(RefundMapping.ParseStatus(request.Status),
-            hasCursor ? cursor : null, PageSize + 1, cancellationToken);
+        var status = RefundMapping.ParseStatus(request.Status);
+        var rows = scope.CityId is { } city
+            ? await CityRowsAsync(city, status, hasCursor ? cursor : null, cancellationToken)
+            : await refunds.ListAsync(status, hasCursor ? cursor : null, PageSize + 1, cancellationToken);
         var page = rows.Take(PageSize).Select(RefundMapping.ToDto).ToArray();
         var next = rows.Count > PageSize
             ? CursorCodec.Encode(new CursorPosition(page[^1].CreatedAt, page[^1].Id))
             : null;
         return new RefundPageDto(page, next);
+    }
+
+    private async Task<IReadOnlyList<Refund>> CityRowsAsync(Guid city, RefundStatus? status, CursorPosition? cursor,
+        CancellationToken ct)
+    {
+        // Filter before paging. The stored cursor for the next public page remains the last visible refund.
+        var visible = new List<Refund>(PageSize + 1);
+        while (visible.Count <= PageSize)
+        {
+            var rows = await refunds.ListAsync(status, cursor, PageSize + 1, ct);
+            if (rows.Count == 0) break;
+
+            var local = (await orders.GetAsync(rows.Select(row => row.OrderId).Distinct().ToArray(), ct))
+                .Where(order => order.CityId == city).Select(order => order.OrderId).ToHashSet();
+            visible.AddRange(rows.Where(row => local.Contains(row.OrderId)).Take(PageSize + 1 - visible.Count));
+            if (rows.Count < PageSize + 1) break;
+            var last = rows[^1];
+            cursor = new CursorPosition(last.CreatedAt, last.Id);
+        }
+
+        return visible;
     }
 }
 
@@ -69,14 +98,27 @@ public sealed class CompleteRefundCommandValidator : AbstractValidator<CompleteR
     }
 }
 
-public sealed class CompleteRefundCommandHandler(IAdminRefundStore refunds, IAdminAuditLog audit, TimeProvider clock)
+public sealed class CompleteRefundCommandHandler(IAdminRefundStore refunds, IAdminAuditLog audit, TimeProvider clock,
+    IAdminCityScope scopes, IOrderPaymentView orders)
     : ICommandHandler<CompleteRefundCommand, Result<RefundDto>>
 {
     public async ValueTask<Result<RefundDto>> Handle(CompleteRefundCommand request, CancellationToken cancellationToken)
     {
+        if (await scopes.GetAsync(request.ActorUserId, cancellationToken) is not { } scope)
+        {
+            return CommonErrors.Forbidden;
+        }
+
         var refund = await refunds.LockAsync(request.Id, cancellationToken);
         if (refund is null)
         {
+            return CommonErrors.NotFound;
+        }
+
+        if (scope.CityId is { } city && !(await orders.GetAsync([refund.OrderId], cancellationToken))
+            .Any(order => order.OrderId == refund.OrderId && order.CityId == city))
+        {
+            // Foreign IDs and missing order ownership are indistinguishable from unknown refund IDs.
             return CommonErrors.NotFound;
         }
 
