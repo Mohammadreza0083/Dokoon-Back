@@ -29,7 +29,7 @@ public sealed class AdminDashboardScopeTests
         var presence = Substitute.For<IDashboardCourierPresence>();
         var handler = new GetAdminDashboardHandler(scopes, restaurants, roster, presence, orders, new FakeTimeProvider(now));
 
-        var result = await handler.Handle(new GetAdminDashboardQuery(actor, null), ct);
+        var result = await handler.Handle(new GetAdminDashboardQuery(actor, Ids.New()), ct);
 
         result.Value.Tiles.CourierCountsIncomplete.ShouldBeTrue();
         result.Value.Tiles.CouriersTotal.ShouldBe(0);

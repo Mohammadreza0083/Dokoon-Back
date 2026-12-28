@@ -1,10 +1,41 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Dokoon.Api.Tests.Infrastructure;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using YamlDotNet.Serialization;
 
 namespace Dokoon.ContractTests;
 
-public sealed class AdminDraftContractTests
+public sealed partial class AdminDraftContractTests
 {
+    public static bool RequireAllAdminRoutes => Environment.GetEnvironmentVariable("DOKOON_STRICT_ADMIN_CONTRACT") == "1";
+
+    [Fact(SkipUnless = nameof(RequireAllAdminRoutes), Skip = "Set DOKOON_STRICT_ADMIN_CONTRACT=1 to verify the complete admin API route surface.")]
+    public void Integrated_api_registers_every_browser_admin_operation()
+    {
+        using var api = new DokoonApiFactory();
+        using var client = api.Https();
+        var routes = api.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])
+                .Select(method => NormalizeRoute(method, endpoint.RoutePattern.RawText ?? string.Empty)))
+            .ToHashSet(StringComparer.Ordinal);
+        var expected = Load(Path.Combine(RepoRoot(), "contracts", "admin.yaml"))["paths"]!.AsObject()
+            .SelectMany(path => path.Value!.AsObject()
+                .Where(operation => operation.Key is "get" or "put" or "post" or "delete" or "options" or "head" or "patch" or "trace")
+                .Select(operation => (Name: $"{operation.Key.ToUpperInvariant()} {path.Key}",
+                    Match: NormalizeRoute(operation.Key, $"/v1{path.Key}"))))
+            .ToArray();
+        var missing = expected.Where(operation => !routes.Contains(operation.Match)).Select(operation => operation.Name).ToArray();
+        missing.ShouldBeEmpty($"Registered {expected.Length - missing.Length}/{expected.Length} browser admin operations. Missing: {string.Join(", ", missing)}");
+    }
+
+    private static string NormalizeRoute(string method, string path)
+        => $"{method.ToUpperInvariant()} /{RouteParameter().Replace(path.Trim('/'), "{}")}";
+
+    [GeneratedRegex("\\{[^}]+\\}")]
+    private static partial Regex RouteParameter();
+
     [Theory]
     [InlineData("Frontend", "contracts/admin.yaml")]
     [InlineData("Supplement", "docs/contracts/dokoon-admin-additions.draft.yaml")]
