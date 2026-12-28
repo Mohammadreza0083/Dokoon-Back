@@ -7,6 +7,7 @@ using Dokoon.Api.Tests.Infrastructure;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.Modules.Content.Domain;
 using Dokoon.Modules.Content.Infrastructure.Persistence;
+using Dokoon.Modules.Identity.Infrastructure.Admins;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure;
@@ -19,6 +20,7 @@ using Dokoon.Modules.Payments.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Serilog.Events;
 
@@ -55,8 +57,12 @@ public sealed class RefundTriggerTests(ApiStackFixture fx) : IClassFixture<ApiSt
         var (order, _) = await _data.PaidOrderAsync(checkout, Ct);
         await _data.RejectAsync(manager, order.Id, Ct);
         var refund = await _data.WaitForManualRefundAsync(order.Id, Ct);
-        var (admin, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, Ct, "payments.manage");
+        var (admin, adminId) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, Ct, "payments.manage");
         using var signedInAdmin = admin;
+        fx.Api.Services.GetRequiredService<IOptions<AdminPanelOptions>>().Value.Assignments[adminId.ToString()] = new()
+        {
+            Role = "city", CityId = checkout.City.CityId, Name = "Test finance", Email = $"{adminId:N}@example.test",
+        };
 
         using var response = await admin.PostAsJsonAsync($"/v1/admin/payments/refunds/{refund.Id}/complete",
             new { bankReference = "BANK1234" }, Ct);
