@@ -61,7 +61,10 @@ public sealed class RefundTriggerTests(ApiStackFixture fx) : IClassFixture<ApiSt
         using var signedInAdmin = admin;
         fx.Api.Services.GetRequiredService<IOptions<AdminPanelOptions>>().Value.Assignments[adminId.ToString()] = new()
         {
-            Role = "city", CityId = checkout.City.CityId, Name = "Test finance", Email = $"{adminId:N}@example.test",
+            Role = "city",
+            CityId = checkout.City.CityId,
+            Name = "Test finance",
+            Email = $"{adminId:N}@example.test",
         };
 
         using var response = await admin.PostAsJsonAsync($"/v1/admin/payments/refunds/{refund.Id}/complete",
