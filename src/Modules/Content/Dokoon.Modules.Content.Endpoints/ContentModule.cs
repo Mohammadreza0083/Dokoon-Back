@@ -19,6 +19,7 @@ public sealed class ContentModule : IModule
     {
         services.AddContentInfrastructure(configuration);
         services.AddScoped<IAdminContentStore, AdminContentStore>();
+        services.AddScoped<IAdminGeneralSettingsStore, AdminGeneralSettingsStore>();
     }
 
     /// <inheritdoc />

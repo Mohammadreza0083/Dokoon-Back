@@ -4,6 +4,7 @@ using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Content.Application.Abstractions;
 using Dokoon.Modules.Content.Application.Admin;
+using Dokoon.SharedKernel;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,6 +14,11 @@ namespace Dokoon.Modules.Content.Endpoints;
 
 internal static class AdminContentEndpoints
 {
+    private static readonly IReadOnlyDictionary<string, int> GeneralSettingsStatuses = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["VALIDATION_FAILED"] = StatusCodes.Status400BadRequest,
+    };
+
     public static void Map(IEndpointRouteBuilder v1)
     {
         var admin = v1.MapGroup("/admin")
@@ -22,6 +28,19 @@ internal static class AdminContentEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        admin.MapGet("/settings/general", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new ReadAdminGeneralSettings(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
+            .Produces<AdminGeneralSettings>();
+
+        admin.MapPut("/settings/general", async (GeneralSettingsInput body, HttpContext http, ISender sender, CancellationToken ct)
+            => (await sender.Send(new SaveAdminGeneralSettings(AccessClaims.UserIdOf(http.User), body,
+                http.Connection.RemoteIpAddress?.ToString()), ct)).ToHttpResult(TypedResults.Ok, GeneralSettingsStatuses))
+            .RequireIdempotencyKey(AuthorizeGeneralSettingsMutation)
+            .Produces<AdminGeneralSettings>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         admin.MapGet("/app/config", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
             => (await sender.Send(new ReadAdminAppConfigQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
@@ -57,4 +76,8 @@ internal static class AdminContentEndpoints
             => (await sender.Send(new ReplaceAdminFaqsCommand(AccessClaims.UserIdOf(user), body), ct)).ToHttpResult(TypedResults.Ok))
             .Produces<AdminFaqList>();
     }
+
+    private static ValueTask<Result<string>> AuthorizeGeneralSettingsMutation(EndpointFilterInvocationContext request)
+        => request.GetArgument<ISender>(2).Send(new CheckAdminGeneralSettingsScope(
+            AccessClaims.UserIdOf(request.HttpContext.User)), request.HttpContext.RequestAborted);
 }
