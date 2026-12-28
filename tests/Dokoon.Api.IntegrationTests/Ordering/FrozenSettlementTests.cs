@@ -1,9 +1,12 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Finance.Domain;
+using Dokoon.Modules.Finance.Infrastructure;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -139,12 +142,67 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         using var manager = data.Manager;
         await CompleteCashOrderAsync(data, ct, collectFullAmount: true);
 
-        using var host = fx.CreatePaymentApi(overrides: new Dictionary<string, string?> { ["Finance:Debt:DefaultCap"] = "1" });
+        var expectedDebt = -(await manager.GetFromJsonAsync<JsonElement>($"/v1/r/settlements/{data.Restaurant.Id}", ct))
+            .GetProperty("net").GetInt64();
+        expectedDebt.ShouldBeGreaterThan(0);
+        var otherCity = Ids.New();
+        var cap = expectedDebt + 1;
+        var (signedIn, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
+        using var identity = signedIn;
+        var scope = new Scope(null);
+        using var host = fx.CreatePaymentApi(overrides: new Dictionary<string, string?>
+        {
+            ["Finance:Debt:DefaultCap"] = cap.ToString(CultureInfo.InvariantCulture),
+        }, configureServices: services => services.AddSingleton<IAdminCityScope>(scope));
         using var buyer = host.Client();
         buyer.DefaultRequestHeaders.Authorization = data.Customer.DefaultRequestHeaders.Authorization;
         var draft = JsonSerializer.SerializeToNode(data.Draft())!.AsObject();
         draft["fulfillment"] = fulfillment;
 
+        using var before = await buyer.PostAsJsonAsync("/v1/checkout/quote", draft, ct);
+        before.EnsureSuccessStatusCode();
+        (await OrderingTestData.JsonAsync(before, ct)).GetProperty("payMethods").EnumerateArray()
+            .Select(item => item.GetString()).ShouldContain("cash");
+
+        await using (var db = FinanceDbContext.Create(fx.AppConnection))
+        {
+            db.Statements.Add(FrozenRestaurantStatement.Freeze(data.Restaurant.Id, otherCity, data.Restaurant.Name,
+                Ids.New(), fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow(), "Synthetic carried debt", [], 1));
+            await db.SaveChangesAsync(ct);
+        }
+
+        using var admin = host.Client();
+        admin.DefaultRequestHeaders.Authorization = identity.DefaultRequestHeaders.Authorization;
+        const string debtsPath = "/v1/admin/restaurant-debts";
+        var global = await admin.GetFromJsonAsync<JsonElement>($"{debtsPath}?level=any&pageSize=100", ct);
+        var accounts = global.GetProperty("items").EnumerateArray()
+            .Where(item => item.GetProperty("restaurantId").GetGuid() == data.Restaurant.Id).ToArray();
+        accounts.Length.ShouldBe(2);
+        accounts.Single(item => item.GetProperty("cityId").GetGuid() == data.Restaurant.CityId)
+            .GetProperty("outstanding").GetInt64().ShouldBe(expectedDebt);
+        accounts.Single(item => item.GetProperty("cityId").GetGuid() == otherCity)
+            .GetProperty("outstanding").GetInt64().ShouldBe(1);
+        foreach (var item in accounts)
+        {
+            item.GetProperty("cashDisabled").GetBoolean().ShouldBeFalse();
+            item.GetProperty("restaurantOutstanding").GetInt64().ShouldBe(cap);
+            item.GetProperty("checkoutCashDisabled").GetBoolean().ShouldBeTrue();
+        }
+
+        var globalFiltered = await admin.GetFromJsonAsync<JsonElement>($"{debtsPath}?cityId={data.Restaurant.CityId}&level=warn", ct);
+        globalFiltered.GetProperty("items").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty("restaurantOutstanding").GetInt64().ShouldBe(cap);
+
+        scope.CityId = data.Restaurant.CityId;
+        var scoped = await admin.GetFromJsonAsync<JsonElement>($"{debtsPath}?level=warn&pageSize=1", ct);
+        scoped.GetProperty("total").GetInt32().ShouldBe(1);
+        var account = scoped.GetProperty("items").EnumerateArray().ShouldHaveSingleItem();
+        account.GetProperty("outstanding").GetInt64().ShouldBe(expectedDebt);
+        account.GetProperty("cashDisabled").GetBoolean().ShouldBeFalse();
+        account.TryGetProperty("restaurantOutstanding", out _).ShouldBeFalse();
+        account.TryGetProperty("checkoutCashDisabled", out _).ShouldBeFalse();
+        using var forbidden = await admin.GetAsync($"{debtsPath}?cityId={otherCity}", ct);
+        forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using var quote = await buyer.PostAsJsonAsync("/v1/checkout/quote", draft, ct);
         quote.EnsureSuccessStatusCode();
         var priced = await OrderingTestData.JsonAsync(quote, ct);
@@ -169,10 +227,12 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         delivered.EnsureSuccessStatusCode();
     }
 
-    private sealed class Scope(Guid cityId) : IAdminCityScope
+    private sealed class Scope(Guid? cityId) : IAdminCityScope
     {
+        public Guid? CityId { get; set; } = cityId;
+
         public Task<AdminCityScope?> GetAsync(Guid actorUserId, CancellationToken ct)
-            => Task.FromResult<AdminCityScope?>(new AdminCityScope(cityId));
+            => Task.FromResult<AdminCityScope?>(new AdminCityScope(CityId));
     }
 
     private sealed class AuthorizedTestConfirmation : IAdminRiskConfirmation
