@@ -15,6 +15,7 @@ internal sealed class RestaurantApplicationConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.Name).HasMaxLength(RestaurantApplication.NameMaxLength).IsRequired();
         builder.Property(x => x.AddressText).HasMaxLength(RestaurantApplication.AddressMaxLength).IsRequired();
         builder.Property(x => x.Sheba).HasColumnName("sheba").HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength).IsRequired();
+        builder.Property(x => x.DeliveryProvider).HasMaxLength(16);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.RejectReason).HasMaxLength(RestaurantApplication.RejectReasonMaxLength);
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
