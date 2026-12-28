@@ -72,8 +72,13 @@ public sealed class AdminCitiesHandler(IAdminCityScope scopes, IAdminCities stor
             return CommonErrors.Forbidden;
         }
 
+        if (!scope.Allows(command.Id))
+        {
+            return CommonErrors.NotFound;
+        }
+
         var city = await settings.FindForUpdateAsync(command.Id, cancellationToken);
-        if (city is null || !scope.Allows(city.Id))
+        if (city is null)
         {
             return CommonErrors.NotFound;
         }

@@ -72,10 +72,11 @@ public sealed class GeoAdminCitySettingsTests(ApiStackFixture fx) : IClassFixtur
         await using var identity = IdentityDbContext.Create(fx.AppConnection);
         var entries = await identity.AuditEntries.Where(row => row.TargetId == id.ToString()).OrderBy(row => row.OccurredAt).ToArrayAsync(Ct);
         entries.Length.ShouldBe(2);
-        var change = JsonSerializer.Deserialize<Dokoon.Modules.Identity.Contracts.AdminCitySettingsAudit>(entries[1].Details!);
+        var details = entries[1].Details.ShouldNotBeNull();
+        var change = JsonSerializer.Deserialize<Dokoon.Modules.Identity.Contracts.AdminCitySettingsAudit>(details);
         change.ShouldNotBeNull().Before.ShouldNotBeNull().Active.ShouldBeFalse();
         change.After.Active.ShouldBeTrue();
-        entries[1].Details.ShouldNotContain(ValidPassword);
+        details.ShouldNotContain(ValidPassword);
     }
 
     [Fact]
