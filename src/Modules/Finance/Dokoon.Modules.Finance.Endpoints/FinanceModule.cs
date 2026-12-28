@@ -41,6 +41,7 @@ public sealed class FinanceModule : IModule
         services.AddScoped<FinanceSettingsStore>();
         services.AddScoped<IFinanceSettingsStore>(sp => sp.GetRequiredService<FinanceSettingsStore>());
         services.AddScoped<IGlobalFinancePolicy>(sp => sp.GetRequiredService<FinanceSettingsStore>());
+        services.AddScoped<IFaultCostPolicy>(sp => sp.GetRequiredService<FinanceSettingsStore>());
         services.AddScoped<IRestaurantCashDebtGate, RestaurantCashDebtGate>();
         services.AddScoped<RestaurantSettlementReader>();
         services.AddSingleton<IRestaurantInvoiceWriter, RestaurantInvoicePdf>();

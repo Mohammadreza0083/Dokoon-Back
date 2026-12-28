@@ -41,6 +41,27 @@ internal static class AdminFinanceSettingsEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status423Locked);
+
+        var faultCosts = v1.MapGroup("/admin/settings/fault-costs")
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(FinanceAdminPolicy.Manage))
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithTags("admin-finance")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        faultCosts.MapGet("", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new GetAdminFaultCostSettings(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
+            .Produces<FaultCostSettings>();
+
+        faultCosts.MapPut("", async (FaultCostSettingsInput body, HttpContext http, ISender sender, CancellationToken ct)
+            => (await sender.Send(new UpdateAdminFaultCostSettings(AccessClaims.UserIdOf(http.User), body,
+                http.Connection.RemoteIpAddress?.ToString()), ct)).ToHttpResult(TypedResults.Ok, ValidationStatus))
+            .RequireIdempotencyKey(AuthorizeMutation)
+            .Produces<FaultCostSettings>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
     }
 
     private static ValueTask<Result<string>> AuthorizeMutation(EndpointFilterInvocationContext request)

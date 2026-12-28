@@ -28,9 +28,10 @@ public sealed record FinanceSettingsRevision(string Section, Guid ActorUserId, D
 }
 
 public sealed class FinanceSettingsStore(FinanceDbContext db, IOptions<FinanceDefaults> defaults)
-    : IFinanceSettingsStore, IGlobalFinancePolicy
+    : IFinanceSettingsStore, IGlobalFinancePolicy, IFaultCostPolicy
 {
     private const string FinanceSection = "finance";
+    private const string FaultCostSection = "fault-costs";
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
 
     public async Task<GlobalFinancePolicy> ReadAsync(CancellationToken ct)
@@ -38,11 +39,17 @@ public sealed class FinanceSettingsStore(FinanceDbContext db, IOptions<FinanceDe
             ?? new GlobalFinancePolicy(defaults.Value.DefaultCommissionRate!.Value, defaults.Value.Debt.DefaultCap,
                 defaults.Value.Debt.WarnPercent, null, []);
 
+    async Task<FaultCostPolicy> IFaultCostPolicy.ReadAsync(CancellationToken ct)
+        => await CurrentAsync<FaultCostPolicy>(FaultCostSection, ct) ?? new FaultCostPolicy(null);
+
     public Task LockAsync(CancellationToken ct)
         => db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({8233}, {0})", ct);
 
     public void Append(GlobalFinancePolicy before, GlobalFinancePolicy after, SettingsChange change)
         => Append(FinanceSection, before, after, change);
+
+    public void Append(FaultCostPolicy before, FaultCostPolicy after, SettingsChange change)
+        => Append(FaultCostSection, before, after, change);
 
     private async Task<T?> CurrentAsync<T>(string section, CancellationToken ct) where T : class
     {

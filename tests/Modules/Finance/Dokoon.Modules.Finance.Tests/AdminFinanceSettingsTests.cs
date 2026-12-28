@@ -76,7 +76,7 @@ public sealed class AdminFinanceSettingsTests
         var result = await handler.Handle(new UpdateAdminFinanceSettings(Actor, Valid, null), TestContext.Current.CancellationToken);
 
         result.Error.Code.ShouldBe(cityAdmin ? "FORBIDDEN_ROLE" : AdminActionErrors.InvalidPassword.Code);
-        store.DidNotReceiveWithAnyArgs().Append(default!, default!, default!);
+        store.DidNotReceiveWithAnyArgs().Append(default(GlobalFinancePolicy)!, default!, default!);
     }
 
     [Fact]

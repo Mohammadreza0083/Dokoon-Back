@@ -15,6 +15,7 @@ public interface IFinanceSettingsStore
     /// <summary>Serializes settings writers until the current transaction ends.</summary>
     Task LockAsync(CancellationToken ct);
     void Append(GlobalFinancePolicy before, GlobalFinancePolicy after, SettingsChange change);
+    void Append(FaultCostPolicy before, FaultCostPolicy after, SettingsChange change);
 }
 
 public sealed record FinanceSettingsInput(decimal? DefaultCommissionRate,
