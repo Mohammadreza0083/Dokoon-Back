@@ -1,4 +1,5 @@
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Geo.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -83,13 +84,18 @@ public sealed class SaveSettingsValidator : AbstractValidator<SaveSettingsComman
             && pair.Value.Select(r => r.Code).Distinct(StringComparer.Ordinal).Count() == pair.Value.Length);
 }
 
-public sealed class AdminSettingsHandler(IAdminCityScope scope, ISupportSettings settings)
+public sealed class AdminSettingsHandler(IAdminCityScope scope, ISupportSettings settings, ICitySupportPhoneReader phones)
     : IQueryHandler<AdminSettingsQuery, Result<SupportOptions>>
 {
     public async ValueTask<Result<SupportOptions>> Handle(AdminSettingsQuery request, CancellationToken cancellationToken)
     {
-        if (await scope.GetAsync(request.ActorUserId, cancellationToken) is null) return CommonErrors.Forbidden;
-        return await settings.ReadAsync(cancellationToken);
+        var assignment = await scope.GetAsync(request.ActorUserId, cancellationToken);
+        if (assignment is null) return CommonErrors.Forbidden;
+
+        var saved = await settings.ReadAsync(cancellationToken);
+        return assignment.CityId is { } city && await phones.GetSupportPhoneAsync(city, cancellationToken) is { } phone
+            ? saved with { Phone = phone }
+            : saved;
     }
 }
 
