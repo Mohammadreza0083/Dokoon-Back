@@ -45,6 +45,7 @@ public sealed partial class RefundProcessor(IServiceScopeFactory scopes, TimePro
         var payment = await db.Payments.AsNoTracking().SingleAsync(value => value.Id == refund.PaymentId, ct);
         var gateway = services.GetRequiredService<IPaymentGatewayRegistry>().Find(payment.Kind);
         var manual = gateway is not { SupportsRefund: true, IsConfigured: true }
+            || (refund.AmountToman < payment.AmountToman && !gateway.SupportsPartialRefund)
             || !await TryCompleteAsync(gateway, payment, refund, ct);
         if (manual)
         {

@@ -29,6 +29,11 @@ public sealed class AdminPaymentReads(PaymentsDbContext db) : IAdminPaymentReads
         => await db.Refunds.AsNoTracking().Where(refund => refund.PaymentId == id && refund.Status != RefundStatus.Failed)
             .OrderBy(refund => refund.CreatedAt).ThenBy(refund => refund.Id).ToArrayAsync(ct);
 
+    public async Task<IReadOnlyDictionary<Guid, string>> PayersAsync(Guid id, CancellationToken ct)
+        => await db.AdminPaymentActions.AsNoTracking()
+            .Where(action => action.PaymentId == id && action.RefundId != null && action.Payer != null)
+            .ToDictionaryAsync(action => action.RefundId!.Value, action => action.Payer!, ct);
+
     private IQueryable<AdminPaymentCandidate> Project(IQueryable<Payment> payments)
         => payments.Select(payment => new AdminPaymentCandidate(payment,
             db.Refunds.Where(refund => refund.PaymentId == payment.Id && refund.Status == RefundStatus.Succeeded)

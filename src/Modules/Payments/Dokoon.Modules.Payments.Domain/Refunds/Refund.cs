@@ -1,4 +1,5 @@
 using Dokoon.Modules.Payments.Contracts;
+using Dokoon.Modules.Payments.Domain.Payments;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Payments.Domain.Refunds;
@@ -36,6 +37,42 @@ public sealed class Refund : AggregateRoot<Guid>
         };
 
     public const string PickupReason = "pickup_fee";
+
+    /// <summary>
+    /// A full or partial refund an admin asked for. The caller holds the payment row lock, so
+    /// <paramref name="reserved"/> (every refund that is not failed) cannot change underneath it.
+    /// </summary>
+    public static Result<Refund> RequestByAdmin(Payment payment, long reserved, long amountToman, bool partialSupported,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
+        ArgumentOutOfRangeException.ThrowIfNegative(reserved);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amountToman);
+        if (payment.Status != PaymentStatus.Succeeded)
+        {
+            return PaymentActionErrors.NotRefundable;
+        }
+
+        var remainder = payment.AmountToman - reserved;
+        if (amountToman > remainder)
+        {
+            return PaymentActionErrors.RefundExceeds;
+        }
+
+        if (amountToman < remainder && !partialSupported)
+        {
+            return PaymentActionErrors.GatewayNoPartial;
+        }
+
+        // The (payment, reason) index allows one refund per reason, so every admin refund carries its own.
+        var refund = Request(payment.Id, payment.OrderId, amountToman, string.Empty, now);
+        refund.Reason = $"admin:{refund.Id:N}";
+        return refund;
+    }
+
+    /// <summary>floor((gross total - refunded) x rate), never below zero.</summary>
+    public static long CommissionAfter(long grossTotal, long refunded, decimal ratePercent)
+        => (long)decimal.Floor(Math.Max(0, grossTotal - refunded) * ratePercent / 100);
 
     public static long ReservableAmount(long paid, long reserved, long requested, bool pickup)
     {

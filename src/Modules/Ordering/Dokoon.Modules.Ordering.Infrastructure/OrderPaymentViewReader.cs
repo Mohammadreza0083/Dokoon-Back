@@ -26,9 +26,12 @@ public sealed class OrderPaymentViewReader(OrderingDbContext db) : IOrderPayment
                 order.Number,
                 order.PaymentDeadline,
                 order.PaidPaymentId,
+                GrossTotal = order.ItemsTotal + order.DeliveryFee,
+                order.CommissionPercent,
             }).ToListAsync(ct);
         return rows.Select(order => new OrderPaymentView(order.Id, order.Status.ToContract(), order.PaymentStatus,
-            order.CustomerUserId, order.Total, order.PaymentDeadline, order.CityId, order.Number, order.PaidPaymentId)).ToArray();
+            order.CustomerUserId, order.Total, order.PaymentDeadline, order.CityId, order.Number, order.PaidPaymentId,
+            order.GrossTotal, order.CommissionPercent)).ToArray();
     }
 
     public async Task<IReadOnlyList<CashPaymentOrder>> ListAsync(Guid? cityId, string? orderNumber, CashPaymentCursor? before,

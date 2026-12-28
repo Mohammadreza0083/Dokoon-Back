@@ -62,10 +62,13 @@ public interface IAdminPaymentReads
     Task<IReadOnlyList<AdminPaymentCandidate>> ListAsync(AdminPaymentPosition? before, int take, CancellationToken ct);
     Task<AdminPaymentCandidate?> FindAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<Refund>> RefundsAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Who pays for each admin refund of the payment, by refund id.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> PayersAsync(Guid id, CancellationToken ct);
 }
 
 public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymentReads payments, IOrderPaymentView orders,
-    IAdminCashPayments cash) : IQueryHandler<AdminPaymentFilter, Result<AdminPaymentPage>>,
+    IAdminCashPayments cash, AdminPaymentPresenter presenter) : IQueryHandler<AdminPaymentFilter, Result<AdminPaymentPage>>,
     IQueryHandler<AdminPaymentDetailQuery, Result<AdminPaymentRow>>
 {
     private const int BatchSize = 128;
@@ -107,21 +110,13 @@ public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymen
         if (await payments.FindAsync(query.Id, cancellationToken) is not { } found)
         {
             return await cash.FindAsync(query.Id, scope.CityId, cancellationToken) is { } cashOrder
-                ? Cash(cashOrder) with { Trail = [], Refunds = [] } : CommonErrors.NotFound;
+                ? AdminPaymentPresenter.Cash(cashOrder) with { Trail = [], Refunds = [] } : CommonErrors.NotFound;
         }
 
         var order = (await orders.GetAsync([found.Payment.OrderId], cancellationToken)).SingleOrDefault();
-        if (!scope.Allows(order?.CityId)) return CommonErrors.NotFound;
-        var row = Online(found, order);
-        var trail = new List<AdminPaymentTrail> { new(found.Payment.CreatedAt, "Payment initiated.") };
-        if (found.Payment.SettledAt is { } at && row.GatewayStatusText is { } outcome) trail.Add(new(at, outcome));
-        var refunds = await payments.RefundsAsync(query.Id, cancellationToken);
-        return row with
-        {
-            Trail = trail,
-            Refunds = refunds.Select(refund => new AdminPaymentRefund(refund.Id, refund.AmountToman,
-                refund.Status == RefundStatus.Succeeded ? "DONE" : "PENDING", refund.CreatedAt, null)).ToArray(),
-        };
+        return scope.Allows(order?.CityId)
+            ? await presenter.DetailAsync(found, order, cancellationToken)
+            : CommonErrors.NotFound;
     }
 
     private async IAsyncEnumerable<AdminPaymentRow> OnlineAsync(AdminPaymentFilter query, Guid? city, string? search,
@@ -139,7 +134,7 @@ public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymen
             {
                 var order = context.GetValueOrDefault(item.Payment.OrderId);
                 if (city is not null && order?.CityId != city) continue;
-                var row = Online(item, order);
+                var row = presenter.Online(item, order);
                 if (!Matches(query, row)) continue;
                 if (!string.IsNullOrEmpty(search) && row.OrderNumber?.Contains(search, StringComparison.Ordinal) != true &&
                     row.GatewayRef?.Contains(search, StringComparison.OrdinalIgnoreCase) != true) continue;
@@ -160,7 +155,7 @@ public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymen
         while (true)
         {
             var batch = await cash.ListAsync(city, search, cursor, BatchSize, ct);
-            foreach (var order in batch) yield return Cash(order);
+            foreach (var order in batch) yield return AdminPaymentPresenter.Cash(order);
             if (batch.Count < BatchSize) yield break;
             var last = batch[^1];
             cursor = new(last.PlacedAt, last.Id);
@@ -182,55 +177,4 @@ public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymen
             _ => row.State == query.View,
         };
     }
-
-    private static AdminPaymentRow Cash(CashPaymentOrder order)
-        => new(order.Id, order.Id, order.Number, "CASH", null, null, null, order.Total, 0, 0, null, null,
-            order.PaymentStatus == "cash_collected" ? "Cash collected." : "Cash payment.", order.PlacedAt, [], false);
-
-    private static AdminPaymentRow Online(AdminPaymentCandidate candidate, OrderPaymentView? order)
-    {
-        var payment = candidate.Payment;
-        var verified = payment.Status == PaymentStatus.Succeeded;
-        var debited = payment.FailureReason == "amount_mismatch";
-        var mismatchType = verified ? order switch
-        {
-            null => "CHARGED_WITHOUT_ORDER",
-            { AppliedPaymentId: null } => "VERIFIED_WITHOUT_SETTLEMENT",
-            { AppliedPaymentId: var applied } when applied != payment.Id => "DUPLICATE",
-            _ => null,
-        } : debited && order is null ? "CHARGED_WITHOUT_ORDER" : null;
-        var refundStatus = candidate.Refunded >= payment.AmountToman ? "RESOLVED" : candidate.Pending > 0 ? "CHASING" : "OPEN";
-        var mismatch = mismatchType is null ? null : new AdminPaymentMismatch(mismatchType, refundStatus);
-        var state = payment.Status switch
-        {
-            PaymentStatus.Succeeded when candidate.Refunded >= payment.AmountToman => "REFUNDED",
-            PaymentStatus.Succeeded when candidate.Pending > 0 => "REFUND_PENDING",
-            PaymentStatus.Succeeded => "SUCCESS",
-            PaymentStatus.Initiated => "PENDING",
-            _ when debited => "CHARGED_UNVERIFIED",
-            _ => "FAILED",
-        };
-        var status = payment.Status switch
-        {
-            PaymentStatus.Succeeded => "Gateway verified the payment.",
-            PaymentStatus.Initiated => "Waiting for the gateway result.",
-            PaymentStatus.Expired => "Payment attempt expired.",
-            _ when debited => "Gateway reported a different paid amount.",
-            _ => "Gateway did not verify the payment.",
-        };
-        var reference = DisplayReference(payment.RefNumber) ?? DisplayReference(payment.ProviderRef);
-        var refundable = verified ? Math.Max(0, payment.AmountToman - candidate.Refunded - candidate.Pending) : 0;
-        return new(payment.Id, order?.OrderId, order?.Number, state, mismatch, null, DisplayCard(payment.CardMask),
-            payment.AmountToman, candidate.Refunded, refundable, payment.Kind, reference, status, payment.CreatedAt, [], false,
-            verified ? payment.SettledAt : null);
-    }
-
-    private static string? DisplayCard(string? card)
-        => card is { Length: >= 8 and <= 32 } && card[^4..].All(char.IsAsciiDigit) &&
-            card.All(character => char.IsAsciiDigit(character) || character is '*' or ' ' or '\u2022' or '-')
-            ? $"******{card[^4..]}" : null;
-
-    private static string? DisplayReference(string? value)
-        => value is { Length: > 0 and <= 80 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
-            ? value : null;
 }
