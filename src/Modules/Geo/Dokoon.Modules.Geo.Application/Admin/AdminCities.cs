@@ -48,10 +48,13 @@ public sealed class UpdateAdminCityCommandValidator : AbstractValidator<UpdateAd
     }
 }
 
-public sealed class AdminCitiesHandler(IAdminCityScope scopes, IAdminCities store)
+public sealed class AdminCitiesHandler(IAdminCityScope scopes, IAdminCities store, IAdminCitySettingsStore settings)
     : IQueryHandler<ListAdminCitiesQuery, Result<IReadOnlyList<AdminCityDto>>>,
       ICommandHandler<UpdateAdminCityCommand, Result<AdminCityWriteDto>>
 {
+    private static readonly Error CitySettingsRequired = new("CITY_SETTINGS_REQUIRED", "Use city settings to update this city.", ErrorKind.Conflict);
+    private static readonly Error CityExists = new("CITY_EXISTS", "A city with this name already exists.", ErrorKind.Conflict);
+
     public async ValueTask<Result<IReadOnlyList<AdminCityDto>>> Handle(ListAdminCitiesQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -69,10 +72,20 @@ public sealed class AdminCitiesHandler(IAdminCityScope scopes, IAdminCities stor
             return CommonErrors.Forbidden;
         }
 
-        var city = await store.FindAsync(command.Id, scope.CityId, cancellationToken);
-        if (city is null)
+        var city = await settings.FindForUpdateAsync(command.Id, cancellationToken);
+        if (city is null || !scope.Allows(city.Id))
         {
             return CommonErrors.NotFound;
+        }
+
+        if (city.DeliveryRadiusKm is not null)
+        {
+            return CitySettingsRequired;
+        }
+
+        if (!await settings.IsNameAvailableAsync(command.Input.Name!.Trim(), command.Id, cancellationToken))
+        {
+            return CityExists;
         }
 
         city.Rename(command.Input.Name!);

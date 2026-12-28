@@ -112,11 +112,19 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
         }
 
         var ip = export is { Ip.Length: > 0 } ? AdminAuditPrivacy.MaskIp(export.Ip.Split('/')[0]) : string.Empty;
-        var after = export is null ? null : new { export.CityId, export.ReportedRows };
-        return new AdminAuditItem(row.Id, row.At, Actor(row.ActorId), action, target, ip, AdminAuditLabels.For(action), after);
+        var cityChange = row.TargetType == "city" && action is "CITY_SETTINGS_CREATED" or "CITY_SETTINGS_UPDATED"
+            ? ReadDetails<AdminCitySettingsAudit>(row.Details) : null;
+        object? after = export is null ? cityChange?.After : new { export.CityId, export.ReportedRows };
+        return new AdminAuditItem(row.Id, row.At, Actor(row.ActorId), action, target, ip, AdminAuditLabels.For(action), cityChange?.Before, after);
     }
 
     private static AdminExportAuditDetails? ExportDetails(string? details)
+    {
+        var value = ReadDetails<AdminExportAuditDetails>(details);
+        return value is { ReportedRows: >= 0 and <= AdminExportAuditLists.MaximumReportedRows } ? value : null;
+    }
+
+    private static T? ReadDetails<T>(string? details) where T : class
     {
         if (string.IsNullOrEmpty(details))
         {
@@ -125,8 +133,7 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
 
         try
         {
-            var value = JsonSerializer.Deserialize<AdminExportAuditDetails>(details);
-            return value is { ReportedRows: >= 0 and <= AdminExportAuditLists.MaximumReportedRows } ? value : null;
+            return JsonSerializer.Deserialize<T>(details);
         }
         catch (JsonException)
         {

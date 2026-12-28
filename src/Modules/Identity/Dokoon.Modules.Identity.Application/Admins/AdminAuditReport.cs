@@ -14,7 +14,7 @@ public sealed record AdminAuditActor(string Id, string Name);
 public sealed record AdminAuditAction(string Code, string Label);
 public sealed record AdminExportAuditDetails(Guid? CityId, int ReportedRows, string Ip);
 public sealed record AdminAuditItem(Guid Id, DateTimeOffset At, AdminAuditActor Actor, string Action, string Target,
-    string Ip, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActionLabel, object? After);
+    string Ip, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActionLabel, object? Before, object? After);
 public sealed record AdminAuditPage(int Page, int PageSize, int Total, IReadOnlyList<AdminAuditItem> Items);
 public sealed record AdminAuditFacets(IReadOnlyList<AdminAuditActor> Actors, IReadOnlyList<AdminAuditAction> Actions);
 public sealed record AdminAuditExportColumn(string Key, string Label, string Kind);

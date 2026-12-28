@@ -34,6 +34,6 @@ internal static class AdminCityEndpoints
             .RequireAuthorization(PermissionPolicies.For(CityAdminPolicy.Manage))
             .AcceptIdempotencyKey()
             .Produces<AdminCityWriteDto>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
     }
 }

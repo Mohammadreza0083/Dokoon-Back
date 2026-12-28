@@ -20,6 +20,9 @@ public sealed class City : AggregateRoot<Guid>
 
     public int SortOrder { get; private set; }
     public bool IsActive { get; private set; }
+    public double? DeliveryRadiusKm { get; private set; }
+    public CityOperatingHours? OperatingHours { get; private set; }
+    public string? SupportPhone { get; private set; }
 
     /// <summary>A new city is active. Throws for an empty or too long name.</summary>
     public static City Create(string name, GeoPoint center, int sortOrder)
@@ -36,6 +39,18 @@ public sealed class City : AggregateRoot<Guid>
     }
 
     public void Rename(string name) => Name = GeoNames.Clean(name, MaxNameLength, nameof(name));
+
+    public void ConfigureService(string name, GeoPoint center, double radiusKm, CityOperatingHours hours, string? supportPhone, bool active)
+    {
+        ArgumentNullException.ThrowIfNull(center);
+        ArgumentNullException.ThrowIfNull(hours);
+        Rename(name);
+        Center = Factory.CreatePoint(new Coordinate(center.Lng, center.Lat));
+        DeliveryRadiusKm = radiusKm;
+        OperatingHours = hours;
+        SupportPhone = supportPhone;
+        IsActive = active;
+    }
 
     public void Deactivate() => IsActive = false;
 
