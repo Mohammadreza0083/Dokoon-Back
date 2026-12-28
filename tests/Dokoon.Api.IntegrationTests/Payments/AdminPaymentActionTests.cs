@@ -190,6 +190,58 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
     }
 
     [Fact]
+    public async Task Full_order_refund_is_conflict_for_active_card_and_cash_orders()
+    {
+        var checkout = await new OrderingTestData(fx).CheckoutAsync(Ct);
+        using var customer = checkout.Customer;
+        using var manager = checkout.Manager;
+        var (online, payment) = await new RefundTestData(fx).PaidOrderAsync(checkout, Ct);
+        var cash = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Placed, TimeProvider.System.GetUtcNow(), Ct,
+            publishEvents: false);
+        using var original = await AdminAsync();
+        await using var app = App(checkout.City.CityId, new Gateway());
+        using var client = Client(app, original);
+        foreach (var order in new[] { online, cash })
+        {
+            using var response = await PostAsync(client, OrderRefund(order.Id), Ids.New(), Form(order.Total));
+            await OrderingTestData.ErrorAsync(response, HttpStatusCode.Conflict, "ORDER_NOT_CANCELED", Ct);
+        }
+
+        (await RefundsAsync(payment.Id)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Duplicate_payment_refunds_only_its_own_attempt_and_not_the_order_payment()
+    {
+        var checkout = await new OrderingTestData(fx).CheckoutAsync(Ct);
+        using var customer = checkout.Customer;
+        using var manager = checkout.Manager;
+        var (order, applied) = await new RefundTestData(fx).PaidOrderAsync(checkout, Ct);
+        var now = TimeProvider.System.GetUtcNow();
+        var duplicate = Payment.Initiate(order.Id, order.CustomerUserId, order.Total, "zibal", now.AddMinutes(15), now);
+        duplicate.Attach(Ids.New().ToString("N"));
+        duplicate.Succeed(new GatewayVerification(true, order.Total * 10, "FIXTURE-DUPLICATE", null), now).IsSuccess.ShouldBeTrue();
+        duplicate.ClearDomainEvents();
+        await using (var db = PaymentsDbContext.Create(fx.AppConnection))
+        {
+            db.Payments.Add(duplicate);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var original = await AdminAsync();
+        await using var app = App(checkout.City.CityId, new Gateway());
+        using var client = Client(app, original);
+        var row = await client.GetFromJsonAsync<JsonElement>($"/v1/admin/payments/{duplicate.Id}", Ct);
+        row.GetProperty("mismatch").GetProperty("type").GetString().ShouldBe("DUPLICATE");
+        row.GetProperty("actions").EnumerateArray().Select(action => action.GetString()).ShouldContain("REFUND");
+
+        using var response = await PostAsync(client, PaymentRefund(duplicate.Id), Ids.New(), Form(order.Total));
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await RefundsAsync(duplicate.Id)).ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.ManualRequired);
+        (await RefundsAsync(applied.Id)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Cash_order_refund_is_refused_until_personal_codes_exist()
     {
         var checkout = await new OrderingTestData(fx).CheckoutAsync(Ct);
