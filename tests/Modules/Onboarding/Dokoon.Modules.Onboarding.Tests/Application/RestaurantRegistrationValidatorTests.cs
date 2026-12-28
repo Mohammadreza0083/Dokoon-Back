@@ -1,5 +1,5 @@
-using Dokoon.Modules.Onboarding.Application.Registration;
 using Dokoon.Modules.Finance.Contracts;
+using Dokoon.Modules.Onboarding.Application.Registration;
 using FluentValidation;
 
 namespace Dokoon.Modules.Onboarding.Tests.Application;
@@ -42,8 +42,14 @@ public sealed class RestaurantRegistrationValidatorTests
         var valid = Command([]).Input;
         var body = System.Text.Json.JsonSerializer.Serialize(new
         {
-            valid.Name, valid.Address, valid.Lat, valid.Lng,
-            valid.Sheba, DeliveryProvider = provider, OwnCourierFee = fee, OwnCourierRadiusKm = radius,
+            valid.Name,
+            valid.Address,
+            valid.Lat,
+            valid.Lng,
+            valid.Sheba,
+            DeliveryProvider = provider,
+            OwnCourierFee = fee,
+            OwnCourierRadiusKm = radius,
         });
         var input = System.Text.Json.JsonSerializer.Deserialize<RestaurantRegistrationInput>(body)!;
         var result = new SubmitRestaurantRegistrationValidator().Validate(new SubmitRestaurantRegistrationCommand(Ids.New(), input));
