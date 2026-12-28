@@ -18,9 +18,6 @@ public sealed record AdminSetPasswordBody(string? SetupToken, string? NewPasswor
 /// <summary>Password change: a fresh SMS code and the current password.</summary>
 public sealed record AdminChangePasswordBody(string? Code, string? CurrentPassword, string? NewPassword);
 
-/// <summary>A new admin by phone.</summary>
-public sealed record CreateAdminBody(string? Phone, IReadOnlyList<string>? Permissions);
-
 /// <summary>A session, or a setup token when the admin must set a password first.</summary>
 public sealed record AdminSignInResponse(string? AccessToken, string? RefreshToken, int? ExpiresIn, string? SetupToken, IReadOnlyCollection<string> Permissions)
 {
@@ -32,11 +29,7 @@ public sealed record AdminSignInResponse(string? AccessToken, string? RefreshTok
     }
 }
 
-/// <summary>The new admin.</summary>
-/// <param name="Id">Id of the admin record.</param>
-public sealed record CreatedAdminResponse(Guid Id);
-
-/// <summary>B-14 admin sign-in and admin management. Thin: bind, send one command, map the result.</summary>
+/// <summary>B-14 admin sign-in. Thin: bind, send one command, map the result.</summary>
 internal static class AdminEndpoints
 {
     private const string Tag = "admin-auth";
@@ -70,12 +63,5 @@ internal static class AdminEndpoints
                     .ToHttpResult(() => TypedResults.NoContent()))
             .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.ActiveAdmin).RequireRateLimiting(RateLimitPolicies.Auth)
             .WithSummary("Change the password; other sessions are signed out");
-
-        v1.MapGroup("/admin/admins").WithTags("admin")
-            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For("admins.manage"))
-            .MapPost("", async (CreateAdminBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
-                => (await sender.Send(new CreateAdminCommand(AccessClaims.UserIdOf(user), body.Phone ?? string.Empty, body.Permissions ?? []), ct))
-                    .ToHttpResult(id => TypedResults.Created($"/v1/admin/admins/{id}", new CreatedAdminResponse(id))))
-            .WithSummary("Add an admin (permission admins.manage)");
     }
 }

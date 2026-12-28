@@ -46,9 +46,11 @@ public sealed record ChangeAdminPasswordCommand(Guid ActorUserId, Guid SessionId
     public override string ToString() => $"ChangeAdminPasswordCommand {{ ActorUserId = {ActorUserId} }}";
 }
 
-/// <summary>POST /admin/admins: register another admin by phone (no password; set on first sign-in).</summary>
-public sealed record CreateAdminCommand(Guid ActorUserId, string Phone, IReadOnlyList<string> Permissions)
-    : ICommand<Result<Guid>>, IAdminRequest
+/// <summary>POST /admin/admins: a super admin adds a panel account; the new admin sets their own password after the SMS code.</summary>
+public sealed record CreateAdminCommand(Guid ActorUserId, string Name, string Mobile, string Email, string Role, Guid? CityId,
+    string Reason, string Password, string RemoteIp) : ICommand<Result<AdminAccount>>, IAdminRequest
 {
     public string? Permission => AdminPermissions.AdminsManage;
+
+    public override string ToString() => $"CreateAdminCommand {{ ActorUserId = {ActorUserId}, Role = {Role} }}";
 }

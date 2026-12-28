@@ -23,7 +23,10 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
             select (Guid?)admin.Id).SingleOrDefaultAsync(ct);
 
     public async Task<string> DisplayNameAsync(Guid userId, CancellationToken ct)
-        => Actor(await ResolveAdminIdAsync(userId, ct) ?? userId).Name;
+    {
+        var adminId = await ResolveAdminIdAsync(userId, ct) ?? userId;
+        return Actor(adminId, await StoredNamesAsync(ct)).Name;
+    }
 
     public async Task<AdminAuditPage> ListAsync(ListAdminAuditQuery query, DateTimeOffset? fromUtc, DateTimeOffset? untilUtc, CancellationToken ct)
     {
@@ -64,7 +67,8 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
         var total = await source.CountAsync(ct);
         var items = await source.OrderByDescending(row => row.At).ThenByDescending(row => row.Id)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
-        return new AdminAuditPage(query.Page, query.PageSize, total, items.Select(Map).ToArray());
+        var names = await StoredNamesAsync(ct);
+        return new AdminAuditPage(query.Page, query.PageSize, total, items.Select(row => Map(row, names)).ToArray());
     }
 
     public async Task<AdminAuditFacets> FacetsAsync(CancellationToken ct)
@@ -72,9 +76,14 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
         var actors = await Rows().Select(row => row.ActorId).Distinct().Order().Take(FacetLimit).ToArrayAsync(ct);
         var actions = await Rows().Select(row => Regex.IsMatch(row.Action, ActionPattern) ? row.Action : Unclassified)
             .Distinct().Order().Take(FacetLimit).ToArrayAsync(ct);
-        return new AdminAuditFacets(actors.Select(Actor).ToArray(),
+        var names = await StoredNamesAsync(ct);
+        return new AdminAuditFacets(actors.Select(id => Actor(id, names)).ToArray(),
             actions.Select(code => new AdminAuditAction(code, AdminAuditLabels.For(code) ?? code)).ToArray());
     }
+
+    private Task<Dictionary<Guid, string>> StoredNamesAsync(CancellationToken ct)
+        => db.AdminUsers.AsNoTracking().Where(admin => admin.DisplayName != null)
+            .ToDictionaryAsync(admin => admin.Id, admin => admin.DisplayName!, ct);
 
     private IQueryable<AuditRow> Rows()
         // Identity auth records the admin-account ID; API callers normally record the session-user ID.
@@ -95,7 +104,7 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
                Details = entry.Details,
            };
 
-    private AdminAuditItem Map(AuditRow row)
+    private AdminAuditItem Map(AuditRow row, IReadOnlyDictionary<Guid, string> names)
     {
         var action = ActionCode().IsMatch(row.Action) ? row.Action : Unclassified;
         var target = string.Empty;
@@ -114,8 +123,16 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
         var ip = export is { Ip.Length: > 0 } ? AdminAuditPrivacy.MaskIp(export.Ip.Split('/')[0]) : string.Empty;
         var cityChange = row.TargetType == "city" && action is "CITY_SETTINGS_CREATED" or "CITY_SETTINGS_UPDATED"
             ? ReadDetails<AdminCitySettingsAudit>(row.Details) : null;
-        object? after = export is null ? cityChange?.After : new { export.CityId, export.ReportedRows };
-        return new AdminAuditItem(row.Id, row.At, Actor(row.ActorId), action, target, ip, AdminAuditLabels.For(action), cityChange?.Before, after);
+        var statusChange = row.TargetType == "admin" && action == "ADMIN_STATUS_CHANGED"
+            ? ReadDetails<AdminAccountStatusAudit>(row.Details) : null;
+        if (statusChange is not null)
+        {
+            ip = AdminAuditPrivacy.MaskIp(statusChange.Ip.Split('/')[0]);
+        }
+
+        object? before = (object?)cityChange?.Before ?? statusChange?.Before;
+        object? after = export is null ? (object?)cityChange?.After ?? statusChange?.After : new { export.CityId, export.ReportedRows };
+        return new AdminAuditItem(row.Id, row.At, Actor(row.ActorId, names), action, target, ip, AdminAuditLabels.For(action), before, after);
     }
 
     private static AdminExportAuditDetails? ExportDetails(string? details)
@@ -141,7 +158,7 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
         }
     }
 
-    private AdminAuditActor Actor(Guid? id)
+    private AdminAuditActor Actor(Guid? id, IReadOnlyDictionary<Guid, string> names)
     {
         if (id is null)
         {
@@ -149,7 +166,9 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
         }
 
         var key = id.Value.ToString();
-        var name = options.Value.Assignments.TryGetValue(key, out var config) ? config.Name.Trim() : string.Empty;
+        var name = options.Value.Assignments.TryGetValue(key, out var config)
+            ? config.Name.Trim()
+            : names.GetValueOrDefault(id.Value, string.Empty);
         return new AdminAuditActor(key, name is { Length: > 0 and <= 120 } && !name.Contains('@')
             && name.Count(char.IsDigit) < 7 && name[0] is not ('=' or '+' or '-') ? name : key);
     }

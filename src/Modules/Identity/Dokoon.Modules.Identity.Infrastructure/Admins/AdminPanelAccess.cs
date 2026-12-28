@@ -13,6 +13,26 @@ public sealed class AdminPanelOptions
 {
     public const string Section = "AdminPanel";
     public Dictionary<string, AdminPanelAssignment> Assignments { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The deployment assignment wins; otherwise the one stored when the account was created in the panel.</summary>
+    public AdminPanelAssignment? AssignmentOf(AdminUser admin)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        if (Assignments.TryGetValue(admin.Id.ToString(), out var configured))
+        {
+            return configured;
+        }
+
+        return admin.PanelRole is { } role
+            ? new AdminPanelAssignment
+            {
+                Role = role,
+                CityId = admin.PanelCityId,
+                Name = admin.DisplayName ?? string.Empty,
+                Email = admin.Email ?? string.Empty,
+            }
+            : null;
+    }
 }
 
 public sealed class AdminPanelAssignment
@@ -61,12 +81,12 @@ public sealed class AdminPanelAccess(IOptions<AdminPanelOptions> settings, IAdmi
             }
         }
 
-        return Task.FromResult<AdminUser?>(null);
+        return admins.GetByEmailAsync(email, ct);
     }
 
     public async Task<AdminWebProfile?> GetAsync(AdminUser admin, CancellationToken ct)
     {
-        if (!admin.IsActive || !settings.Value.Assignments.TryGetValue(admin.Id.ToString(), out var assignment))
+        if (!admin.IsActive || settings.Value.AssignmentOf(admin) is not { } assignment)
         {
             return null;
         }

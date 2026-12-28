@@ -23,7 +23,7 @@ public sealed class GeoReadStore(GeoDbContext db) : IGeoReadStore, IServiceAreaQ
     public async Task<IReadOnlyList<CitySummary>> ListAsync(Guid? cityId, CancellationToken ct)
         => await db.Cities.AsNoTracking().Where(city => cityId == null || city.Id == cityId)
             .OrderBy(city => city.SortOrder).ThenBy(city => city.Name).ThenBy(city => city.Id)
-            .Select(city => new CitySummary(city.Id, city.Name)).ToArrayAsync(ct);
+            .Select(city => new CitySummary(city.Id, city.Name, city.IsActive)).ToArrayAsync(ct);
 
     private static readonly GeometryFactory Factory = new(new PrecisionModel(), City.Srid);
 

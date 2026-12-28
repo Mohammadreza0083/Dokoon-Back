@@ -19,7 +19,8 @@ public sealed class RefreshSessionCommandHandler(
         var now = clock.GetUtcNow();
 
         // Every way a refresh can fail answers the same, so a thief learns nothing about the token.
-        var current = await sessions.GetByRefreshHashForUpdateAsync(tokens.Hash(command.RefreshToken), cancellationToken);
+        var current = await sessions.GetByRefreshHashForUpdateAsync(tokens.Hash(command.RefreshToken), cancellationToken,
+            lockAdmin: command.App == ClientApp.Admin);
         if (current is null)
         {
             return CommonErrors.Unauthorized;

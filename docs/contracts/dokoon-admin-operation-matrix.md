@@ -101,7 +101,7 @@
 | Frontend | `POST /admin/city-settings` | KAN-72 | Super + capability | All cities | `201,400,403,409` | Frontend baseline |
 | Frontend | `PUT /admin/city-settings/{id}` | KAN-72 | Super + capability | All cities | `200,400,403,404,409` | Frontend baseline |
 | Frontend | `GET /admin/admins` | KAN-72 | Super + capability | All cities | `200,403` | Frontend baseline |
-| Frontend | `POST /admin/admins` | KAN-72 | Super + capability | All cities | `201,400,403,409` | Browser invite mismatch |
+| Frontend | `POST /admin/admins` | KAN-72 | Super + capability | All cities | `201,400,403,409` | Frontend baseline |
 | Frontend | `POST /admin/admins/{id}/status` | KAN-72 | Super + capability | All cities | `200,400,403,404,409` | Frontend baseline |
 | Supplement | `GET /admin/customers/{id}/orders` | KAN-67 | `users.view` | City | `200,401,403,404,422,429` | Conditional supplement |
 | Supplement | `POST /admin/customers/{id}/deletion-requests` | KAN-67 | `users.ban` | City | `202,400,401,403,404,409,422,429` | Conditional supplement |

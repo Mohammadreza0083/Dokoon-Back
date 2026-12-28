@@ -34,6 +34,11 @@ public sealed class IdentityApiFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await Task.WhenAll(_db.InitializeAsync().AsTask(), _redis.StartAsync());
+        await using (var platform = Dokoon.BuildingBlocks.Infrastructure.Idempotency.PlatformDbContext.Create(_db.Owner))
+        {
+            await platform.Database.MigrateAsync();
+        }
+
         await using (var owner = IdentityDbContext.Create(_db.Owner))
         {
             await owner.Database.MigrateAsync();

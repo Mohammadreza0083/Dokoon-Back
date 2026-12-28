@@ -11,6 +11,19 @@ using Mediator;
 
 namespace Dokoon.Modules.Identity.Application.Admins;
 
+internal static class AdminSignInCodes
+{
+    /// <summary>Stores a sign-in challenge and queues its SMS in the same transaction (outbox).</summary>
+    public static void Issue(IOtpChallengeRepository challenges, IOtpCodeGenerator generator, IOtpHasher hasher,
+        IOtpCodeProtector protector, PhoneNumber phone, string? clientIp, string? deviceId, DateTimeOffset now)
+    {
+        var code = generator.Next();
+        var challenge = OtpChallenge.Issue(phone, hasher.Hash(code), clientIp, deviceId, now);
+        challenge.RequestSms(protector.Protect(code), now);
+        challenges.Add(challenge);
+    }
+}
+
 /// <remarks>Same challenge store, code generator and outbox SMS path as the customer flow (E3 T5); only admins get a code.</remarks>
 public sealed class RequestAdminOtpCommandHandler(
     IAdminUserRepository admins, IOtpChallengeRepository challenges, IOtpCodeGenerator generator, IOtpHasher hasher, IOtpCodeProtector protector, TimeProvider clock)
@@ -37,10 +50,7 @@ public sealed class RequestAdminOtpCommandHandler(
             return answer;
         }
 
-        var code = generator.Next();
-        var challenge = OtpChallenge.Issue(phone.Value, hasher.Hash(code), command.ClientIp, command.DeviceId, now);
-        challenge.RequestSms(protector.Protect(code), now);
-        challenges.Add(challenge);
+        AdminSignInCodes.Issue(challenges, generator, hasher, protector, phone.Value, command.ClientIp, command.DeviceId, now);
         return answer;
     }
 }
@@ -154,34 +164,5 @@ public sealed class ChangeAdminPasswordCommandHandler(
         await lockout.ResetAsync(admin.Id, cancellationToken);
         audit.Record(AuditEntry.Record(admin.Id, AuditActions.AdminPasswordChanged, "admin", admin.Id.ToString(), null, now));
         return Result.Success();
-    }
-}
-
-public sealed class CreateAdminCommandHandler(IAdminUserRepository admins, IAuditLog audit, TimeProvider clock)
-    : ICommandHandler<CreateAdminCommand, Result<Guid>>
-{
-    public async ValueTask<Result<Guid>> Handle(CreateAdminCommand command, CancellationToken cancellationToken)
-    {
-        var phone = PhoneNumber.Create(command.Phone);
-        if (phone.IsFailure)
-        {
-            return phone.Error;
-        }
-
-        if (await admins.GetByPhoneAsync(phone.Value, cancellationToken) is not null)
-        {
-            return AdminErrors.AdminExists;
-        }
-
-        var now = clock.GetUtcNow();
-        var admin = AdminUser.Create(phone.Value, command.Permissions, command.ActorUserId, now);
-        if (admin.IsFailure)
-        {
-            return admin.Error;
-        }
-
-        admins.Add(admin.Value);
-        audit.Record(AuditEntry.Record(command.ActorUserId, AuditActions.AdminCreated, "admin", admin.Value.Id.ToString(), null, now));
-        return admin.Value.Id;
     }
 }
