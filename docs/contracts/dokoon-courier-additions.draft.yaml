@@ -154,7 +154,7 @@ components:
           format: date-time
     Earnings:
       type: object
-      description: Period statistics use Tehran time and money is in integer Toman.
+      description: Period statistics use Tehran time. Weeks start on Saturday and months follow the Persian calendar. Money is in integer Toman.
       additionalProperties: false
       required: [period, total, trips, hours, avg, balance, cashHeld, dokoonOwes, chart]
       properties:
@@ -188,7 +188,7 @@ components:
       properties:
         label:
           type: string
-          description: Local hour for today, Gregorian date for week or month.
+          description: Local hour for today, Persian day of month for week, or a range of Persian days of month for month.
         amount: { type: integer, format: int64 }
     Settlement:
       type: object
