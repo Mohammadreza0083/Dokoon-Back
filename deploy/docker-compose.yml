@@ -17,6 +17,7 @@ services:
     # Only what the API needs: it never receives the owner or superuser passwords.
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      Finance__PayoutApprovalThreshold: ${Finance__PayoutApprovalThreshold:-50000000}
       Database__ConnectionString: ${Database__ConnectionString:?}
       Redis__ConnectionString: ${Redis__ConnectionString:?}
       Storage__Endpoint: ${Storage__Endpoint:?}

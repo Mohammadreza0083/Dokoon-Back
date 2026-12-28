@@ -31,7 +31,7 @@ public sealed class FreezeCourierStatementValidator : AbstractValidator<FreezeCo
 }
 
 public sealed class FreezeCourierStatementHandler(IAdminCityScope scopes, IAdminRiskConfirmation confirmation,
-    ICourierStatementBeneficiaries beneficiaries, ICourierStatementLedger ledger, TimeProvider clock)
+    ICourierStatementBeneficiaries beneficiaries, ICourierStatementLedger ledger, TimeProvider clock, PayoutApprovalPolicy payoutPolicy)
     : ICommandHandler<FreezeCourierStatementCommand, Result<FrozenStatementDto>>
 {
     public async ValueTask<Result<FrozenStatementDto>> Handle(FreezeCourierStatementCommand command, CancellationToken cancellationToken)
@@ -60,7 +60,7 @@ public sealed class FreezeCourierStatementHandler(IAdminCityScope scopes, IAdmin
 
         var result = await ledger.FreezeAsync(new CourierStatementFreeze(beneficiaryId, isFleet, command.CityId,
             command.PeriodStart!.Value, command.ActorUserId, clock.GetUtcNow(), command.Reason!.Trim()), cancellationToken);
-        return result.IsFailure ? result.Error : await CourierStatementPresentation.MapAsync(result.Value, beneficiaries, cancellationToken);
+        return result.IsFailure ? result.Error : await CourierStatementPresentation.MapAsync(result.Value, beneficiaries, cancellationToken, payoutPolicy.Threshold);
     }
 }
 
@@ -70,20 +70,22 @@ internal static class CourierStatementPresentation
         => new(statement.BeneficiaryId, statement.IsFleet);
 
     public static async Task<FrozenStatementDto> MapAsync(CourierStatementSnapshot statement, ICourierStatementBeneficiaries directory,
-        CancellationToken ct)
+        CancellationToken ct, long threshold = PayoutApproval.DefaultThreshold)
     {
         var names = await directory.DisplayNamesAsync([Beneficiary(statement)], ct);
-        return Map(statement, names);
+        return Map(statement, names, threshold);
     }
 
     public static FrozenStatementDto Map(CourierStatementSnapshot statement,
-        IReadOnlyDictionary<CourierStatementBeneficiary, string> names)
+        IReadOnlyDictionary<CourierStatementBeneficiary, string> names, long threshold = PayoutApproval.DefaultThreshold)
     {
         var name = names.GetValueOrDefault(Beneficiary(statement)) ?? statement.BeneficiaryId.ToString("D");
         var period = string.Create(CultureInfo.InvariantCulture, $"{statement.PeriodStart:yyyy-MM-dd} / {statement.PeriodEnd:yyyy-MM-dd}");
         var status = statement.PaidAt is not null ? "PAID" : statement.Amount < 0 ? "DEBTOR" : "PENDING";
         return new FrozenStatementDto(statement.Id, null, statement.CityId, "COURIER", name, period, status, null,
             null, null, null, null, null, null, null, null, statement.Amount, statement.PaidAt,
-            statement.BeneficiaryId, statement.IsFleet, statement.Earnings, statement.CashCollected, statement.DeliveryCount);
+            statement.BeneficiaryId, statement.IsFleet, statement.Earnings, statement.CashCollected, statement.DeliveryCount,
+            RequiresSecondApproval: statement.PaidAt is null && PayoutApproval.RequiresSecond(statement.Amount, threshold, statement.FirstApprovedBy),
+            FirstApprovedBy: statement.FirstApprovedBy, FirstApprovedAt: statement.FirstApprovedAt);
     }
 }

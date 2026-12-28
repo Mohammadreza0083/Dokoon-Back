@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.BuildingBlocks.Application.Security;
+using Dokoon.Modules.Dispatch.Domain.Finance;
+using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 using Dokoon.Modules.Finance.Domain;
 using Dokoon.Modules.Finance.Infrastructure;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
@@ -131,6 +133,97 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         restaurantStatement.GetProperty("status").GetString().ShouldBe("paid");
     }
 
+
+    [Theory]
+    [InlineData("restaurant")]
+    [InlineData("courier")]
+    [InlineData("fleet")]
+    public async Task High_payout_needs_two_admins_and_replay_and_concurrent_confirms_record_once(string kind)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var city = Ids.New();
+        var frozenBy = Ids.New();
+        var now = fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddDays(-1);
+        Guid statementId;
+        if (kind == "restaurant")
+        {
+            await using var db = FinanceDbContext.Create(fx.AppConnection);
+            var statement = FrozenRestaurantStatement.Freeze(Ids.New(), city, "Synthetic restaurant", frozenBy, now,
+                "Period approved", [new FrozenOrder(Ids.New(), 50_000_000, 0, 50_000_000, 0, 0, 0)], 0);
+            statementId = statement.Id;
+            db.Statements.Add(statement);
+            await db.SaveChangesAsync(ct);
+        }
+        else
+        {
+            await using var scope = fx.Api.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<DispatchDbContext>();
+            var statement = CourierSettlement.Freeze(Ids.New(), kind == "fleet", city, DateOnly.FromDateTime(now.UtcDateTime),
+                frozenBy, now, "Period approved", [new CourierStatementLine(Ids.New(), 50_000_000, 0)]).Value;
+            statementId = statement.Id;
+            db.CourierSettlements.Add(statement);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var (identity1, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
+        using var signed1 = identity1;
+        var (identity2, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
+        using var signed2 = identity2;
+        var (identity3, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
+        using var signed3 = identity3;
+        using var host = fx.CreatePaymentApi(configureServices: services =>
+        {
+            services.AddSingleton<IAdminCityScope>(new Scope(city));
+            services.AddSingleton<IAdminRiskConfirmation, AuthorizedTestConfirmation>();
+        });
+        using var first = host.Client();
+        using var second = host.Client();
+        using var third = host.Client();
+        first.DefaultRequestHeaders.Authorization = signed1.DefaultRequestHeaders.Authorization;
+        second.DefaultRequestHeaders.Authorization = signed2.DefaultRequestHeaders.Authorization;
+        third.DefaultRequestHeaders.Authorization = signed3.DefaultRequestHeaders.Authorization;
+        foreach (var client in new[] { first, second, third })
+        {
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
+        }
+
+        var path = $"/v1/admin/settlements/{statementId}/payout";
+        var payload = new { reason = "Bank transfer verified", password = "synthetic fixture value" };
+        using var requested = await first.PostAsJsonAsync(path, payload, ct);
+        requested.EnsureSuccessStatusCode();
+        var pending = await OrderingTestData.JsonAsync(requested, ct);
+        pending.GetProperty("status").GetString().ShouldBe("PENDING");
+        pending.GetProperty("requiresSecondApproval").GetBoolean().ShouldBeTrue();
+        pending.GetProperty("firstApprovedAt").ValueKind.ShouldNotBe(JsonValueKind.Null);
+        using var replay = await first.PostAsJsonAsync(path, payload, ct);
+        replay.EnsureSuccessStatusCode();
+        (await OrderingTestData.JsonAsync(replay, ct)).GetProperty("status").GetString().ShouldBe("PENDING");
+        first.DefaultRequestHeaders.Remove("Idempotency-Key");
+        first.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
+        using var duplicate = await first.PostAsJsonAsync(path, payload, ct);
+        await OrderingTestData.ErrorAsync(duplicate, HttpStatusCode.Conflict, "SECOND_APPROVER_REQUIRED", ct);
+
+        var concurrent = await Task.WhenAll(second.PostAsJsonAsync(path, payload, ct), third.PostAsJsonAsync(path, payload, ct));
+        using var attempt2 = concurrent[0];
+        using var attempt3 = concurrent[1];
+        var paid = concurrent.Where(response => response.IsSuccessStatusCode).ToArray();
+        paid.Length.ShouldBe(kind == "restaurant" ? 1 : 2);
+        foreach (var success in paid)
+        {
+            var body = await OrderingTestData.JsonAsync(success, ct);
+            body.GetProperty("status").GetString().ShouldBe("PAID");
+            body.GetProperty("net").GetInt64().ShouldBe(50_000_000);
+            body.GetProperty("requiresSecondApproval").GetBoolean().ShouldBeFalse();
+        }
+
+        await using var identity = IdentityDbContext.Create(fx.AppConnection);
+        var actions = await identity.AuditEntries.AsNoTracking()
+            .Where(row => row.TargetId == statementId.ToString() && row.Action.StartsWith("settlement.payout."))
+            .OrderBy(row => row.OccurredAt).ToArrayAsync(ct);
+        actions.Length.ShouldBe(2);
+        actions.Select(row => row.Action).Order().ShouldBe(["settlement.payout.confirmed", "settlement.payout.requested"]);
+        actions.Select(row => row.ActorId).Distinct().Count().ShouldBe(2);
+    }
     [Theory]
     [InlineData("delivery")]
     [InlineData("pickup")]

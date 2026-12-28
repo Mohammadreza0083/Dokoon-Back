@@ -31,6 +31,9 @@ public sealed class FrozenRestaurantStatement
     public DateTimeOffset? PaidAt { get; private set; }
     public Guid? PaidBy { get; private set; }
     public string? PayoutReason { get; private set; }
+    public Guid? FirstApprovedBy { get; private set; }
+    public DateTimeOffset? FirstApprovedAt { get; private set; }
+    public string? FirstApprovalReason { get; private set; }
 
     public static FrozenRestaurantStatement Freeze(Guid restaurantId, Guid cityId, string name, Guid actorId, DateTimeOffset at, string reason,
         IReadOnlyList<FrozenOrder> orders, long debtCarriedIn)
@@ -63,7 +66,8 @@ public sealed class FrozenRestaurantStatement
         };
     }
 
-    public Result ConfirmPaid(Guid actorId, string reason, DateTimeOffset at)
+    public Result ConfirmPaid(Guid actorId, string reason, DateTimeOffset at,
+        long threshold = PayoutApproval.DefaultThreshold, Guid? validFirstApprover = null)
     {
         if (PaidAt is not null)
         {
@@ -73,6 +77,22 @@ public sealed class FrozenRestaurantStatement
         if (Net <= 0)
         {
             return new Error("NOT_PAYABLE", "The frozen statement has no payable amount.", ErrorKind.Conflict);
+        }
+
+        if (PayoutApproval.RequiresSecond(Net, threshold, FirstApprovedBy))
+        {
+            if (FirstApprovedBy == actorId)
+            {
+                return PayoutApproval.SecondApproverRequired;
+            }
+
+            if (FirstApprovedBy is null || FirstApprovedBy != validFirstApprover)
+            {
+                FirstApprovedBy = actorId;
+                FirstApprovedAt = at;
+                FirstApprovalReason = reason;
+                return Result.Success();
+            }
         }
 
         PaidAt = at;

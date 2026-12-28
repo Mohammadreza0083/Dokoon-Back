@@ -2,7 +2,9 @@ using System.Text.Json;
 using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Admins;
+using Dokoon.Modules.Identity.Domain.Users;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Admins;
 
@@ -16,6 +18,22 @@ public sealed class AdminAuditLog(IdentityDbContext db, TimeProvider clock) : IA
     {
         db.AuditEntries.Add(AuditEntry.Record(adminUserId, action, null, subjectId, null, clock.GetUtcNow()));
         await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<bool> HasAdminStatusChangedSinceAsync(Guid adminUserId, DateTimeOffset since, CancellationToken ct)
+    {
+        var adminId = await (from user in db.Users
+                             join admin in db.AdminUsers on user.Phone equals admin.Phone
+                             where user.Id == adminUserId && user.Status == UserStatus.Active && admin.IsActive
+                             select (Guid?)admin.Id).SingleOrDefaultAsync(ct);
+        if (adminId is not { } id)
+        {
+            return true;
+        }
+
+        var target = id.ToString("D");
+        return await db.AuditEntries.AnyAsync(row => row.Action == AuditActions.AdminStatusChanged
+            && row.TargetType == "admin" && row.TargetId == target && row.OccurredAt >= since, ct);
     }
 
     public async Task WriteExportServedAsync(Guid adminUserId, string list, Guid? cityId, int rows, string? remoteIp, CancellationToken ct)
