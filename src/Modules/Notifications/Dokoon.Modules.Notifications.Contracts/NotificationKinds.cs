@@ -15,6 +15,7 @@ public static class NotificationKinds
     public const string RestaurantOrderCanceled = "restaurant_order_canceled";
     public const string RestaurantOrderExpired = "restaurant_order_expired";
     public const string CourierDocumentExpiring = "courier_document_expiring";
+    public const string ShebaChangeRejected = "sheba_change_rejected";
 
     public static readonly IReadOnlyList<string> All = Array.AsReadOnly(new string[]
     {
@@ -31,5 +32,6 @@ public static class NotificationKinds
         RestaurantOrderCanceled,
         RestaurantOrderExpired,
         CourierDocumentExpiring,
+        ShebaChangeRejected,
     });
 }

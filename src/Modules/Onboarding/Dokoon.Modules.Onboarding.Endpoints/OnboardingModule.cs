@@ -39,6 +39,8 @@ public sealed class OnboardingModule : IModule
         services.AddScoped<ICouriers, Couriers>();
         services.AddScoped<IFleets, Fleets>();
         services.AddScoped<IShebaChangeRequests, ShebaChangeRequests>();
+        services.AddScoped<IAdminShebaRequests, AdminShebaRequests>();
+        services.AddScoped<IShebaHolderLookup, UnavailableShebaHolderLookup>();
         services.AddScoped<IPartnerStatusQuery, PartnerStatusQuery>();
         services.AddScoped<IFleetManagerQuery, FleetManagerQuery>();
         services.AddScoped<IRestaurantPayoutInfo, RestaurantPayoutInfo>();
@@ -64,5 +66,6 @@ public sealed class OnboardingModule : IModule
         OnboardingEndpoints.Map(v1);
         AdminCourierEndpoints.Map(v1);
         AdminRegistrationEndpoints.Map(v1);
+        AdminShebaEndpoints.Map(v1);
     }
 }

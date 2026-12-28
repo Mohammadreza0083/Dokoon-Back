@@ -1,3 +1,4 @@
+using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Onboarding.Domain;
@@ -10,6 +11,8 @@ public enum ShebaChangeStatus { Pending, Approved, Rejected }
 /// </summary>
 public sealed class ShebaChangeRequest : AggregateRoot<Guid>
 {
+    public const int ReasonMaxLength = 500;
+
     private ShebaChangeRequest() { }
 
     public Guid UserId { get; private set; }
@@ -21,6 +24,12 @@ public sealed class ShebaChangeRequest : AggregateRoot<Guid>
     public ShebaChangeStatus Status { get; private set; }
     public DateTimeOffset RequestedAt { get; private set; }
     public DateTimeOffset? DecidedAt { get; private set; }
+
+    /// <summary>The account that was active when the request was decided. Never logged, only shown masked.</summary>
+    public string? PreviousSheba { get; private set; }
+
+    public Guid? DecidedBy { get; private set; }
+    public string? DecisionReason { get; private set; }
 
     /// <summary>
     /// Validates the new account before anything is consumed: the same account after normalization is
@@ -57,31 +66,75 @@ public sealed class ShebaChangeRequest : AggregateRoot<Guid>
         };
     }
 
-    public Result Approve(RestaurantApplication restaurant, DateTimeOffset now)
+    public Result Approve(RestaurantApplication restaurant, Guid decidedBy, string reason, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(restaurant);
-        var changed = restaurant.ChangeSheba(NewSheba);
-        return changed.IsFailure ? changed.Error : Decide(ShebaChangeStatus.Approved, now);
+        if (restaurant.ManagerUserId != UserId || Kind != DocumentOwner.Restaurant
+            || restaurant.Status != RestaurantApplicationStatus.Active)
+        {
+            return OnboardingErrors.ShebaApplicantNotEligible;
+        }
+
+        var previous = restaurant.Sheba;
+        return Approve(() => restaurant.ChangeSheba(NewSheba), previous, decidedBy, reason, now);
     }
 
-    public Result Approve(Courier courier, DateTimeOffset now)
+    /// <summary>A suspended courier may still be paid what he earned; a fleet driver never has his own account.</summary>
+    public Result Approve(Courier courier, Guid decidedBy, string reason, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(courier);
-        var changed = courier.ChangeSheba(NewSheba);
-        return changed.IsFailure ? changed.Error : Decide(ShebaChangeStatus.Approved, now);
+        if (courier.UserId != UserId || Kind != DocumentOwner.Courier || courier.FleetId is not null
+            || courier.Status is not (CourierStatus.Approved or CourierStatus.Suspended))
+        {
+            return OnboardingErrors.ShebaApplicantNotEligible;
+        }
+
+        var previous = courier.Sheba;
+        return Approve(() => courier.ChangeSheba(NewSheba), previous, decidedBy, reason, now);
     }
 
-    public Result Reject(DateTimeOffset now) => Decide(ShebaChangeStatus.Rejected, now);
+    public Result Reject(string? currentSheba, Guid decidedBy, string reason, DateTimeOffset now)
+        => Status == ShebaChangeStatus.Pending
+            ? Decide(ShebaChangeStatus.Rejected, currentSheba, decidedBy, reason, now)
+            : OnboardingErrors.ShebaRequestNotPending;
 
-    private Result Decide(ShebaChangeStatus status, DateTimeOffset now)
+    // The status is checked before the partner is touched, so a late approval never moves an account.
+    private Result Approve(Func<Result> change, string? previous, Guid decidedBy, string reason, DateTimeOffset now)
     {
         if (Status != ShebaChangeStatus.Pending)
         {
-            return OnboardingErrors.ShebaChangePending;
+            return OnboardingErrors.ShebaRequestNotPending;
         }
 
+        var changed = change();
+        return changed.IsFailure ? changed.Error : Decide(ShebaChangeStatus.Approved, previous, decidedBy, reason, now);
+    }
+
+    private Result Decide(ShebaChangeStatus status, string? previous, Guid decidedBy, string reason, DateTimeOffset now)
+    {
         Status = status;
         DecidedAt = now;
+        DecidedBy = decidedBy;
+        PreviousSheba = previous;
+        DecisionReason = WithoutAccounts(reason.Trim(), previous);
+        Raise(new ShebaChangeDecided(Ids.New(), now, Id, UserId, Kind == DocumentOwner.Restaurant ? "RESTAURANT" : "COURIER",
+            status == ShebaChangeStatus.Approved, decidedBy, DecisionReason, Mask(previous), Mask(NewSheba)!));
         return Result.Success();
     }
+
+    // The reason goes into the audit log and an SMS: an account number typed there must not travel along.
+    private string WithoutAccounts(string reason, string? previous)
+    {
+        foreach (var account in new[] { NewSheba, previous })
+        {
+            if (account is { Length: > 2 })
+            {
+                reason = reason.Replace(account[2..], "****", StringComparison.Ordinal);
+            }
+        }
+
+        return reason;
+    }
+
+    public static string? Mask(string? sheba) => Sheba.Create(sheba) is { IsSuccess: true } parsed ? parsed.Value.Masked : null;
 }

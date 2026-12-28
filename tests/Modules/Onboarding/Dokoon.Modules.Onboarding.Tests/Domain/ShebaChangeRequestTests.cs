@@ -44,7 +44,7 @@ public sealed class ShebaChangeRequestTests
         var request = ShebaChangeRequest.Request(user, DocumentOwner.Restaurant, Current, NewAccount, false, Now).Value;
         var approvedAt = Now.AddHours(1);
 
-        request.Approve(restaurant, approvedAt).IsSuccess.ShouldBeTrue();
+        request.Approve(restaurant, Ids.New(), "A long enough reason", approvedAt).IsSuccess.ShouldBeTrue();
 
         restaurant.Sheba.ShouldBe(NewAccount);
         request.Status.ShouldBe(ShebaChangeStatus.Approved);
@@ -61,7 +61,7 @@ public sealed class ShebaChangeRequestTests
         courier.Approve(Now).IsSuccess.ShouldBeTrue();
         var request = ShebaChangeRequest.Request(user, DocumentOwner.Courier, Current, NewAccount, false, Now).Value;
 
-        request.Approve(courier, Now.AddHours(1)).IsSuccess.ShouldBeTrue();
+        request.Approve(courier, Ids.New(), "A long enough reason", Now.AddHours(1)).IsSuccess.ShouldBeTrue();
 
         courier.Sheba.ShouldBe(NewAccount);
         request.Status.ShouldBe(ShebaChangeStatus.Approved);

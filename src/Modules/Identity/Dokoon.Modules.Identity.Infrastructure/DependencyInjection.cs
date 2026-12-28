@@ -157,6 +157,7 @@ public static class DependencyInjection
         services.AddScoped<IMessageInbox, IdentityMessageInbox>();
         services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, SubjectSuspendedConsumer>();
         services.AddScoped<IIntegrationEventConsumer<SubjectReinstated>, SubjectReinstatedConsumer>();
+        services.AddScoped<IIntegrationEventConsumer<Dokoon.Modules.Onboarding.Contracts.ShebaChangeDecided>, ShebaChangeAuditConsumer>();
         services.AddScoped<IIntegrationEventConsumer<Dokoon.Modules.Onboarding.Contracts.CourierAccessRevoked>, CourierAccessRevokedConsumer>();
         // E3 T1: the SubjectSuspended/SubjectReinstated consumers are registered by the implementation.
         services.AddScoped<SessionIssuer>();

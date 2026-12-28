@@ -114,8 +114,10 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
         var ip = export is { Ip.Length: > 0 } ? AdminAuditPrivacy.MaskIp(export.Ip.Split('/')[0]) : string.Empty;
         var cityChange = row.TargetType == "city" && action is "CITY_SETTINGS_CREATED" or "CITY_SETTINGS_UPDATED"
             ? ReadDetails<AdminCitySettingsAudit>(row.Details) : null;
-        object? after = export is null ? cityChange?.After : new { export.CityId, export.ReportedRows };
-        return new AdminAuditItem(row.Id, row.At, Actor(row.ActorId), action, target, ip, AdminAuditLabels.For(action), cityChange?.Before, after);
+        var shebaChange = row.TargetType == "sheba-request" ? ReadDetails<ShebaChangeAudit>(row.Details) : null;
+        object? before = (object?)cityChange?.Before ?? shebaChange?.Before;
+        object? after = export is null ? (object?)cityChange?.After ?? shebaChange?.After : new { export.CityId, export.ReportedRows };
+        return new AdminAuditItem(row.Id, row.At, Actor(row.ActorId), action, target, ip, AdminAuditLabels.For(action), before, after);
     }
 
     private static AdminExportAuditDetails? ExportDetails(string? details)

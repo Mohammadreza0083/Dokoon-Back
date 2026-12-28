@@ -12,7 +12,7 @@ public sealed class NotificationTemplatesTests
     public void Every_kind_has_a_title_and_body_with_known_placeholders()
     {
         NotificationKinds.All.ShouldContain("ticket_answered");
-        NotificationKinds.All.Count.ShouldBe(13);
+        NotificationKinds.All.Count.ShouldBe(14);
         foreach (var kind in NotificationKinds.All)
         {
             var template = _templates.Get(kind);
@@ -20,7 +20,7 @@ public sealed class NotificationTemplatesTests
             string.IsNullOrWhiteSpace(template.Body).ShouldBeFalse();
             foreach (Match match in Regex.Matches(template.Title + template.Body, @"\{([^{}]+)\}"))
             {
-                match.Groups[1].Value.ShouldBeOneOf("number", "restaurant", "amount");
+                match.Groups[1].Value.ShouldBeOneOf("number", "restaurant", "amount", "reason");
             }
         }
     }
