@@ -29,7 +29,7 @@
 | BD-10 | تسک‌بندی و اپیک‌بندی در Jira (پروژه‌ی KAN) قبل از کد. |
 | BD-11 | Docker؛ CI/CD با GitHub Actions؛ Conventional Commits؛ برانچ و worktree برای هر تسک. |
 | BD-12 | احراز هویت با **توکن مات (opaque)**، نه JWT. ورود همه با موبایل + کد پیامکی. |
-| BD-13 | **یک پنل ادمین مرکزی** (`admin.dokoonapp.ir`). فعلاً یک ادمین، ولی هر قابلیت پشت یک permission جدا. |
+| BD-13 | **یک پنل ادمین مرکزی** (`admin.loghmechiapp.ir`). فعلاً یک ادمین، ولی هر قابلیت پشت یک permission جدا. |
 | BD-14 | پیک سه حالت دارد: **ناوگان تاکسی**، **تیم موتوری با مدیر**، **پیک مستقل**. حالت ۱ و ۲ = مفهوم «ناوگان (Fleet)» با مدیر. |
 | BD-15 | راننده‌های ناوگان با **موبایل + کد** وارد می‌شوند (نه نام کاربری/رمز)؛ مدیر ناوگان فقط شماره‌ی آن‌ها را ثبت می‌کند. |
 | BD-16 | فیلتر خودکار کامنت با فهرست کلمات ممنوع که ادمین تعریف می‌کند (جزئیات در بخش ۹). |
@@ -150,7 +150,7 @@ backend/
 - backplane: Redis pub/sub برای چند instance.
 
 ## ۱۲. امنیت (baseline مالک)
-بدون راز در کد؛ `.env` در gitignore، `.env.example` فقط placeholder؛ تنظیمات در شروع اعتبارسنجی و fail-closed. HTTPS + HSTS، هدرهای امنیتی (CSP, frame-ancestors, nosniff, Referrer-Policy, Permissions-Policy)، CORS با فهرست صریح (`dokoonapp.ir`, `panel.`, `courier.`, `admin.`)، rate limit روی OTP/ورود/کد تخفیف/نظر/درخواست همکاری/عمومی، آپلود ≤۵MB با بازپردازش، لاگ رویدادهای مشکوک بدون داده‌ی حساس، کوئری پارامتری، Scalar پشت ادمین در production. تست‌های guard-rail (هر request validator دارد؛ هر endpoint ادمین policy دارد؛ هدر/CORS/rate-limit). gitleaks در pre-push و CI؛ `dotnet list package --vulnerable --include-transitive` در CI.
+بدون راز در کد؛ `.env` در gitignore، `.env.example` فقط placeholder؛ تنظیمات در شروع اعتبارسنجی و fail-closed. HTTPS + HSTS، هدرهای امنیتی (CSP, frame-ancestors, nosniff, Referrer-Policy, Permissions-Policy)، CORS با فهرست صریح (`loghmechiapp.ir`, `panel.`, `courier.`, `admin.`)، rate limit روی OTP/ورود/کد تخفیف/نظر/درخواست همکاری/عمومی، آپلود ≤۵MB با بازپردازش، لاگ رویدادهای مشکوک بدون داده‌ی حساس، کوئری پارامتری، Scalar پشت ادمین در production. تست‌های guard-rail (هر request validator دارد؛ هر endpoint ادمین policy دارد؛ هدر/CORS/rate-limit). gitleaks در pre-push و CI؛ `dotnet list package --vulnerable --include-transitive` در CI.
 
 ## ۱۳. مشاهده‌پذیری
 Serilog با message template، enricherهای CorrelationId/RequestId/Module/UserId (hash)، ماسک موبایل و آدرس، sink به Loki. Grafana با داشبورد خطا، تأخیر و پرداخت؛ هشدار روی خطای پرداخت. health check برای DB/Redis/Storage.

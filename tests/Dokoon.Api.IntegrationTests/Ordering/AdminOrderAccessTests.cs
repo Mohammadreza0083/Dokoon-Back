@@ -23,7 +23,7 @@ namespace Dokoon.Api.IntegrationTests.Ordering;
 
 public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
 {
-    private const string AdminOrigin = "https://admin.dokoonapp.ir";
+    private const string AdminOrigin = "https://admin.loghmechiapp.ir";
     private const string StreamPath = "/v1/admin/orders/live/stream";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -119,7 +119,7 @@ public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<Ap
 
         using var crossOrigin = new HttpRequestMessage(HttpMethod.Get, StreamPath);
         crossOrigin.Headers.Add("Cookie", $"{SessionCookie.AdminName}={token}");
-        crossOrigin.Headers.Add("Origin", "https://panel.dokoonapp.ir");
+        crossOrigin.Headers.Add("Origin", "https://panel.loghmechiapp.ir");
         using var rejectedOrigin = await browser.SendAsync(crossOrigin, Ct);
         rejectedOrigin.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }

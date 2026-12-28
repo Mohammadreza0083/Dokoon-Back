@@ -13,7 +13,7 @@ namespace Dokoon.Modules.Ordering.Endpoints;
 
 internal static class AdminOrderStreamEndpoint
 {
-    private const string DefaultAdminOrigin = "https://admin.dokoonapp.ir";
+    private const string DefaultAdminOrigin = "https://admin.loghmechiapp.ir";
     private const int MaxConnectionsPerAdmin = 3;
     private static readonly TimeSpan SnapshotInterval = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions WireJson = new(JsonSerializerDefaults.Web);

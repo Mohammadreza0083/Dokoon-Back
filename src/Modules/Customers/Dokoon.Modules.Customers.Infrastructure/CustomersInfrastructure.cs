@@ -171,8 +171,8 @@ public sealed class CustomersOptions
     /// <summary>Base64 HMAC key for push-token lookup hashes. From env only.</summary>
     public string? PushTokenHashKey { get; set; }
 
-    /// <summary>For example https://dokoonapp.ir/i/{code}.</summary>
-    public string InviteLinkTemplate { get; set; } = "https://dokoonapp.ir/i/{code}";
+    /// <summary>For example https://loghmechiapp.ir/i/{code}.</summary>
+    public string InviteLinkTemplate { get; set; } = "https://loghmechiapp.ir/i/{code}";
 
     /// <summary>The share text; {code} and {link} are replaced. ASCII here; the real text comes from settings.</summary>
     public string InviteTextTemplate { get; set; } = "Join Dokoon with my code {code}: {link}";

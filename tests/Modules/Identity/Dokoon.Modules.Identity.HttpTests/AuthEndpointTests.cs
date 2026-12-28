@@ -10,7 +10,7 @@ namespace Dokoon.Modules.Identity.HttpTests;
 /// <summary>B-13: the sign-in routes of the customer, restaurant and courier apps, end to end.</summary>
 public sealed class AuthEndpointTests(IdentityApiFixture fx) : IClassFixture<IdentityApiFixture>
 {
-    private const string AllowedOrigin = "https://courier.dokoonapp.ir";
+    private const string AllowedOrigin = "https://courier.loghmechiapp.ir";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static HttpRequestMessage Post(string path, object? body = null, string? bearer = null)

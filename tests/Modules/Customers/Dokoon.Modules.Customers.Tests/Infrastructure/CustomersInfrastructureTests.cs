@@ -80,6 +80,10 @@ public sealed class CustomersInfrastructureTests
     }
 
     [Fact]
+    public void The_default_invite_link_points_at_the_site()
+        => new OptionsInviteTemplate(new CustomersOptions()).LinkFor("K7M2Q9XA").ShouldBe("https://loghmechiapp.ir/i/K7M2Q9XA");
+
+    [Fact]
     public void The_anonymizer_and_the_outbox_dispatcher_run_in_the_background()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

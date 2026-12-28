@@ -339,7 +339,7 @@ public sealed partial class CookieCsrfFilter(
             && context.GetEndpoint()?.Metadata.GetMetadata<AdminBannerMultipartCsrfAttribute>() is not null
             && request.HasFormContentType
             && request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) == true;
-        if (bannerMultipart && !string.Equals(origin, configuration["Cors:AdminOrigin"] ?? "https://admin.dokoonapp.ir",
+        if (bannerMultipart && !string.Equals(origin, configuration["Cors:AdminOrigin"] ?? "https://admin.loghmechiapp.ir",
             StringComparison.OrdinalIgnoreCase))
         {
             return "origin not allowed";

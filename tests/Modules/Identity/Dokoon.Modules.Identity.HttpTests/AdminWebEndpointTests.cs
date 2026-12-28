@@ -77,13 +77,13 @@ public sealed class AdminWebEndpointTests(IdentityApiFixture fixture) : IClassFi
 
         var cookieHeader = string.Join("; ", cookies.Select(value => value.Split(';', 2)[0]));
         using var missingCsrf = new HttpRequestMessage(HttpMethod.Post, "/v1/admin/auth/refresh");
-        missingCsrf.Headers.Add("Origin", "https://admin.dokoonapp.ir");
+        missingCsrf.Headers.Add("Origin", "https://admin.loghmechiapp.ir");
         missingCsrf.Headers.Add("Cookie", cookieHeader);
         using var rejectedRefresh = await browser.SendAsync(missingCsrf, ct);
         rejectedRefresh.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         using var refresh = new HttpRequestMessage(HttpMethod.Post, "/v1/admin/auth/refresh");
-        refresh.Headers.Add("Origin", "https://admin.dokoonapp.ir");
+        refresh.Headers.Add("Origin", "https://admin.loghmechiapp.ir");
         refresh.Headers.Add("Cookie", string.Join("; ", cookies.Where(value => value != session).Select(value => value.Split(';', 2)[0])));
         var csrf = cookies.Single(value => value.StartsWith(SessionCookie.ReadableCsrfCookie + "=", StringComparison.Ordinal));
         var token = Uri.UnescapeDataString(csrf.Split(';', 2)[0].Split('=', 2)[1]);

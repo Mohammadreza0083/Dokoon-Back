@@ -11,7 +11,7 @@ namespace Dokoon.Api.Tests.Security;
 
 public sealed class CsrfTests
 {
-    private const string Allowed = "https://dokoonapp.ir";
+    private const string Allowed = "https://loghmechiapp.ir";
     private const string SessionToken = "opaque-test-session";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

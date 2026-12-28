@@ -42,7 +42,7 @@ public sealed class StartupValidationTests
 
     [Fact]
     public void Plain_http_cors_origin_fails_startup_in_production()
-        => StartFailure("Production", new() { ["Cors:AllowedOrigins:0"] = "http://dokoonapp.ir" }).ShouldContain("Cors:AllowedOrigins");
+        => StartFailure("Production", new() { ["Cors:AllowedOrigins:0"] = "http://loghmechiapp.ir" }).ShouldContain("Cors:AllowedOrigins");
 
     [Fact]
     public void A_fixed_otp_code_fails_startup_in_production_without_echoing_the_code()

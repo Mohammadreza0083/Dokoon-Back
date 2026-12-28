@@ -14,10 +14,11 @@ public sealed class CorsTests(DokoonApiFactory f) : IClassFixture<DokoonApiFacto
     }
 
     [Theory]
-    [InlineData("https://dokoonapp.ir")]
-    [InlineData("https://panel.dokoonapp.ir")]
-    [InlineData("https://courier.dokoonapp.ir")]
-    [InlineData("https://admin.dokoonapp.ir")]
+    [InlineData("https://loghmechiapp.ir")]
+    [InlineData("https://app.loghmechiapp.ir")]
+    [InlineData("https://panel.loghmechiapp.ir")]
+    [InlineData("https://courier.loghmechiapp.ir")]
+    [InlineData("https://admin.loghmechiapp.ir")]
     public async Task Allowed_origin_gets_cors_headers(string origin)
     {
         var res = await Preflight(origin);
@@ -31,8 +32,10 @@ public sealed class CorsTests(DokoonApiFactory f) : IClassFixture<DokoonApiFacto
 
     [Theory]
     [InlineData("https://evil.example")]
-    [InlineData("https://dokoonapp.ir.evil.example")]
-    [InlineData("http://dokoonapp.ir")]
+    [InlineData("https://loghmechiapp.ir.evil.example")]
+    [InlineData("http://loghmechiapp.ir")]
+    [InlineData("https://dokoonapp.ir")]
+    [InlineData("https://admin.dokoonapp.ir")]
     [InlineData("null")]
     public async Task Unknown_origin_gets_no_cors_headers(string origin)
         => (await Preflight(origin)).Headers.Contains("Access-Control-Allow-Origin").ShouldBeFalse();

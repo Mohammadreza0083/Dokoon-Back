@@ -18,8 +18,8 @@ public sealed class SiteCorsTests(DokoonApiFactory f) : IClassFixture<DokoonApiF
     }
 
     [Theory]
-    [InlineData("https://dokoonapp.ir")]
-    [InlineData("https://courier.dokoonapp.ir")]
+    [InlineData("https://loghmechiapp.ir")]
+    [InlineData("https://courier.loghmechiapp.ir")]
     public async Task The_preflight_allows_the_client_and_csrf_headers_with_credentials(string origin)
     {
         var res = await Preflight(origin, "content-type,x-dokoon-client,x-csrf-token");
@@ -34,7 +34,7 @@ public sealed class SiteCorsTests(DokoonApiFactory f) : IClassFixture<DokoonApiF
     [Fact]
     public async Task The_old_xsrf_header_name_is_no_longer_allowed()
     {
-        var res = await Preflight("https://dokoonapp.ir", "x-xsrf-token");
+        var res = await Preflight("https://loghmechiapp.ir", "x-xsrf-token");
 
         var allowed = res.Headers.TryGetValues("Access-Control-Allow-Headers", out var h) ? string.Join(',', h).ToLowerInvariant() : string.Empty;
         allowed.ShouldNotContain("x-xsrf-token");

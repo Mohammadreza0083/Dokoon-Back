@@ -6,7 +6,7 @@ namespace Dokoon.Modules.Catalog.Tests.Domain;
 public sealed class FoodPhotoTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
-    private const string Url = "https://media.dokoonapp.ir/dokoon/public/a/640.webp";
+    private const string Url = "https://media.loghmechiapp.ir/dokoon/public/a/640.webp";
 
     private static Food New() => Food.Create(Ids.New(), new FoodDetails("Pizza", null, 200_000, Ids.New(), null, true), null, null, Now).Value;
 

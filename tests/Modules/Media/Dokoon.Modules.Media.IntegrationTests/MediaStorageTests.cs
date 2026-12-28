@@ -48,7 +48,7 @@ public sealed class S3ObjectStorageTests(SeaweedFixture s3) : IClassFixture<Seaw
         var storage = new S3ObjectStorage(new MediaStorageOptions
         {
             Endpoint = s3.Endpoint,
-            PublicEndpoint = "https://media.dokoonapp.ir",
+            PublicEndpoint = "https://media.loghmechiapp.ir",
             AccessKey = SeaweedFixture.AccessKey,
             SecretKey = SeaweedFixture.SecretKey,
             Bucket = "dokoon",
@@ -56,7 +56,7 @@ public sealed class S3ObjectStorageTests(SeaweedFixture s3) : IClassFixture<Seaw
 
         var url = storage.SignedGetUrl("uploads/2026/12/a.png", TimeSpan.FromMinutes(10));
 
-        url.GetLeftPart(UriPartial.Authority).ShouldBe("https://media.dokoonapp.ir");
+        url.GetLeftPart(UriPartial.Authority).ShouldBe("https://media.loghmechiapp.ir");
         url.Query.ShouldContain("X-Amz-Expires=600");
     }
 }
@@ -70,7 +70,7 @@ public sealed class UploadPersistenceTests(PostgresFixture db) : IAsyncLifetime
     private static readonly S3ObjectStorage Offline = new(new MediaStorageOptions
     {
         Endpoint = "http://storage.invalid:8333",
-        PublicEndpoint = "https://media.dokoonapp.ir",
+        PublicEndpoint = "https://media.loghmechiapp.ir",
         AccessKey = "offline",
         SecretKey = Guid.NewGuid().ToString("N"),
         Bucket = "dokoon",
@@ -120,7 +120,7 @@ public sealed class UploadPersistenceTests(PostgresFixture db) : IAsyncLifetime
         var url = await query.SignedUrlAsync(upload.Id, owner, Ct);
 
         url.ShouldNotBeNull();
-        url.GetLeftPart(UriPartial.Authority).ShouldBe("https://media.dokoonapp.ir");
+        url.GetLeftPart(UriPartial.Authority).ShouldBe("https://media.loghmechiapp.ir");
         url.AbsolutePath.ShouldEndWith(upload.StorageKey);
         url.Query.ShouldContain("X-Amz-Expires=600");
         (await query.SignedUrlAsync(upload.Id, Guid.CreateVersion7(), Ct)).ShouldBeNull();

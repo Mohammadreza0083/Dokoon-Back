@@ -220,12 +220,12 @@ public sealed class ProfileHandlerTests
     [Fact]
     public async Task Invite_uses_the_customers_own_code()
     {
-        _invite.LinkFor("K7M2Q9XA").Returns("https://dokoonapp.ir/i/K7M2Q9XA");
+        _invite.LinkFor("K7M2Q9XA").Returns("https://loghmechiapp.ir/i/K7M2Q9XA");
         _invite.TextFor("K7M2Q9XA").Returns("text K7M2Q9XA");
 
         var result = await new GetInviteQueryHandler(_profiles, _invite).Handle(new GetInviteQuery(UserId), CancellationToken.None);
 
-        result.Value.ShouldBe(new InviteDto("K7M2Q9XA", "https://dokoonapp.ir/i/K7M2Q9XA", "text K7M2Q9XA"));
+        result.Value.ShouldBe(new InviteDto("K7M2Q9XA", "https://loghmechiapp.ir/i/K7M2Q9XA", "text K7M2Q9XA"));
     }
 
     // ----- anonymization
