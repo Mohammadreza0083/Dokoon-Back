@@ -2,9 +2,9 @@ using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Domain.Admins;
 using Dokoon.Modules.Identity.Domain.Otp;
+using Dokoon.Modules.Identity.Infrastructure.Admins;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Builder;
@@ -48,12 +48,22 @@ public sealed class AdminBrowserJourneyTests(ApiStackFixture fixture) : IClassFi
         names.AddIpAddress(IPAddress.Loopback);
         certificateRequest.CertificateExtensions.Add(names.Build());
         var now = TimeProvider.System.GetUtcNow();
-        using var certificate = certificateRequest.CreateSelfSigned(now.AddMinutes(-1), now.AddHours(1));
+        using var generatedCertificate = certificateRequest.CreateSelfSigned(now.AddMinutes(-1), now.AddHours(1));
+        using var certificate = X509CertificateLoader.LoadPkcs12(generatedCertificate.Export(X509ContentType.Pfx), null);
         api.UseKestrel(options => options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
         api.StartServer();
         var services = api.Services;
         var address = services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         services.GetRequiredService<IConfiguration>()["Cors:AllowedOrigins:4"] = address;
+        using var transport = new HttpClientHandler
+        {
+            UseProxy = false,
+            ServerCertificateCustomValidationCallback = (_, peer, _, _) => peer?.Thumbprint == certificate.Thumbprint,
+        };
+        using var probe = new HttpClient(transport);
+        probe.DefaultRequestHeaders.Accept.ParseAdd("text/html");
+        using var home = await probe.GetAsync(address, ct);
+        home.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var start = new ProcessStartInfo("node")
         {
@@ -76,12 +86,10 @@ public sealed class AdminBrowserJourneyTests(ApiStackFixture fixture) : IClassFi
 
     private async Task<Guid> SeedAdminAsync(string phone, string password, CancellationToken ct)
     {
-        await using var scope = fixture.Api.Services.CreateAsyncScope();
-        var services = scope.ServiceProvider;
-        var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
+        var now = TimeProvider.System.GetUtcNow();
         var actor = AdminUser.Create(PhoneNumber.Create(phone).Value, [AdminPermissions.UsersView], null, now).Value;
-        actor.SetPasswordHash(services.GetRequiredService<IPasswordHasher>().Hash(password), now);
-        var db = services.GetRequiredService<IdentityDbContext>();
+        actor.SetPasswordHash(new Pbkdf2PasswordHasher().Hash(password), now);
+        await using var db = IdentityDbContext.Create(fixture.AppConnection);
         db.AdminUsers.Add(actor);
         await db.SaveChangesAsync(ct);
         return actor.Id;

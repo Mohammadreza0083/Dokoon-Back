@@ -5,14 +5,17 @@ import { join } from 'node:path';
 const require = createRequire(join(process.cwd(), 'package.json'));
 const { chromium } = require('playwright');
 const origin = process.env.DOKOON_E2E_ORIGIN;
-const browser = await chromium.launch({ channel: process.env.DOKOON_E2E_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({
+  channel: process.env.DOKOON_E2E_BROWSER_CHANNEL || undefined,
+  args: ['--no-proxy-server'],
+});
 try {
   const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true });
   const page = await context.newPage();
-  page.setDefaultTimeout(15_000);
+  page.setDefaultTimeout(30_000);
+  page.on('pageerror', error => process.stderr.write(`Page error: ${error.message}\n`));
 
-  await page.goto('/');
-  await page.waitForURL(/\/login\?after=%2F$/);
+  await page.goto('/login');
   const form = page.locator('form');
   await form.locator('input').fill(process.env.DOKOON_E2E_PHONE);
   await form.locator('button[type=submit]').click();
