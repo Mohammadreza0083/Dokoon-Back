@@ -101,7 +101,8 @@ public sealed class AdminSignInCommandHandler(
 }
 
 public sealed class SetAdminPasswordCommandHandler(
-    IAdminSetupTokens setupTokens, IAdminUserRepository admins, IPasswordHasher passwords, SessionIssuer sessions, IAuditLog audit, TimeProvider clock)
+    IAdminSetupTokens setupTokens, IAdminUserRepository admins, IPasswordHasher passwords, SessionIssuer sessions, IAuditLog audit,
+    TimeProvider clock, IAdminWebProfiles profiles, IAdminLockout lockout)
     : ICommandHandler<SetAdminPasswordCommand, Result<AdminSignInResult>>
 {
     public async ValueTask<Result<AdminSignInResult>> Handle(SetAdminPasswordCommand command, CancellationToken cancellationToken)
@@ -109,6 +110,13 @@ public sealed class SetAdminPasswordCommandHandler(
         var now = clock.GetUtcNow();
         var adminId = await setupTokens.RedeemAsync(command.SetupToken, now, cancellationToken);
         if (adminId is not { } id || await admins.GetByIdAsync(id, cancellationToken) is not { IsActive: true, NeedsPassword: true } admin)
+        {
+            return AdminErrors.SetupTokenInvalid;
+        }
+
+        var browser = SessionPolicy.IsAdminBrowser(Audience.Admin, command.DeviceId);
+        var browserProfile = browser ? await profiles.GetAsync(admin, cancellationToken) : null;
+        if (browser && (browserProfile is null || await lockout.IsLockedAsync(admin.Id, now, cancellationToken)))
         {
             return AdminErrors.SetupTokenInvalid;
         }
@@ -127,7 +135,13 @@ public sealed class SetAdminPasswordCommandHandler(
 
         admin.SetPasswordHash(passwords.Hash(command.NewPassword), now);
         audit.Record(AuditEntry.Record(admin.Id, AuditActions.AdminPasswordSet, "admin", admin.Id.ToString(), null, now));
-        return new AdminSignInResult(issued.Value, null, admin.Permissions);
+        if (browser)
+        {
+            await lockout.ResetAsync(admin.Id, cancellationToken);
+            audit.Record(AuditEntry.Record(admin.Id, AuditActions.AdminSignedIn, "admin", admin.Id.ToString(), null, now));
+        }
+
+        return new AdminSignInResult(issued.Value, null, admin.Permissions, browserProfile);
     }
 }
 

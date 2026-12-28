@@ -210,8 +210,13 @@ public sealed class AdminRefundRequestHandler(IAdminCityScope scopes, IAdminRisk
         var command = new AdminPaymentCommand(
             request.ByOrder ? AdminPaymentAction.OrderRefund : AdminPaymentAction.PaymentRefund, request.TargetId,
             input.Amount!.Value, input.Payer, input.ReasonCode, input.TicketId, input.Reason!.Trim());
-        if (request.ByOrder && await cash.FindAsync(orderId, null, cancellationToken) is not null)
+        if (request.ByOrder && await cash.FindAsync(orderId, null, cancellationToken) is { } cashOrder)
         {
+            if (input.Amount == cashOrder.Total && !IsTerminal(order!))
+            {
+                return PaymentActionErrors.OrderNotCanceled;
+            }
+
             return await cashRefunds.RefundAsync(new CashRefundRequest(request.ActorUserId, orderId, request.RequestKey,
                 input.Amount.Value, input.Payer!, input.ReasonCode!, input.TicketId, command.Reason!, request.IpAddress),
                 cancellationToken);
@@ -228,12 +233,26 @@ public sealed class AdminRefundRequestHandler(IAdminCityScope scopes, IAdminRisk
             : PaymentActionErrors.NotRefundable;
     }
 
+    private static bool IsTerminal(OrderPaymentView order)
+        => order.Status is "DELIVERED" or "CANCELED_BY_CUSTOMER" or "REJECTED" or "EXPIRED" or "PAYMENT_FAILED";
+
     /// <summary>Null when the payment cannot be refunded through this route.</summary>
     private async Task<Guid?> TargetPaymentAsync(RequestAdminRefund request, OrderPaymentView? order, CancellationToken ct)
     {
         // Until the order applies the verified payment, a refund would race its release to the restaurant.
         if (order?.Status == AdminPaymentPresenter.UnpaidOrder) return null;
-        if (!request.ByOrder) return order?.AppliedPaymentId == request.TargetId ? null : request.TargetId;
+        if (!request.ByOrder)
+        {
+            // A paid legacy order without an applied id cannot prove that this attempt is independent.
+            if (order?.AppliedPaymentId == request.TargetId ||
+                order is { AppliedPaymentId: null, PaymentStatus: "paid" or "refunded" })
+            {
+                return null;
+            }
+
+            return request.TargetId;
+        }
+
         if (order!.AppliedPaymentId is { } applied) return applied;
 
         var succeeded = await store.SucceededPaymentsAsync(order.OrderId, ct);
@@ -250,6 +269,16 @@ public sealed class AdminRefundRequestHandler(IAdminCityScope scopes, IAdminRisk
         var (reserved, withoutPickupFee) = await store.ReservedAsync(paymentId, ct);
         var requested = Refund.RequestByAdmin(payment, reserved, amount, presenter.CanRefundPartially(payment.Kind), now);
         if (requested.IsFailure) return requested.Error;
+        if (request.ByOrder && amount == payment.AmountToman - reserved && !IsTerminal(order!))
+        {
+            return PaymentActionErrors.OrderNotCanceled;
+        }
+
+        // A duplicate attempt is independent of the order's applied payment and is refunded manually.
+        if (!request.ByOrder && order?.AppliedPaymentId is { } applied && applied != paymentId)
+        {
+            requested.Value.RequireManual(now);
+        }
 
         // Switching to pickup already took the delivery fee out of the order's gross total.
         long? commission = request.ByOrder
