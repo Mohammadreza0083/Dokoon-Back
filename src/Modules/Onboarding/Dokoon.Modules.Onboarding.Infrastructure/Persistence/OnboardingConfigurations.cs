@@ -88,6 +88,9 @@ internal sealed class ShebaChangeRequestConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.NewSheba).HasMaxLength(34).IsRequired();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.PreviousSheba).HasMaxLength(34);
+        builder.Property(x => x.DecisionReason).HasMaxLength(ShebaChangeRequest.ReasonMaxLength);
+        builder.HasIndex(x => new { x.Status, x.RequestedAt, x.Id });
         // One open request per partner: a second pending insert loses in the database too.
         builder.HasIndex(x => new { x.UserId, x.Kind }).IsUnique().HasFilter("status = 'Pending'");
     }

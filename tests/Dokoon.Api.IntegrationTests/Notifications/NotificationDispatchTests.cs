@@ -136,6 +136,7 @@ public sealed class NotificationDispatchTests(ApiStackFixture fx) : IClassFixtur
         => fx.CreatePaymentApi(configured ? new Dictionary<string, string?>
         {
             ["Notifications:Sms:Templates:order_rejected"] = "test-rejection",
+            ["Notifications:Sms:Templates:sheba_change_rejected"] = "test-sheba-rejection",
         } : null, services =>
         {
             services.RemoveAll<IPushSender>();

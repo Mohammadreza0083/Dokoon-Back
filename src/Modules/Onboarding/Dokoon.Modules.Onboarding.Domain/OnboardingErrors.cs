@@ -11,6 +11,8 @@ public static class OnboardingErrors
     public static readonly Error ShebaInvalid = new("SHEBA_INVALID", "The Sheba number is invalid.", ErrorKind.Validation);
     public static readonly Error ShebaUnchanged = new("SHEBA_UNCHANGED", "The new Sheba is the same as the current one.", ErrorKind.Validation);
     public static readonly Error ShebaChangePending = new("SHEBA_CHANGE_PENDING", "A Sheba change is already waiting for review.", ErrorKind.Conflict);
+    public static readonly Error ShebaRequestNotPending = new("SHEBA_REQUEST_NOT_PENDING", "This Sheba change is no longer waiting for review.", ErrorKind.Conflict);
+    public static readonly Error ShebaApplicantNotEligible = new("SHEBA_APPLICANT_NOT_ELIGIBLE", "The applicant can no longer have a Sheba of its own.", ErrorKind.Conflict);
     public static readonly Error NationalIdInvalid = new("NATIONAL_ID_INVALID", "The national id is invalid.", ErrorKind.Validation);
     public static readonly Error DocTypeUnknown = new("DOC_TYPE_UNKNOWN", "This document type is not available.", ErrorKind.Validation);
     public static readonly Error UploadNotFound = new("UPLOAD_NOT_FOUND", "The uploaded file was not found.", ErrorKind.Validation);

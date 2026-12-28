@@ -130,8 +130,11 @@ public sealed partial class AdminAuditReportStore(IdentityDbContext db, IOptions
             ip = AdminAuditPrivacy.MaskIp(statusChange.Ip.Split('/')[0]);
         }
 
-        object? before = (object?)cityChange?.Before ?? statusChange?.Before;
-        object? after = export is null ? (object?)cityChange?.After ?? statusChange?.After : new { export.CityId, export.ReportedRows };
+        var shebaChange = row.TargetType == "sheba-request" ? ReadDetails<ShebaChangeAudit>(row.Details) : null;
+        object? before = (object?)cityChange?.Before ?? (object?)statusChange?.Before ?? shebaChange?.Before;
+        object? after = export is null
+            ? (object?)cityChange?.After ?? (object?)statusChange?.After ?? shebaChange?.After
+            : new { export.CityId, export.ReportedRows };
         return new AdminAuditItem(row.Id, row.At, Actor(row.ActorId, names), action, target, ip, AdminAuditLabels.For(action), before, after);
     }
 

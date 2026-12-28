@@ -49,6 +49,7 @@ public sealed class NotificationsModule : IModule
         services.AddScoped<IIntegrationEventConsumer<OrderExpired>>(sp => sp.GetRequiredService<OrderNotificationConsumers>());
         services.AddScoped<IIntegrationEventConsumer<PaymentRefunded>, PaymentNotificationConsumers>();
         services.AddScoped<IIntegrationEventConsumer<CourierDocumentExpiring>, CourierDocumentNotificationConsumer>();
+        services.AddScoped<IIntegrationEventConsumer<ShebaChangeDecided>, ShebaChangeNotificationConsumer>();
         services.AddHostedService<NotificationRetentionJob>();
         services.AddNotificationDelivery();
         services.AddScoped<IIntegrationEventConsumer<Dokoon.Modules.Notifications.Contracts.TicketAnswered>, TicketAnsweredConsumer>();
