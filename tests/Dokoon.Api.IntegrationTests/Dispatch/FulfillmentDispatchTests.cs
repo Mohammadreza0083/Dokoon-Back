@@ -22,6 +22,11 @@ public sealed class FulfillmentDispatchTests(ApiStackFixture fx) : IClassFixture
     public async Task Ready_without_Dokoon_courier_creates_neither_job_nor_offer(string fulfillment, string? courierMode)
     {
         var data = await _data.CheckoutAsync(Ct);
+        if (courierMode == "own")
+        {
+            await FulfillmentOrderTestData.UseOwnCourierAsync(data.Manager, Ct);
+        }
+
         var orderId = await PlaceAndAcceptAsync(data, fulfillment);
         var courierId = await SeedOnlineCourierAtRestaurantAsync(data);
 

@@ -155,6 +155,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
 
     private static async Task CompleteCashOrderAsync(CheckoutFixture data, CancellationToken ct, bool collectFullAmount = false)
     {
+        await FulfillmentOrderTestData.UseOwnCourierAsync(data.Manager, ct);
         using var placed = await OrderingTestData.PlaceAsync(data.Customer, data.Draft(), ct);
         placed.EnsureSuccessStatusCode();
         var order = (await OrderingTestData.JsonAsync(placed, ct)).GetProperty("order");

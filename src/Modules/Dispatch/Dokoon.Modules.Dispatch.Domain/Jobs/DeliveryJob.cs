@@ -394,6 +394,12 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         Status = JobStatus.Offering;
         Stage = null;
         CourierUserId = null;
+        // The accepted wave is over: the next sweep searches again instead of idling until its window ends.
+        if (WaveEndsAt > now)
+        {
+            WaveEndsAt = now;
+        }
+
         Raise(new CourierReleased(Ids.New(), now, OrderId, courierUserId, "withdraw"));
         return Result.Success();
     }

@@ -132,7 +132,8 @@ public sealed class OfferWaveTests(ApiStackFixture fx) : IClassFixture<ApiStackF
         using var order = await _data.PlaceAsync();
         await _data.SetProviderAsync(order.Id, "dokoon");
         using var courier = await _data.OnlineCourierAsync(order);
-        await DispatchOfferTestData.RestaurantAcceptAsync(order);
+        // The search must become due before the courier's fifteen-minute access session ends on the fake clock.
+        await DispatchOfferTestData.RestaurantAcceptAsync(order, prepMinutes: 10);
         await DispatchOfferTestData.EventuallyAsync(async () => await _data.JobCountAsync(order.Id) == 1);
         (await DispatchOfferTestData.ListAsync(courier.Client)).ShouldBeEmpty();
 
@@ -164,7 +165,8 @@ public sealed class OfferWaveTests(ApiStackFixture fx) : IClassFixture<ApiStackF
         for (int next = 2; next <= 5; next++)
         {
             var end = await _data.WaveEndsAsync(order.Id);
-            await DispatchOfferTestData.ReportAsync(session, order, 1, clock.GetUtcNow());
+            // The location endpoint admits one report per three real seconds, which the fake clock does not move.
+            await _data.RefreshLocationAsync(courier.Id, clock.GetUtcNow());
             clock.Advance(end.AddSeconds(5) - clock.GetUtcNow());
             await DispatchOfferTestData.EventuallyAsync(async () => await _data.WaveAsync(order.Id) == next);
             if (next <= 3)
@@ -256,9 +258,9 @@ internal sealed class DispatchOfferTestData(ApiStackFixture fx)
         return order;
     }
 
-    internal static async Task RestaurantAcceptAsync(OrderSession order)
+    internal static async Task RestaurantAcceptAsync(OrderSession order, int prepMinutes = 20)
     {
-        using var response = await order.Checkout.Manager.PostAsJsonAsync($"/v1/r/orders/{order.Id}/accept", new { prepMinutes = 20 }, Ct);
+        using var response = await order.Checkout.Manager.PostAsJsonAsync($"/v1/r/orders/{order.Id}/accept", new { prepMinutes }, Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
@@ -399,6 +401,14 @@ internal sealed class DispatchOfferTestData(ApiStackFixture fx)
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE ordering.orders SET courier_mode = {provider} WHERE id = {orderId}
             """, Ct);
+    }
+
+    internal async Task RefreshLocationAsync(Guid courierId, DateTimeOffset at)
+    {
+        await using var db = OrderingDbContext.Create(fx.AppConnection);
+        (await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dispatch.courier_presence SET located_at = {at} WHERE user_id = {courierId}
+            """, Ct)).ShouldBe(1);
     }
 
     internal async Task SetSearchExhaustedAsync(Guid orderId)

@@ -17,6 +17,7 @@ public sealed class OwnCourierOrderTests(ApiStackFixture fx) : IClassFixture<Api
         await _data.Catalog.UpdateFoodAsync(data.FoodId, food =>
             food.Update(new FoodDetails(food.Name, "Tasty", 32_000L, food.CategoryId, null, true), null, null,
                 TimeProvider.System.GetUtcNow()).IsSuccess.ShouldBeTrue(), Ct);
+        await FulfillmentOrderTestData.UseOwnCourierAsync(data.Manager, Ct);
         var id = await PlaceAndAcceptAsync(data);
 
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "ready", new { courier = "own" }, Ct);
@@ -51,6 +52,7 @@ public sealed class OwnCourierOrderTests(ApiStackFixture fx) : IClassFixture<Api
     public async Task Delivered_conceals_an_order_from_another_restaurant()
     {
         var data = await _data.CheckoutAsync(Ct);
+        await FulfillmentOrderTestData.UseOwnCourierAsync(data.Manager, Ct);
         var id = await PlaceAndAcceptAsync(data);
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "ready", new { courier = "own" }, Ct);
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "handover", new { }, Ct);
@@ -71,9 +73,7 @@ public sealed class OwnCourierOrderTests(ApiStackFixture fx) : IClassFixture<Api
     public async Task Ready_without_a_body_uses_the_restaurants_own_courier_default()
     {
         var data = await _data.CheckoutAsync(Ct);
-        using var settings = await data.Manager.PutAsJsonAsync("/v1/r/settings",
-            new { allowCash = true, allowExtras = true, etaMin = 30, etaMax = 45, defaultCourier = "own" }, Ct);
-        settings.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await FulfillmentOrderTestData.UseOwnCourierAsync(data.Manager, Ct);
         var id = await PlaceAndAcceptAsync(data);
 
         var ready = await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "ready", null, Ct);
