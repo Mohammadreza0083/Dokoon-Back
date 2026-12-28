@@ -7,6 +7,22 @@ public sealed class ScheduledDispatchTests
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 8, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void A_withdrawal_opens_the_next_wave_without_waiting_for_the_accepted_window()
+    {
+        var courier = Ids.New();
+        var policy = DispatchWavePolicy.Default;
+        var job = DeliveryJob.Open(Ids.New(), true, 52_000, 20_000, Now);
+        job.ScheduleSearch(Ids.New(), Now);
+        job.BeginWave(Now, policy).ShouldNotBeNull();
+        var offer = job.OfferInCurrentWave([courier], Now).ShouldHaveSingleItem();
+        job.Accept(offer.Id, courier, Now.AddSeconds(5)).IsSuccess.ShouldBeTrue();
+
+        job.Withdraw(courier, "Courier breakdown", Now.AddSeconds(10)).IsSuccess.ShouldBeTrue();
+
+        job.BeginWave(Now.AddSeconds(11), policy)!.RadiusKm.ShouldBe(6d);
+    }
+
+    [Fact]
     public void Preparation_extension_reschedules_before_start_and_ready_can_start_early()
     {
         var job = DeliveryJob.Open(Ids.New(), false, 0, 500, Now);
