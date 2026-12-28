@@ -2,6 +2,12 @@
 
 B-50 / KAN-66. مبنای فرانت [قرارداد ادمین در `8e51487`](https://github.com/AmirSalekcode/dokoon-customer/blob/8e51487f9289c1296bf26e4e13ba990a450bc1ec/contract/dokoon-admin-openapi.yaml) و مبنای بک‌اند `c1481ba` است. `scripts/fetch-contracts.sh` قرارداد ادمین را با ref مستقل `admin_ref` می‌گیرد. ref قراردادهای مشتری، رستوران و پیک در این تغییر حفظ شده و اختلاف مدل تحویل، مالی و پشتیبانی در برنامهٔ E11 آمده است. قرارداد فرانت ورودی تولید `src/admin/api/schema.d.ts` باقی می‌ماند. مالک مسیرهای افزوده را مشروط به تخصیص صریح نقش و شهر تأیید کرده است. [ماتریس عملیات](./dokoon-admin-operation-matrix.md)، [افزودنی‌ها](./dokoon-admin-additions.draft.yaml) و [قرارداد پرداخت موجود](./dokoon-admin-payments.draft.yaml) محدودهٔ هر بسته را مشخص می‌کنند.
 
+## آزمون اتصال E11
+
+ساخت بدون mock پنل ادمین را از مخزن فرانت اجرا کنید. در بک‌اند، `DOKOON_ADMIN_BROWSER_ROOT` به مسیر checkout فرانت اشاره می‌کند و `DOKOON_ADMIN_BROWSER_DIST` در صورت نیاز مسیر خروجی نسبت به همان checkout را تعیین می‌کند. تست `AdminBrowserJourneyTests` سرویس‌های موقت Docker و API را روی HTTPS محلی بالا می‌آورد و ورود با رمز و کد آزمایشی، داشبورد، فهرست مشتریان، کنترل CSRF و خروج را در مرورگر بررسی می‌کند. برای مرورگر نصب‌شده می‌توان `DOKOON_E2E_BROWSER_CHANNEL=msedge` را تنظیم کرد.
+
+پس از `scripts/fetch-contracts.sh`، مقدار `DOKOON_STRICT_ADMIN_CONTRACT=1` تست `Integrated_api_registers_every_browser_admin_operation` را فعال می‌کند. این تست مسیرهای ثبت‌شده در برنامه را با عملیات HTTP قرارداد پین‌شده مقایسه می‌کند و مسیرهای غایب را گزارش می‌دهد. سازگاری DTO، مجوز، محدودهٔ شهر و گردش WebSocket با تست‌های هر بسته بررسی می‌شوند.
+
 ## رفتار قطعی و اختلاف‌های باقی‌مانده
 
 | موضوع | فرانت | بک‌اند و تصمیم لازم |
