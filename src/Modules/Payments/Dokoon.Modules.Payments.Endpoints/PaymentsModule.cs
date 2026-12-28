@@ -50,6 +50,7 @@ public sealed class PaymentsModule : IModule
         services.AddScoped<IPaymentGatewayRegistry, PaymentGatewayRegistry>();
         services.AddScoped<IGatewaySettingsStore, GatewaySettingsStore>();
         services.AddScoped<IBrowserGatewayStore, BrowserGatewayStore>();
+        services.AddScoped<IBrowserGatewayActionStore, BrowserGatewayActionStore>();
         services.AddScoped<PaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<PaymentStore>());
         services.AddScoped<IPaymentSettlementStore>(sp => sp.GetRequiredService<PaymentStore>());

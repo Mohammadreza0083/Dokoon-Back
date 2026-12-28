@@ -16,6 +16,9 @@ public interface IGatewaySettingsStore
 
     Task<PaymentGatewaySetting?> FindAsync(Guid id, CancellationToken ct);
 
+    Task<PaymentGatewaySetting?> FindArchivedAsync(string kind, CancellationToken ct);
+
+    /// <summary>True for an archived gateway too: only the tested flow may bring it back.</summary>
     Task<bool> KindExistsAsync(string kind, CancellationToken ct);
 
     void Add(PaymentGatewaySetting setting);
@@ -106,7 +109,7 @@ public sealed class UpdateGatewayCommandValidator : AbstractValidator<UpdateGate
 }
 
 public sealed class UpdateGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
-    IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<UpdateGatewayCommand, Result<GatewayDto>>
+    IBrowserGatewayStore browser, IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<UpdateGatewayCommand, Result<GatewayDto>>
 {
     public async ValueTask<Result<GatewayDto>> Handle(UpdateGatewayCommand request, CancellationToken cancellationToken)
     {
@@ -116,6 +119,7 @@ public sealed class UpdateGatewayCommandHandler(IAdminCityScope scope, IGatewayS
             return CommonErrors.Forbidden;
         }
 
+        await browser.LockAsync(cancellationToken);
         var setting = await settings.FindAsync(request.Id, cancellationToken);
         if (setting is null)
         {
@@ -127,7 +131,8 @@ public sealed class UpdateGatewayCommandHandler(IAdminCityScope scope, IGatewayS
         {
             if (enabled)
             {
-                var enabledResult = setting.Enable(gateways.Find(setting.Kind)?.IsConfigured == true, now);
+                var gateway = gateways.Find(setting.Kind);
+                var enabledResult = setting.Enable(gateway?.IsConfigured == true, now, gateway?.CredentialFingerprint);
                 if (enabledResult.IsFailure)
                 {
                     return enabledResult.Error;
@@ -135,6 +140,12 @@ public sealed class UpdateGatewayCommandHandler(IAdminCityScope scope, IGatewayS
             }
             else
             {
+                var managed = setting.IsDefault || setting.RequiresConnectionTest;
+                if (managed && GatewayDirectory.IsProtected(setting, await settings.ListAsync(cancellationToken), gateways))
+                {
+                    return PaymentGatewaySetting.LastDefault;
+                }
+
                 setting.Disable(now);
             }
         }
@@ -164,7 +175,7 @@ public sealed class DeleteGatewayCommandValidator : AbstractValidator<DeleteGate
     }
 }
 
-public sealed class DeleteGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IAdminAuditLog audit)
+public sealed class DeleteGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IBrowserGatewayStore browser, IAdminAuditLog audit)
     : ICommandHandler<DeleteGatewayCommand, Result<Unit>>
 {
     public async ValueTask<Result<Unit>> Handle(DeleteGatewayCommand request, CancellationToken cancellationToken)
@@ -175,6 +186,7 @@ public sealed class DeleteGatewayCommandHandler(IAdminCityScope scope, IGatewayS
             return CommonErrors.Forbidden;
         }
 
+        await browser.LockAsync(cancellationToken);
         var setting = await settings.FindAsync(request.Id, cancellationToken);
         if (setting is null)
         {
@@ -184,6 +196,11 @@ public sealed class DeleteGatewayCommandHandler(IAdminCityScope scope, IGatewayS
         if (setting.Enabled)
         {
             return PaymentErrors.GatewayEnabled;
+        }
+
+        if (setting.RequiresConnectionTest)
+        {
+            return PaymentGatewaySetting.ArchiveRequired;
         }
 
         settings.Remove(setting);

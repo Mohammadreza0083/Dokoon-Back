@@ -56,5 +56,7 @@ internal static class BrowserGatewayEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status423Locked);
+
+        BrowserGatewayActionEndpoints.Map(gateways);
     }
 }

@@ -95,6 +95,14 @@ namespace Dokoon.Modules.Payments.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -113,6 +121,10 @@ namespace Dokoon.Modules.Payments.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("fee_percent");
 
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -127,6 +139,11 @@ namespace Dokoon.Modules.Payments.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("requires_connection_test");
 
+                    b.Property<string>("TestedCredential")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tested_credential");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -134,11 +151,19 @@ namespace Dokoon.Modules.Payments.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_gateway_settings");
 
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasDatabaseName("ix_gateway_settings_is_default")
+                        .HasFilter("is_default");
+
                     b.HasIndex("Kind")
                         .IsUnique()
                         .HasDatabaseName("ix_gateway_settings_kind");
 
-                    b.ToTable("gateway_settings", "payments");
+                    b.ToTable("gateway_settings", "payments", t =>
+                        {
+                            t.HasCheckConstraint("ck_gateway_settings_state", "(NOT is_default OR enabled) AND (archived_at IS NULL OR NOT enabled)");
+                        });
                 });
 
             modelBuilder.Entity("Dokoon.Modules.Payments.Domain.Payments.Payment", b =>
@@ -282,6 +307,64 @@ namespace Dokoon.Modules.Payments.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_refunds_status_created_at_id");
 
                     b.ToTable("refunds", "payments");
+                });
+
+            modelBuilder.Entity("Dokoon.Modules.Payments.Infrastructure.Persistence.BrowserGatewayActionRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("GatewayId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("gateway_id");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_address");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("previous_status");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_key");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("response_json");
+
+                    b.HasKey("Id")
+                        .HasName("pk_gateway_action_revisions");
+
+                    b.HasIndex("ActorUserId", "RequestKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_gateway_action_revisions_actor_user_id_request_key");
+
+                    b.ToTable("gateway_action_revisions", "payments");
                 });
 
             modelBuilder.Entity("Dokoon.Modules.Payments.Infrastructure.Persistence.BrowserGatewayRevision", b =>
