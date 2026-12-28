@@ -35,7 +35,8 @@ public sealed class CityOrderPauseTests(ApiStackFixture fx) : IClassFixture<ApiS
         var existingId = (await OrderingTestData.JsonAsync(before, ct)).GetProperty("order").GetProperty("id").GetGuid();
 
         var password = Ids.New().ToString("N");
-        var (authenticated, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, AdminOrderPermissions.Manage);
+        var (authenticated, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct,
+            AdminOrderPermissions.Read, AdminOrderPermissions.Manage);
         using var auth = authenticated;
         await using var globalApp = WithScope(null, password);
         await using var cityApp = WithScope(target.City.CityId, password);
