@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.BuildingBlocks.Infrastructure.Security;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Onboarding.Application;
 using Dokoon.Modules.Onboarding.Application.Abstractions;
@@ -26,6 +27,9 @@ public sealed class OnboardingModule : IModule
     /// <inheritdoc />
     public void AddServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
+        services.AddOptions<FieldEncryptionStartup>()
+            .Validate(_ => !environment.IsProduction() || FieldEncryption.IsEnvironmentValid(), "Field encryption environment keys are missing or invalid.")
+            .ValidateOnStart();
         services.AddDbContext<OnboardingDbContext>((_, options) => options.UseDokoonPostgres(
             configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Database:ConnectionString is required."),
             OnboardingDbContext.SchemaName,
@@ -67,5 +71,12 @@ public sealed class OnboardingModule : IModule
         AdminCourierEndpoints.Map(v1);
         AdminRegistrationEndpoints.Map(v1);
         AdminShebaEndpoints.Map(v1);
+    }
+}
+
+internal sealed class FieldEncryptionStartup
+{
+    public FieldEncryptionStartup()
+    {
     }
 }

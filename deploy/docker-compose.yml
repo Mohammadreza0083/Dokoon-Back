@@ -10,6 +10,10 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+    # The dedicated ignored file contains only Onboarding field encryption environment keys.
+    env_file:
+      - path: ../.env.field-encryption
+        required: false
     # Only what the API needs: it never receives the owner or superuser passwords.
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
