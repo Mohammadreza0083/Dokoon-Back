@@ -194,7 +194,7 @@ public sealed class AdminHandlerTests
         var fresh = AdminUser.Create(Phone, [AdminPermissions.UsersView], null, Now).Value;
         _admins.GetByIdAsync(fresh.Id, Arg.Any<CancellationToken>()).Returns(fresh);
         _setup.RedeemAsync("setup-token", Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(fresh.Id);
-        var handler = new SetAdminPasswordCommandHandler(_setup, _admins, _passwords, new SessionIssuer(_users, _sessions, _tokens, _clock), _audit, _clock);
+        var handler = new SetAdminPasswordCommandHandler(_setup, _admins, _passwords, new SessionIssuer(_users, _sessions, _tokens, _clock), _audit, _clock, _profiles, _lockout);
 
         var result = await handler.Handle(new SetAdminPasswordCommand("setup-token", "a-long-enough-secret", "panel"), CancellationToken.None);
 
@@ -204,10 +204,56 @@ public sealed class AdminHandlerTests
     }
 
     [Fact]
+    public async Task Browser_setup_refuses_an_admin_without_an_active_panel_assignment()
+    {
+        var fresh = AdminUser.Create(Phone, [AdminPermissions.UsersView], null, Now).Value;
+        _admins.GetByIdAsync(fresh.Id, Arg.Any<CancellationToken>()).Returns(fresh);
+        _setup.RedeemAsync("setup-token", Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(fresh.Id);
+        var handler = new SetAdminPasswordCommandHandler(_setup, _admins, _passwords,
+            new SessionIssuer(_users, _sessions, _tokens, _clock), _audit, _clock, _profiles, _lockout);
+
+        var result = await handler.Handle(new SetAdminPasswordCommand("setup-token", Password,
+            SessionPolicy.AdminBrowserDeviceId), TestContext.Current.CancellationToken);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.ShouldBe(AdminErrors.SetupTokenInvalid);
+        fresh.NeedsPassword.ShouldBeTrue();
+        _sessions.DidNotReceive().Add(Arg.Any<Session>());
+    }
+
+    [Fact]
+    public async Task Browser_setup_starts_a_browser_session_and_returns_its_assigned_profile()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fresh = AdminUser.Create(Phone, [AdminPermissions.UsersView], null, Now).Value;
+        var profile = new AdminWebProfile(fresh.Id, "Operator", "fixture@example.invalid", "super", null);
+        _profiles.GetAsync(fresh, ct).Returns(profile);
+        _admins.GetByIdAsync(fresh.Id, ct).Returns(fresh);
+        _setup.RedeemAsync(Arg.Any<string>(), Arg.Any<DateTimeOffset>(), ct).Returns(fresh.Id);
+        var handler = new SetAdminPasswordCommandHandler(_setup, _admins, _passwords,
+            new SessionIssuer(_users, _sessions, _tokens, _clock), _audit, _clock, _profiles, _lockout);
+
+        var command = SetAdminPasswordCommand.ForClient("setup-token", Password, "ignored-client-device", true);
+        var result = await handler.Handle(command, ct);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.BrowserProfile.ShouldBe(profile);
+        fresh.NeedsPassword.ShouldBeFalse();
+        _sessions.Received(1).Add(Arg.Is<Session>(session => session.Audience == Audience.Admin &&
+            session.DeviceId == SessionPolicy.AdminBrowserDeviceId));
+        _audit.Received(1).Record(Arg.Is<AuditEntry>(entry => entry.Action == AuditActions.AdminPasswordSet));
+        _audit.Received(1).Record(Arg.Is<AuditEntry>(entry => entry.Action == AuditActions.AdminSignedIn));
+
+        (await handler.Handle(command, ct)).Error.ShouldBe(AdminErrors.SetupTokenInvalid);
+        _sessions.Received(1).Add(Arg.Any<Session>());
+        SetAdminPasswordCommand.ForClient("setup-token", Password, SessionPolicy.AdminBrowserDeviceId, false).DeviceId.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_used_or_unknown_setup_token_is_refused()
     {
         _setup.RedeemAsync(Arg.Any<string>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns((Guid?)null);
-        var handler = new SetAdminPasswordCommandHandler(_setup, _admins, _passwords, new SessionIssuer(_users, _sessions, _tokens, _clock), _audit, _clock);
+        var handler = new SetAdminPasswordCommandHandler(_setup, _admins, _passwords, new SessionIssuer(_users, _sessions, _tokens, _clock), _audit, _clock, _profiles, _lockout);
 
         var result = await handler.Handle(new SetAdminPasswordCommand("setup-token", "a-long-enough-secret", null), CancellationToken.None);
 
@@ -219,7 +265,7 @@ public sealed class AdminHandlerTests
     public async Task Setting_a_password_on_an_admin_that_already_has_one_is_refused()
     {
         _setup.RedeemAsync("setup-token", Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(_admin.Id);
-        var handler = new SetAdminPasswordCommandHandler(_setup, _admins, _passwords, new SessionIssuer(_users, _sessions, _tokens, _clock), _audit, _clock);
+        var handler = new SetAdminPasswordCommandHandler(_setup, _admins, _passwords, new SessionIssuer(_users, _sessions, _tokens, _clock), _audit, _clock, _profiles, _lockout);
 
         (await handler.Handle(new SetAdminPasswordCommand("setup-token", "a-long-enough-secret", null), CancellationToken.None))
             .Error.ShouldBe(AdminErrors.SetupTokenInvalid);
