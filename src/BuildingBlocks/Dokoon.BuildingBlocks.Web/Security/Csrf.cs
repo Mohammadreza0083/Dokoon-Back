@@ -14,24 +14,24 @@ namespace Dokoon.BuildingBlocks.Web.Security;
 
 public static class SessionCookie
 {
-    public const string Name = "__Host-dokoon_session";
-    public const string CsrfCookie = "__Host-dokoon_xsrf";
-    public const string ReadableCsrfCookie = "dk_csrf";
+    public const string Name = "__Host-loghmechi_session";
+    public const string CsrfCookie = "__Host-loghmechi_xsrf";
+    public const string ReadableCsrfCookie = "lc_csrf";
     public const string CsrfHeader = "X-CSRF-Token";
-    public const string ClientHeader = "X-Dokoon-Client";
-    public const string CustomerName = "__Host-dokoon_customer_session";
-    public const string RestaurantName = "__Host-dokoon_restaurant_session";
-    public const string CustomerRefreshName = "__Host-dokoon_customer_refresh";
-    public const string FleetName = "__Host-dokoon_fleet_session";
-    public const string AdminName = "__Host-dokoon_admin_session";
-    public const string AdminRefreshName = "__Host-dokoon_admin_refresh";
-    internal const string AdminRefreshCsrfName = "__Host-dokoon_admin_refresh_xsrf";
+    public const string ClientHeader = "X-Loghmechi-Client";
+    public const string CustomerName = "__Host-loghmechi_customer_session";
+    public const string RestaurantName = "__Host-loghmechi_restaurant_session";
+    public const string CustomerRefreshName = "__Host-loghmechi_customer_refresh";
+    public const string FleetName = "__Host-loghmechi_fleet_session";
+    public const string AdminName = "__Host-loghmechi_admin_session";
+    public const string AdminRefreshName = "__Host-loghmechi_admin_refresh";
+    internal const string AdminRefreshCsrfName = "__Host-loghmechi_admin_refresh_xsrf";
     private static readonly TimeSpan AdminBrowserMaxAge = TimeSpan.FromHours(12);
-    public const string FleetRefreshName = "__Host-dokoon_fleet_refresh";
+    public const string FleetRefreshName = "__Host-loghmechi_fleet_refresh";
 
     /// <summary>Holds the refresh token of a browser client. Never readable by script.</summary>
-    public const string RefreshName = "__Host-dokoon_refresh";
-    private const string RestaurantRefreshName = "__Host-dokoon_restaurant_refresh";
+    public const string RefreshName = "__Host-loghmechi_refresh";
+    private const string RestaurantRefreshName = "__Host-loghmechi_restaurant_refresh";
 
     /// <summary>How long a browser keeps the session cookies: the refresh window of a login.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
@@ -208,7 +208,7 @@ public static class SessionCookie
 /// Marks an endpoint used by a native app, which has no browser origin: cookie-authorized writes are
 /// guarded by the double-submit token instead of the origin and JSON rules.
 /// The real protection is the required custom header (X-CSRF-Token) plus the CORS preflight that a
-/// custom header forces: dk_csrf is a readable cookie and is not bound to the user, so a script that
+/// custom header forces: lc_csrf is a readable cookie and is not bound to the user, so a script that
 /// can read it can replay it. SameSite=Strict keeps the session cookie off cross-site requests, and a
 /// foreign Origin is still refused whenever the client sends one. Only courier-app routes
 /// (/v1/c/*) may carry it; web clients (including the courier PWA) use the __Host- cookie + CSRF path.
@@ -368,7 +368,7 @@ public sealed partial class CookieCsrfFilter(
 
     /// <summary>
     /// The browser path validates the signed, HttpOnly antiforgery cookie against the header. A native
-    /// client may keep only the readable dk_csrf cookie (the token the CSRF route gave it), so then the
+    /// client may keep only the readable lc_csrf cookie (the token the CSRF route gave it), so then the
     /// header is compared to that cookie directly, in constant time.
     /// </summary>
     private async Task<bool> IsTokenValidAsync(HttpContext context)

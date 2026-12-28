@@ -27,7 +27,7 @@ public sealed class AdminRestaurantDeliveryTests(ApiStackFixture fixture) : ICla
         var path = $"/v1/admin/restaurants/{Ids.New()}/delivery";
         using var read = await client.GetAsync(path, ct);
         read.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        using var save = await client.PutAsJsonAsync(path, new { deliveryProvider = "DOKOON" }, ct);
+        using var save = await client.PutAsJsonAsync(path, new { deliveryProvider = "LOGHMECHI" }, ct);
         save.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
@@ -57,7 +57,7 @@ public sealed class AdminRestaurantDeliveryTests(ApiStackFixture fixture) : ICla
         using var initial = await client.GetAsync(route, Ct);
         initial.StatusCode.ShouldBe(HttpStatusCode.OK);
         var before = await OrderingTestData.JsonAsync(initial, Ct);
-        before.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        before.GetProperty("deliveryProvider").GetString().ShouldBe("LOGHMECHI");
         before.GetProperty("history").GetArrayLength().ShouldBe(0);
 
         var fields = new
@@ -80,7 +80,7 @@ public sealed class AdminRestaurantDeliveryTests(ApiStackFixture fixture) : ICla
         updated.GetProperty("deliveryProvider").GetString().ShouldBe("RESTAURANT");
         updated.GetProperty("ownCourierFee").GetInt32().ShouldBe(12_000);
         var revision = updated.GetProperty("history").EnumerateArray().ShouldHaveSingleItem();
-        revision.GetProperty("before").GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        revision.GetProperty("before").GetProperty("deliveryProvider").GetString().ShouldBe("LOGHMECHI");
         revision.GetProperty("after").GetProperty("deliveryProvider").GetString().ShouldBe("RESTAURANT");
         revision.GetProperty("reason").GetString().ShouldBe("Use the restaurant courier");
         revision.GetProperty("actor").GetProperty("id").GetGuid().ShouldNotBe(Guid.Empty);
@@ -99,7 +99,7 @@ public sealed class AdminRestaurantDeliveryTests(ApiStackFixture fixture) : ICla
             shelf.DeliveryFee.ShouldBe(12_000L);
             shelf.DeliveryRadiusKm.ShouldBe(4.5);
             var orders = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
-            (await orders.Orders.AsNoTracking().SingleAsync(row => row.Id == placedOrderId, Ct)).CourierMode.ShouldBe(Order.CourierDokoon);
+            (await orders.Orders.AsNoTracking().SingleAsync(row => row.Id == placedOrderId, Ct)).CourierMode.ShouldBe(Order.CourierLoghmechi);
         }
 
         using var managerChanged = await restaurantPanel.PutAsJsonAsync("/v1/r/settings", new
@@ -108,7 +108,7 @@ public sealed class AdminRestaurantDeliveryTests(ApiStackFixture fixture) : ICla
             allowExtras = true,
             etaMin = 30,
             etaMax = 45,
-            deliveryProvider = "DOKOON",
+            deliveryProvider = "LOGHMECHI",
         }, Ct);
         managerChanged.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var latest = await client.GetAsync(route, Ct);
@@ -117,7 +117,7 @@ public sealed class AdminRestaurantDeliveryTests(ApiStackFixture fixture) : ICla
         var history = end.GetProperty("history").EnumerateArray().ToArray();
         history.Length.ShouldBe(2);
         history[0].GetProperty("actor").GetProperty("id").GetGuid().ShouldBe(data.Restaurant.ManagerUserId);
-        history[0].GetProperty("after").GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        history[0].GetProperty("after").GetProperty("deliveryProvider").GetString().ShouldBe("LOGHMECHI");
 
         assigned.City = Ids.New();
         using var outside = await client.GetAsync(route, Ct);

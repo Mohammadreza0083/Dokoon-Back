@@ -160,7 +160,7 @@ public sealed class ApiStackFixture : IAsyncLifetime
         (await c.PostAsJsonAsync("/v1/c/auth/otp", new { phone })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var res = await c.PostAsJsonAsync("/v1/c/auth/verify", new { phone, code = Code });
         res.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var session = res.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith("__Host-dokoon_session=", StringComparison.Ordinal)).Split(';')[0];
+        var session = res.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith("__Host-loghmechi_session=", StringComparison.Ordinal)).Split(';')[0];
         c.DefaultRequestHeaders.Add("Cookie", session);
         return c;
     }

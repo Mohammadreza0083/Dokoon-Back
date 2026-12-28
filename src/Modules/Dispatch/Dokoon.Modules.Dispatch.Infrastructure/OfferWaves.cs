@@ -10,7 +10,7 @@ public sealed class OfferWaves(INearbyCouriers nearby, ICourierPresenceStore pre
     TimeProvider clock, ICourierEarningPolicy earnings)
 {
     public static bool IsEligible(OrderDispatchInfo order)
-        => order.Fulfillment == "delivery" && order.CourierMode == "dokoon"
+        => order.Fulfillment == "delivery" && order.CourierMode == "loghmechi"
             && order.Status is "ACCEPTED" or "PREPARING" or "READY"
             && order.CityId is { } city && city != Guid.Empty;
 

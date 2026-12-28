@@ -9,10 +9,10 @@ export const options = { vus: 2, iterations: 20, thresholds: writeThresholds(nam
 export function setup() {
   const session = __ENV.COURIER_SESSION;
   if (!session) throw new Error('COURIER_SESSION is required');
-  const cookie = `__Host-dokoon_session=${session}`;
+  const cookie = `__Host-loghmechi_session=${session}`;
   const response = http.get(baseUrl() + '/v1/c/auth/csrf', { headers: { Cookie: cookie } });
   if (!expectStatus(response, 200, 'courier csrf')) throw new Error('Courier CSRF request failed');
-  return { cookie: `${cookie}; dk_csrf=${response.cookies.dk_csrf[0].value}`, token: response.json('token') };
+  return { cookie: `${cookie}; lc_csrf=${response.cookies.lc_csrf[0].value}`, token: response.json('token') };
 }
 
 export default function ({ cookie, token }) {

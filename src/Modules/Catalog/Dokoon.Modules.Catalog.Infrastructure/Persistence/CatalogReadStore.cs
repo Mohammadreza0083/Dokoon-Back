@@ -56,8 +56,8 @@ public sealed class CatalogReadStore(CatalogDbContext db, IOptions<CatalogOption
         var priced = rows.Select(row => new FeeRow
         {
             Row = row,
-            Tiered = row.Restaurant.DefaultCourier == "dokoon"
-                || (row.Restaurant.OwnCourierUnavailableUntil > now && row.Restaurant.FallbackToDokoon),
+            Tiered = row.Restaurant.DefaultCourier == "loghmechi"
+                || (row.Restaurant.OwnCourierUnavailableUntil > now && row.Restaurant.FallbackToLoghmechi),
             Fee = open,
         });
         for (var index = 0; index < tiers.Count - 1; index++)

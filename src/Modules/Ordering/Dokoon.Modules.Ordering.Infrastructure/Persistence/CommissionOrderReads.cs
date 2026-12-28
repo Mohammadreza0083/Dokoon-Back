@@ -21,9 +21,9 @@ public sealed class CommissionOrderReads(OrderingDbContext db) : ICommissionOrde
                 // Basis points keep the multiplication in bigint; integer division floors.
                 group.Sum(order => (order.ItemsTotal + (order.CourierCommissionRate == null ? order.DeliveryFee : 0L))
                     * (long)(order.CommissionPercent * 100m) / 10_000L),
-                group.Sum(order => order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon
+                group.Sum(order => order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierLoghmechi
                     ? order.DeliveryFee : 0L),
-                group.Sum(order => order.CourierMode == Order.CourierDokoon || order.CourierCommissionRate == null
+                group.Sum(order => order.CourierMode == Order.CourierLoghmechi || order.CourierCommissionRate == null
                     ? 0L : order.DeliveryFee * (long)(order.CourierCommissionRate.Value * 100m) / 10_000L)))
             .ToArrayAsync(ct);
     }

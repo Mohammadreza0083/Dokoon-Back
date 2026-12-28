@@ -8,7 +8,7 @@ export const options = { vus: 1, iterations: 1, thresholds: writeThresholds('dis
 
 export function setup() {
   const session = __ENV.COURIER_SESSION;
-  if (!session) throw new Error('COURIER_SESSION is required (the __Host-dokoon_session value)');
+  if (!session) throw new Error('COURIER_SESSION is required (the __Host-loghmechi_session value)');
   const csrf = __ENV.CSRF_TOKEN;
   if (!csrf) throw new Error('CSRF_TOKEN is required (the X-CSRF-Token of the courier session)');
   const offerId = __ENV.OFFER_ID;
@@ -18,7 +18,7 @@ export function setup() {
 
 export default function (data) {
   const response = http.post(`${baseUrl()}/v1/c/offers/${data.offerId}/accept`, null, {
-    headers: { Cookie: `__Host-dokoon_session=${data.session}`, 'X-CSRF-Token': data.csrf },
+    headers: { Cookie: `__Host-loghmechi_session=${data.session}`, 'X-CSRF-Token': data.csrf },
     tags: { name: 'dispatchOfferAccept' },
   });
   expectStatus(response, 200, 'accept offer');

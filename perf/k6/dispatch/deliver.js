@@ -18,7 +18,7 @@ export function setup() {
 // Use an assigned order at handover and set CASH_COLLECTED for a cash order.
 export default function ({ session, csrf, orderId, cashCollected }) {
   const response = http.post(`${baseUrl()}/v1/c/orders/${orderId}/deliver`, JSON.stringify({ cashCollected }), {
-    headers: { Cookie: `__Host-dokoon_session=${session}`, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+    headers: { Cookie: `__Host-loghmechi_session=${session}`, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
     tags: { name: 'dispatchDeliver' },
   });
   expectStatus(response, 200, 'deliver order');

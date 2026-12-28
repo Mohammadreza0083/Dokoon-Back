@@ -58,7 +58,7 @@ public sealed class OrderFulfillmentTests
     public void Dokoon_handover_without_courier_is_COURIER_NOT_ASSIGNED()
     {
         var order = PreparingOrder(Order.Delivery);
-        order.MarkReady(Order.CourierDokoon, Advance()).IsSuccess.ShouldBeTrue();
+        order.MarkReady(Order.CourierLoghmechi, Advance()).IsSuccess.ShouldBeTrue();
 
         order.HandOver(Advance()).Error.Code.ShouldBe("COURIER_NOT_ASSIGNED");
 
@@ -88,7 +88,7 @@ public sealed class OrderFulfillmentTests
     {
         var order = PreparingOrder(Order.Delivery);
         order.AssignCourier(Ids.New(), "Test Courier", "09121234567", Advance()).IsSuccess.ShouldBeTrue();
-        order.MarkReady(Order.CourierDokoon, Advance()).IsSuccess.ShouldBeTrue();
+        order.MarkReady(Order.CourierLoghmechi, Advance()).IsSuccess.ShouldBeTrue();
         order.HandOver(Advance()).IsSuccess.ShouldBeTrue();
         order.Status.ShouldBe(OrderStatus.OnTheWay);
 
@@ -106,11 +106,11 @@ public sealed class OrderFulfillmentTests
         var dokoon = PreparingOrder(Order.Delivery);
         own.MarkReady(Order.CourierOwn, Advance()).IsSuccess.ShouldBeTrue();
         pickup.MarkReady(null, Advance()).IsSuccess.ShouldBeTrue();
-        dokoon.MarkReady(Order.CourierDokoon, Advance()).IsSuccess.ShouldBeTrue();
+        dokoon.MarkReady(Order.CourierLoghmechi, Advance()).IsSuccess.ShouldBeTrue();
 
         own.DeliveryFeeTo.ShouldBe("restaurant");
         pickup.DeliveryFeeTo.ShouldBeNull();
-        dokoon.DeliveryFeeTo.ShouldBe("dokoon");
+        dokoon.DeliveryFeeTo.ShouldBe("loghmechi");
     }
 
     private Order PreparingOrder(string fulfillment)

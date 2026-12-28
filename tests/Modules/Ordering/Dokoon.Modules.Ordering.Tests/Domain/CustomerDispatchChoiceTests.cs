@@ -70,7 +70,7 @@ public sealed class CustomerDispatchChoiceTests
         }
 
         order.Accept(20, 10, Now.AddMinutes(1)).IsSuccess.ShouldBeTrue();
-        order.MarkReady(Order.CourierDokoon, Now.AddMinutes(2)).IsSuccess.ShouldBeTrue();
+        order.MarkReady(Order.CourierLoghmechi, Now.AddMinutes(2)).IsSuccess.ShouldBeTrue();
         order.ClearDomainEvents();
         return order;
     }

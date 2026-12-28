@@ -120,7 +120,7 @@ internal static class RestaurantOrderEndpoints
             })
             .AcceptIdempotencyKey()
             .WithSummary("Mark a preparing order ready")
-            .WithDescription("The optional courier body picks who carries a delivery: dokoon (the platform) or own (the restaurant). Pickup never takes one; without a body the restaurant's defaultCourier setting decides.")
+            .WithDescription("The optional courier body picks who carries a delivery: loghmechi (the platform) or own (the restaurant). Pickup never takes one; without a body the restaurant's defaultCourier setting decides.")
             .Produces<RestaurantOrderActionDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

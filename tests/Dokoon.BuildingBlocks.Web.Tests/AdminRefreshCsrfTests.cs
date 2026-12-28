@@ -33,7 +33,7 @@ public sealed class AdminRefreshCsrfTests
             $"{SessionCookie.CsrfCookie}=antiforgery-fixture";
         if (browserToken is not null)
         {
-            cookies += $"; __Host-dokoon_admin_refresh_xsrf={browserToken}";
+            cookies += $"; __Host-loghmechi_admin_refresh_xsrf={browserToken}";
         }
 
         context.Request.Headers.Cookie = cookies;

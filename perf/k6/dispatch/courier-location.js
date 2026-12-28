@@ -13,15 +13,15 @@ const LAT = 35.712345;
 const LNG = 51.456789;
 
 // The courier app keeps its session in HttpOnly cookies, so a write also needs the CSRF token.
-// COURIER_SESSION is the __Host-dokoon_session value of a signed-in courier.
+// COURIER_SESSION is the __Host-loghmechi_session value of a signed-in courier.
 export function setup() {
   const session = __ENV.COURIER_SESSION;
-  if (!session) throw new Error('COURIER_SESSION is required (the __Host-dokoon_session value)');
-  const csrf = http.get(baseUrl() + '/v1/c/auth/csrf', { headers: { Cookie: `__Host-dokoon_session=${session}` } });
+  if (!session) throw new Error('COURIER_SESSION is required (the __Host-loghmechi_session value)');
+  const csrf = http.get(baseUrl() + '/v1/c/auth/csrf', { headers: { Cookie: `__Host-loghmechi_session=${session}` } });
   expectStatus(csrf, 200, 'courier csrf');
   const token = csrf.json('token');
-  const csrfCookie = csrf.cookies['dk_csrf'][0].value;
-  const cookie = `__Host-dokoon_session=${session}; dk_csrf=${csrfCookie}`;
+  const csrfCookie = csrf.cookies['lc_csrf'][0].value;
+  const cookie = `__Host-loghmechi_session=${session}; lc_csrf=${csrfCookie}`;
   // A location report needs an online courier (or an active job): make the run self-contained.
   const online = http.put(baseUrl() + '/v1/c/status', JSON.stringify({ online: true }), {
     headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': token },

@@ -45,7 +45,7 @@ public sealed class OrderStateMachineTests
         var order = OrderAt(OrderStatus.Preparing, Order.CourierOwn);
 
         order.CourierMode.ShouldBe(Order.CourierOwn);
-        order.MarkReady(Order.CourierDokoon, PlacedAt.AddMinutes(2)).IsSuccess.ShouldBeTrue();
+        order.MarkReady(Order.CourierLoghmechi, PlacedAt.AddMinutes(2)).IsSuccess.ShouldBeTrue();
         order.CourierMode.ShouldBe(Order.CourierOwn);
         order.DeliveryFeeTo.ShouldBe("restaurant");
     }

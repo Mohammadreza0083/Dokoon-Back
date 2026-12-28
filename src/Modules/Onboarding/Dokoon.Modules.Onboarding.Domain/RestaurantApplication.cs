@@ -179,9 +179,9 @@ public sealed class RestaurantApplication : AggregateRoot<Guid>
             fields["city"] = ["A city is required."];
         }
 
-        if (registration.DeliveryProvider is not (null or "DOKOON" or "RESTAURANT"))
+        if (registration.DeliveryProvider is not (null or "LOGHMECHI" or "RESTAURANT"))
         {
-            fields["deliveryProvider"] = ["Choose DOKOON or RESTAURANT."];
+            fields["deliveryProvider"] = ["Choose LOGHMECHI or RESTAURANT."];
         }
 
         if (registration.DeliveryProvider == "RESTAURANT")

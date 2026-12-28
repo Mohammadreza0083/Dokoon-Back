@@ -39,7 +39,7 @@ public sealed class PlaceOrderHandlerTests
         var command = Arrange();
         var evaluated = (await _checkout.EvaluateAsync(command.UserId, command.Draft, Ct)).Value;
         command = command with { Draft = command.Draft with { FulfillmentType = "DELIVERY", QuoteId = "old" } };
-        var current = evaluated.Quote with { DeliveryProvider = "DOKOON" };
+        var current = evaluated.Quote with { DeliveryProvider = "LOGHMECHI" };
         _checkout.EvaluateAsync(command.UserId, command.Draft, Ct).Returns(Result<EvaluatedCheckout>.Success(evaluated with { Quote = current }));
         var store = Substitute.For<ICheckoutQuoteStore>();
         store.FindAsync(command.UserId, "old", Ct)
@@ -53,7 +53,7 @@ public sealed class PlaceOrderHandlerTests
         result.Error.Code.ShouldBe("FULFILLMENT_CHANGED");
         var details = JsonSerializer.SerializeToElement(result.Error.Details, WebJson);
         var replacement = details.GetProperty("quote");
-        replacement.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        replacement.GetProperty("deliveryProvider").GetString().ShouldBe("LOGHMECHI");
         replacement.GetProperty("quoteId").GetString().ShouldBe("fresh");
         await _orders.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }

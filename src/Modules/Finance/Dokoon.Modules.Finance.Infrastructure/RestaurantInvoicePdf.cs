@@ -17,7 +17,7 @@ public sealed class RestaurantInvoicePdf : IRestaurantInvoiceWriter
         AddMoney("Cash sales", settlement.CashSales);
         AddMoney("Gross total", settlement.GrossTotal);
         AddMoney("Commission", settlement.CommissionAmount);
-        AddMoney("Loghme Chi courier fees", settlement.DokoonCourierFees);
+        AddMoney("Loghme Chi courier fees", settlement.LoghmechiCourierFees);
         AddMoney("Cash received by restaurant", settlement.CashReceivedByRestaurant);
         AddMoney("Adjustments", settlement.Adjustments);
         AddMoney("Debt carried in", settlement.DebtCarriedIn);

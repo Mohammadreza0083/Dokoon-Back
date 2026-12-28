@@ -14,7 +14,7 @@ export function setup() {
 // Use an assigned order at toRest or pickup.
 export default function ({ session, csrf, orderId }) {
   const response = http.post(`${baseUrl()}/v1/c/orders/${orderId}/stage`, JSON.stringify({ stage: 'pickup' }), {
-    headers: { Cookie: `__Host-dokoon_session=${session}`, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+    headers: { Cookie: `__Host-loghmechi_session=${session}`, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
     tags: { name: 'dispatchStage' },
   });
   expectStatus(response, 200, 'advance to pickup');

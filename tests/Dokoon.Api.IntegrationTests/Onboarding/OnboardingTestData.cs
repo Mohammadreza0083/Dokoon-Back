@@ -75,13 +75,13 @@ public sealed class OnboardingTestData(ApiStackFixture fx)
         using var session = await client.PostAsJsonAsync("/v1/c/auth/verify", new { phone, code = ApiStackFixture.Code }, ct);
         session.StatusCode.ShouldBe(HttpStatusCode.OK);
         var body = await session.Content.ReadFromJsonAsync<JsonElement>(ct);
-        var cookie = Cookie(session, "__Host-dokoon_session");
+        var cookie = Cookie(session, "__Host-loghmechi_session");
         client.DefaultRequestHeaders.Add("Cookie", cookie);
         using var csrf = await client.GetAsync("/v1/c/auth/csrf", ct);
         csrf.StatusCode.ShouldBe(HttpStatusCode.OK);
         var token = (await csrf.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("token").GetString();
         client.DefaultRequestHeaders.Remove("Cookie");
-        client.DefaultRequestHeaders.Add("Cookie", $"{cookie}; {Cookie(csrf, "dk_csrf")}");
+        client.DefaultRequestHeaders.Add("Cookie", $"{cookie}; {Cookie(csrf, "lc_csrf")}");
         client.DefaultRequestHeaders.Add("X-CSRF-Token", token);
         return (client, body);
     }

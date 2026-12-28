@@ -15,6 +15,6 @@ public sealed class OwnCourierAvailabilityPublisher(IRealtimeBus realtime) : IIn
             {
                 ownCourierAvailableToday = message.Available,
                 ownCourierUnavailableUntil = message.UnavailableUntil,
-                fallbackToDokoon = message.FallbackToDokoon,
+                fallbackToLoghmechi = message.FallbackToLoghmechi,
             }, WebJson)), ct).AsTask();
 }

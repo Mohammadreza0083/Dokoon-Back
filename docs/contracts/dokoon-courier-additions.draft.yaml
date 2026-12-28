@@ -156,7 +156,7 @@ components:
       type: object
       description: Period statistics use Tehran time. Weeks start on Saturday and months follow the Persian calendar. Money is in integer Toman.
       additionalProperties: false
-      required: [period, total, trips, hours, avg, balance, cashHeld, dokoonOwes, chart]
+      required: [period, total, trips, hours, avg, balance, cashHeld, loghmechiOwes, chart]
       properties:
         period: { type: string, enum: [today, week, month] }
         total: { type: integer, format: int64 }
@@ -173,7 +173,7 @@ components:
           type: integer
           format: int64
           description: Actual cash collected on unsettled deliveries, including fleet trips.
-        dokoonOwes:
+        loghmechiOwes:
           type: integer
           format: int64
           description: Unsettled independent earnings before cash offset.
@@ -230,4 +230,4 @@ components:
     courierSession:
       type: apiKey
       in: cookie
-      name: __Host-dokoon_session
+      name: __Host-loghmechi_session

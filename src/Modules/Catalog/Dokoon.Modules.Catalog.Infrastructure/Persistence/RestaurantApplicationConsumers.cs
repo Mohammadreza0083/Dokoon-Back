@@ -26,7 +26,7 @@ public sealed class RestaurantApplicationSubmittedConsumer(CatalogDbContext db, 
         var courier = integrationEvent.DeliveryProvider switch
         {
             "RESTAURANT" => "own",
-            "DOKOON" => "dokoon",
+            "LOGHMECHI" => "loghmechi",
             _ => null,
         };
 

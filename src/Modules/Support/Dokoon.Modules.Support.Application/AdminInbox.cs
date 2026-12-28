@@ -179,7 +179,7 @@ public sealed class ThreadHandler(IAdminCityScope scope, IAdminInbox inbox, ISup
         var pickup = order.Fulfillment == "pickup";
         return new(order.Number, payment.Status, pickup ? "PICKUP" : "DELIVERY", pickup ? null : order.CourierMode switch
         {
-            "dokoon" => "DOKOON",
+            "loghmechi" => "LOGHMECHI",
             "own" => "RESTAURANT",
             _ => null,
         }, order.CashOrder ? "cash" : "online", payment.PaymentStatus, payment.Total, order.RestaurantName);

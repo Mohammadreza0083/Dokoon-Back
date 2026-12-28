@@ -35,10 +35,10 @@ try {
   await page.waitForURL(`${origin}/`);
 
   const cookies = await context.cookies();
-  assert.ok(cookies.some(cookie => cookie.name === '__Host-dokoon_admin_session' && cookie.httpOnly));
-  assert.ok(cookies.some(cookie => cookie.name === 'dk_csrf' && !cookie.httpOnly));
+  assert.ok(cookies.some(cookie => cookie.name === '__Host-loghmechi_admin_session' && cookie.httpOnly));
+  assert.ok(cookies.some(cookie => cookie.name === 'lc_csrf' && !cookie.httpOnly));
   const request = (path, method = 'GET') => page.evaluate(async ({ path, method }) => {
-    const response = await fetch(`/api/v1/admin/${path}`, { method, headers: { 'X-Dokoon-Client': 'admin-web' } });
+    const response = await fetch(`/api/v1/admin/${path}`, { method, headers: { 'X-Loghmechi-Client': 'admin-web' } });
     return response.status;
   }, { path, method });
   assert.equal(await request('me'), 200, 'Current admin from session cookie');

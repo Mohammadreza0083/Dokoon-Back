@@ -22,10 +22,10 @@ public sealed record RestaurantProfileInput(string? Name, string? Address, doubl
 public sealed record RestaurantOpenInput(bool? Open);
 public sealed record RestaurantHourInput(int? Day, bool? Open, string? From, string? To);
 public sealed record RestaurantSettingsInput(bool? AllowCash, bool? AllowExtras, int? EtaMin, int? EtaMax,
-    string? DefaultCourier = null, string? DeliveryProvider = null, bool? FallbackToDokoon = null,
+    string? DefaultCourier = null, string? DeliveryProvider = null, bool? FallbackToLoghmechi = null,
     long? OwnCourierFee = null, double? OwnCourierRadiusKm = null)
 {
-    public string? RequestedCourier => DeliveryProvider switch { "DOKOON" => "dokoon", "RESTAURANT" => "own", _ => DefaultCourier };
+    public string? RequestedCourier => DeliveryProvider switch { "LOGHMECHI" => "loghmechi", "RESTAURANT" => "own", _ => DefaultCourier };
 }
 public sealed record RestaurantCourierAvailabilityInput(bool? Available);
 
@@ -37,7 +37,7 @@ public sealed record RestaurantOpenDto(bool Open);
 public sealed record RestaurantHourDto(int Day, bool Open, string? From, string? To);
 public sealed record RestaurantSettingsDto(bool AllowCash, bool AllowExtras, int EtaMin, int EtaMax, int AcceptTimeoutSec,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? DefaultCourier = null, string? DeliveryProvider = null, bool FallbackToDokoon = true,
+    string? DefaultCourier = null, string? DeliveryProvider = null, bool FallbackToLoghmechi = true,
     bool OwnCourierAvailableToday = true, DateTimeOffset? OwnCourierUnavailableUntil = null,
     long? OwnCourierFee = null, double? OwnCourierRadiusKm = null, OwnCourierLimits? OwnCourierLimits = null);
 
@@ -125,9 +125,9 @@ public sealed class SetRestaurantSettingsValidator : AbstractValidator<SetRestau
         RuleFor(q => q.Input.AllowExtras).NotNull();
         RuleFor(q => q.Input.EtaMin).NotNull();
         RuleFor(q => q.Input.EtaMax).NotNull();
-        RuleFor(q => q.Input.DefaultCourier).Must(courier => courier is null or "dokoon" or "own")
-            .WithMessage("defaultCourier must be dokoon or own.");
-        RuleFor(q => q.Input.DeliveryProvider).Must(provider => provider is null or "DOKOON" or "RESTAURANT");
+        RuleFor(q => q.Input.DefaultCourier).Must(courier => courier is null or "loghmechi" or "own")
+            .WithMessage("defaultCourier must be loghmechi or own.");
+        RuleFor(q => q.Input.DeliveryProvider).Must(provider => provider is null or "LOGHMECHI" or "RESTAURANT");
         RuleFor(q => q.Input.DefaultCourier).Must((command, courier) => courier is null || courier == command.Input.RequestedCourier)
             .WithMessage("The courier settings must agree.");
         RuleFor(q => q.Input.OwnCourierFee).NotNull().When(q => q.Input.DeliveryProvider == "RESTAURANT");
@@ -249,7 +249,7 @@ public sealed class PanelHandlers(
 
         var before = RestaurantDeliveryValues.From(restaurant);
         var updated = restaurant.UpdateSettings(input.AllowCash!.Value, input.AllowExtras!.Value, input.EtaMin!.Value,
-            input.EtaMax!.Value, input.RequestedCourier, input.FallbackToDokoon, input.OwnCourierFee, input.OwnCourierRadiusKm);
+            input.EtaMax!.Value, input.RequestedCourier, input.FallbackToLoghmechi, input.OwnCourierFee, input.OwnCourierRadiusKm);
         if (updated.IsFailure)
         {
             return updated.Error;
@@ -297,8 +297,8 @@ public sealed class PanelHandlers(
         var unavailableUntil = restaurant.OwnCourierUnavailableUntilAt(time ?? clock.GetUtcNow());
         var ownCourier = restaurant.DefaultCourier == "own";
         return new RestaurantSettingsDto(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax,
-            orderPolicy.AcceptTimeoutSec, restaurant.DefaultCourier, ownCourier ? "RESTAURANT" : "DOKOON",
-            restaurant.FallbackToDokoon, unavailableUntil is null, unavailableUntil,
+            orderPolicy.AcceptTimeoutSec, restaurant.DefaultCourier, ownCourier ? "RESTAURANT" : "LOGHMECHI",
+            restaurant.FallbackToLoghmechi, unavailableUntil is null, unavailableUntil,
             ownCourier ? restaurant.OwnCourierFee : null, ownCourier ? restaurant.OwnCourierRadiusKm : null, limits);
     }
 

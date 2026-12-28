@@ -73,8 +73,8 @@ public sealed class AdminOrderCommands(IAdminCityScope scopes, IAdminOrderStore 
 {
     private static readonly Error DispatchUnavailable = new("COURIER_ASSIGNMENT_UNAVAILABLE",
         "Manual courier assignment is unavailable.", ErrorKind.Conflict);
-    private static readonly Error NotDokoonOrder = new("NOT_DOKOON_ORDER",
-        "Only Dokoon delivery orders can be assigned here.", ErrorKind.Validation);
+    private static readonly Error NotLoghmechiOrder = new("NOT_LOGHMECHI_ORDER",
+        "Only Loghme Chi delivery orders can be assigned here.", ErrorKind.Validation);
 
     public async ValueTask<Result<AdminOrderDetail>> Handle(CancelAdminOrder request, CancellationToken cancellationToken)
     {
@@ -141,9 +141,9 @@ public sealed class AdminOrderCommands(IAdminCityScope scopes, IAdminOrderStore 
             return CommonErrors.NotFound;
         }
 
-        if (order.Fulfillment != Order.Delivery || order.CourierMode != Order.CourierDokoon)
+        if (order.Fulfillment != Order.Delivery || order.CourierMode != Order.CourierLoghmechi)
         {
-            return NotDokoonOrder;
+            return NotLoghmechiOrder;
         }
 
         var dispatcher = assignments.SingleOrDefault();

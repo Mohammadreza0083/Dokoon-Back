@@ -39,6 +39,9 @@ for name in customer restaurant courier admin; do
     exit 1
   fi
   [ -s "$target.tmp" ] || { echo "fetch-contracts: $name is empty" >&2; exit 1; }
+  # Owner decision 2026-12-29: the brand is Loghme Chi. The pinned frontend commits still carry the old wire
+  # names, so they are translated here; the expressions change nothing in a contract that is already renamed.
+  sed -i -E -f scripts/contract-names.sed "$target.tmp"
   mv "$target.tmp" "$target"
   echo "fetched $target"
 done

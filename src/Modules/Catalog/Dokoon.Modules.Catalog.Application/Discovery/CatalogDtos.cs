@@ -94,7 +94,7 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
             Fee = restaurant.EffectiveCourierAt(now) switch
             {
                 "own" => restaurant.OwnCourierFee ?? delivery.FeeFor(restaurant),
-                "dokoon" when distance is { } away => CourierFeeTier.FeeAt(tiers, away) ?? delivery.FeeFor(restaurant),
+                "loghmechi" when distance is { } away => CourierFeeTier.FeeAt(tiers, away) ?? delivery.FeeFor(restaurant),
                 _ => null,
             },
             DistanceKm = distance is { } km ? Math.Round(km, 1) : null,

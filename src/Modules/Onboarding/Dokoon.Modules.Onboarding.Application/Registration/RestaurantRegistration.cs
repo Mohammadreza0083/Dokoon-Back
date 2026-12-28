@@ -50,7 +50,7 @@ public sealed class SubmitRestaurantRegistrationValidator : AbstractValidator<Su
         RuleFor(x => x.Input.Lng).Must(lng => lng is >= -180 and <= 180);
         RuleFor(x => x.Input.Sheba).NotEmpty();
         RuleFor(x => x.Input.AcceptedTermsVersion).MaximumLength(IPartnerTerms.MaxVersionLength);
-        RuleFor(x => x.Input.DeliveryProvider).Must(provider => provider is null or "RESTAURANT" or "DOKOON");
+        RuleFor(x => x.Input.DeliveryProvider).Must(provider => provider is null or "RESTAURANT" or "LOGHMECHI");
         RuleFor(x => x.Input.OwnCourierFee).Must(fee => fee is >= 0)
             .When(x => x.Input.DeliveryProvider == "RESTAURANT");
         RuleFor(x => x.Input.OwnCourierRadiusKm).Must(radius => radius is > 0 && double.IsFinite(radius.Value))

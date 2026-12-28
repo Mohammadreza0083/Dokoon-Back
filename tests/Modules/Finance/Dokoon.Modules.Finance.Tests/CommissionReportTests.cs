@@ -35,13 +35,13 @@ public sealed class CommissionReportTests
         var orders = Substitute.For<ICommissionOrderReads>();
         var start = new DateTimeOffset(2026, 11, 30, 20, 30, 0, TimeSpan.Zero);
         orders.SummarizeAsync(city, null, start, start.AddDays(1), ct).Returns((IReadOnlyList<OrderCommission>)
-            [new OrderCommission("delivery", "dokoon", 1, 550_000, 66_000, 50_000)]);
+            [new OrderCommission("delivery", "loghmechi", 1, 550_000, 66_000, 50_000)]);
         var handler = new GetCommissionReportHandler(scopes, orders);
 
         var result = await handler.Handle(new GetCommissionReportQuery(actor, null, null,
             new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 1)), ct);
 
-        result.Value.Rows.Single().DeliveryProvider.ShouldBe("DOKOON");
+        result.Value.Rows.Single().DeliveryProvider.ShouldBe("LOGHMECHI");
         result.Value.Total.Commission.ShouldBe(66_000);
     }
 }

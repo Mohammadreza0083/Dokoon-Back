@@ -28,9 +28,26 @@
 
 متن‌هایی که عوض شدند: مقدار پیش‌فرض `brand` در تنظیمات عمومی ادمین (لقمه‌چی)، برچسب «پیک لقمه‌چی» در خروجی مالی، نام فایل PDF تسویه (`loghmechi-settlement-<id>.pdf`) و عنوان مستندات API.
 
-شناسه‌های فنی مثل هدر `X-Dokoon-Client`، مقدار `DOKOON` و نام کوکی‌ها در این PR عوض نشده‌اند. به تصمیم مالک (۲۰۲۶-۱۲-۲۹) آن‌ها هم به نام لقمه‌چی می‌روند، در PR بعدی و با فهرست کامل «قدیم ← جدید».
+### شناسه‌های فنی هم عوض شدند (ناسازگار با فرانت فعلی)
+
+نام قدیم دیگر پذیرفته نمی‌شود. فرانت و بک‌اند باید با هم منتشر شوند.
+
+| بخش | قدیم | جدید |
+|---|---|---|
+| هدر کلاینت | `X-Dokoon-Client` | `X-Loghmechi-Client` |
+| کوکی CSRF که JavaScript می‌خواند | `dk_csrf` | `lc_csrf` |
+| کوکی‌های نشست (HttpOnly) | `__Host-dokoon_*` | `__Host-loghmechi_*` |
+| `deliveryProvider`، `payer`، `fault` و فیلترهایشان | `DOKOON` | `LOGHMECHI` |
+| `defaultCourier` و `courier` در بدنهٔ `ready` | `dokoon` | `loghmechi` |
+| تنظیمات رستوران | `fallbackToDokoon` | `fallbackToLoghmechi` |
+| مالی | `dokoonCourierFee`، `dokoonCourierFees`، `dokoonDiscount`، `dokoonCost`، `dokoonOwes` | `loghmechiCourierFee`، `loghmechiCourierFees`، `loghmechiDiscount`، `loghmechiCost`، `loghmechiOwes` |
+| کد خطا | `NOT_DOKOON_ORDER` | `NOT_LOGHMECHI_ORDER` |
+
+بعد از انتشار، همهٔ کاربرها یک بار باید دوباره وارد شوند، چون نام کوکی نشست عوض شده است. مقدارهای ذخیره‌شده در دیتابیس با migration تبدیل می‌شوند.
+
+مسیر پیک کمکی هم وقتی ساخته شود `/r/orders/{id}/loghmechi-courier` و اکشن آن `request_loghmechi_courier` است.
 
 ## هنوز ساخته نشده
 
 - `POST /r/debt/payment`
-- `POST /r/orders/{id}/dokoon-courier/quote` و `POST /r/orders/{id}/dokoon-courier`
+- `POST /r/orders/{id}/loghmechi-courier/quote` و `POST /r/orders/{id}/loghmechi-courier`

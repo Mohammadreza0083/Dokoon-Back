@@ -97,7 +97,7 @@ public sealed class RestaurantDebtReader(IFrozenStatementStore statements, IRest
             var account = accounts.GetValueOrDefault(key) ??
                 new DebtAccount(order.RestaurantId, order.CityId, order.RestaurantName, 0, order.LastDeliveredAt, null);
             var amounts = RestaurantAmounts.Calculate(order.ItemsTotal, order.DeliveryFee, order.CustomerPays,
-                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier, order.CourierCommissionRate);
+                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.LoghmechiCourier, order.CourierCommissionRate);
             accounts[key] = account with
             {
                 Outstanding = account.Outstanding - amounts.Net * order.Count,

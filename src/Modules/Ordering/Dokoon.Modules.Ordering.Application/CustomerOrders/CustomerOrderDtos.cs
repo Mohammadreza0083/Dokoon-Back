@@ -69,7 +69,7 @@ public static class CustomerOrderMapping
 
     private static CustomerDispatchDto? Search(Order order, OrderDispatchSearch? dispatch)
     {
-        if (dispatch is null || order.Fulfillment != Order.Delivery || order.CourierMode != Order.CourierDokoon)
+        if (dispatch is null || order.Fulfillment != Order.Delivery || order.CourierMode != Order.CourierLoghmechi)
         {
             return null;
         }

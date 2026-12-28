@@ -203,7 +203,7 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
             etaMin = 25,
             etaMax = 40,
             deliveryProvider = "RESTAURANT",
-            fallbackToDokoon = false,
+            fallbackToLoghmechi = false,
             ownCourierFee = 25_000,
             ownCourierRadiusKm = 3,
         }, Ct));
@@ -212,7 +212,7 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
         toggle.Headers.Add("Idempotency-Key", Dokoon.SharedKernel.Ids.New().ToString("N"));
         var settings = await Ok(client.SendAsync(toggle, Ct));
         settings.GetProperty("deliveryProvider").GetString().ShouldBe("RESTAURANT");
-        settings.GetProperty("fallbackToDokoon").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("fallbackToLoghmechi").GetBoolean().ShouldBeFalse();
         settings.GetProperty("ownCourierAvailableToday").GetBoolean().ShouldBeFalse();
         settings.GetProperty("ownCourierUnavailableUntil").GetDateTimeOffset().ShouldNotBe(default);
         var saved = await Ok(client.GetAsync("/v1/r/settings", Ct));
@@ -350,7 +350,7 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
 
         var settings = await Ok(client.GetAsync("/v1/r/settings", Ct));
 
-        settings.GetProperty("defaultCourier").GetString().ShouldBe("dokoon");
+        settings.GetProperty("defaultCourier").GetString().ShouldBe("loghmechi");
     }
 
     [Fact]
@@ -380,7 +380,7 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await Code(response)).ShouldBe("VALIDATION_FAILED");
         var saved = await Ok(client.GetAsync("/v1/r/settings", Ct));
-        saved.GetProperty("defaultCourier").GetString().ShouldBe("dokoon");
+        saved.GetProperty("defaultCourier").GetString().ShouldBe("loghmechi");
     }
 
     [Fact]

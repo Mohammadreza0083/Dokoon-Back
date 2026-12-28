@@ -90,7 +90,7 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
                 var body = await OrderingTestData.JsonAsync(response, Ct);
                 body.GetProperty("method").GetString().ShouldBe("CARD");
                 body.GetProperty("amount").GetInt64().ShouldBe(30_000);
-                body.GetProperty("payer").GetString().ShouldBe("DOKOON");
+                body.GetProperty("payer").GetString().ShouldBe("LOGHMECHI");
             }
         }
 
@@ -121,7 +121,7 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
         detail.GetProperty("refundableAmount").GetInt64().ShouldBe(70_000);
         detail.GetProperty("canPartialRefund").GetBoolean().ShouldBeTrue();
         detail.GetProperty("actions").EnumerateArray().Select(value => value.GetString()).ShouldContain("REFUND");
-        detail.GetProperty("refunds")[0].GetProperty("payer").GetString().ShouldBe("DOKOON");
+        detail.GetProperty("refunds")[0].GetProperty("payer").GetString().ShouldBe("LOGHMECHI");
     }
 
     [Fact]
@@ -433,7 +433,7 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
     private static string PaymentRefund(Guid id) => $"/v1/admin/payments/{id}/refunds";
     private static string OrderRefund(Guid id) => $"/v1/admin/orders/{id}/refunds";
 
-    private object Form(long amount, string payer = "DOKOON", string reasonCode = "quality",
+    private object Form(long amount, string payer = "LOGHMECHI", string reasonCode = "quality",
         string reason = "Checked with the customer", string? password = null, string? ticketId = null)
         => new { amount, payer, reasonCode, reason, password = password ?? _password, ticketId };
 

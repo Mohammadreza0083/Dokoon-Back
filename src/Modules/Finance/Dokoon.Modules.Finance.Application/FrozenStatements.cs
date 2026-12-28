@@ -41,7 +41,7 @@ public sealed record FrozenStatementDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? OnlineSales,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashSales,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Commission,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? DokoonCourierFee,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? LoghmechiCourierFee,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashHeld,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? PreviousBalance,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Carried,
@@ -160,10 +160,10 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
 
             name = order.RestaurantName;
             var amount = RestaurantAmounts.Calculate(order.ItemsTotal, order.DeliveryFee, order.CustomerPays,
-                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier, order.CourierCommissionRate);
+                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.LoghmechiCourier, order.CourierCommissionRate);
             rows.Add(new FrozenOrder(order.OrderId, amount.GrossTotal, amount.Commission,
                 order.IsCash ? 0 : order.CustomerPays, order.IsCash ? order.CustomerPays : 0,
-                amount.DokoonCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate, amount.CourierCommission));
+                amount.LoghmechiCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate, amount.CourierCommission));
         }
 
         if (rows.Count == 0)

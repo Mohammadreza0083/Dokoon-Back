@@ -236,7 +236,7 @@ internal sealed class ActiveDeliveryTestData(ApiStackFixture fx)
             accept.StatusCode.ShouldBe(HttpStatusCode.OK);
             await GoOnlineAsync(courier, checkout, ct);
             using var ready = await checkout.Manager.PostAsJsonAsync(
-                $"/v1/r/orders/{order.Id}/ready", new { courier = "dokoon" }, ct);
+                $"/v1/r/orders/{order.Id}/ready", new { courier = "loghmechi" }, ct);
             ready.StatusCode.ShouldBe(HttpStatusCode.OK);
 
             var offer = await WaitForOfferAsync(courier, checkout.Restaurant.Name, TimeSpan.FromSeconds(5), ct);

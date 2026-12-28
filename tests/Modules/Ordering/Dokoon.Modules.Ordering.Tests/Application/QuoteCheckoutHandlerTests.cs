@@ -93,7 +93,7 @@ public sealed class QuoteCheckoutHandlerTests
     }
 
     [Theory]
-    [InlineData("dokoon", 7_000)]
+    [InlineData("loghmechi", 7_000)]
     [InlineData("own", 20_000)]
     public async Task Distance_tiers_replace_the_fee_of_a_dokoon_delivery_only(string courier, long fee)
     {

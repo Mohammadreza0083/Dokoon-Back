@@ -14,7 +14,7 @@ info:
     Audit records retain actor, target and outcome while excluding passwords, tokens,
     contact details and private request content.
     Browser session cookies are Secure, HttpOnly, SameSite=Strict and host-only.
-    For writes send the antiforgery token from dk_csrf as X-CSRF-Token.
+    For writes send the antiforgery token from lc_csrf as X-CSRF-Token.
     All monetary amounts are integer toman. Times use UTC.
 servers:
   - url: /v1
@@ -884,10 +884,10 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
 components:
   securitySchemes:
-    adminSession: { type: apiKey, in: cookie, name: __Host-dokoon_admin_session }
+    adminSession: { type: apiKey, in: cookie, name: __Host-loghmechi_admin_session }
     csrf: { type: apiKey, in: header, name: X-CSRF-Token }
   parameters:
-    AdminClient: { name: X-Dokoon-Client, in: header, required: true, schema: { type: string, const: admin-web } }
+    AdminClient: { name: X-Loghmechi-Client, in: header, required: true, schema: { type: string, const: admin-web } }
     Id: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     ZoneId: { name: zoneId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     Slug: { name: slug, in: path, required: true, schema: { type: string, enum: [about, terms, privacy] } }
