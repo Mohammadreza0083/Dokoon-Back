@@ -73,17 +73,30 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
     }
 }
 
+/// <remarks>
+/// Reads outside a transaction are not tracked. Otherwise an authorization check made earlier in the request would
+/// leave its copy in the change tracker, and the locked read inside the command would answer that stale copy.
+/// </remarks>
 public sealed class AdminUserRepository(IdentityDbContext db) : IAdminUserRepository
 {
     public async Task<AdminUser?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct)
         => db.Database.CurrentTransaction is null
-            ? await db.AdminUsers.SingleOrDefaultAsync(admin => admin.Phone == phone.Value, ct)
+            ? await db.AdminUsers.AsNoTracking().SingleOrDefaultAsync(admin => admin.Phone == phone.Value, ct)
             : (await db.AdminUsers.FromSql($"SELECT * FROM identity.admin_users WHERE phone = {phone.Value} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
 
     public async Task<AdminUser?> GetByIdAsync(Guid id, CancellationToken ct)
         => db.Database.CurrentTransaction is null
-            ? await db.AdminUsers.SingleOrDefaultAsync(admin => admin.Id == id, ct)
+            ? await db.AdminUsers.AsNoTracking().SingleOrDefaultAsync(admin => admin.Id == id, ct)
             : (await db.AdminUsers.FromSql($"SELECT * FROM identity.admin_users WHERE id = {id} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
+
+    public async Task<AdminUser?> GetByEmailAsync(string email, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(email);
+        var normalized = email.Trim().ToLowerInvariant();
+        return db.Database.CurrentTransaction is null
+            ? await db.AdminUsers.AsNoTracking().SingleOrDefaultAsync(admin => admin.Email == normalized, ct)
+            : (await db.AdminUsers.FromSql($"SELECT * FROM identity.admin_users WHERE email = {normalized} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
+    }
 
     public Task<bool> AnyAsync(CancellationToken ct) => db.AdminUsers.AnyAsync(ct);
 

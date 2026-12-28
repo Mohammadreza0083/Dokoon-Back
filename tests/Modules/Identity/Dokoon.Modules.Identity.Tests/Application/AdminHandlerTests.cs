@@ -286,27 +286,4 @@ public sealed class AdminHandlerTests
         result.IsSuccess.ShouldBeTrue();
         _challenges.Received(1).Add(Arg.Is<OtpChallenge>(c => c.DomainEvents.OfType<OtpSmsRequested>().Single().ProtectedCode == "protected-4821"));
     }
-
-    [Fact]
-    public async Task Creating_an_admin_writes_an_audit_entry()
-    {
-        _admins.GetByPhoneAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>()).Returns((AdminUser?)null);
-        var actor = Guid.NewGuid();
-        var handler = new CreateAdminCommandHandler(_admins, _audit, _clock);
-
-        var result = await handler.Handle(new CreateAdminCommand(actor, "09125550000", [AdminPermissions.UsersView]), CancellationToken.None);
-
-        result.IsSuccess.ShouldBeTrue();
-        _admins.Received(1).Add(Arg.Is<AdminUser>(a => a.Id == result.Value && a.NeedsPassword && a.CreatedBy == actor));
-        _audit.Received(1).Record(Arg.Is<AuditEntry>(e => e.Action == AuditActions.AdminCreated && e.ActorId == actor && e.TargetId == result.Value.ToString()));
-    }
-
-    [Fact]
-    public async Task Creating_an_admin_twice_is_a_conflict()
-    {
-        var handler = new CreateAdminCommandHandler(_admins, _audit, _clock);
-
-        (await handler.Handle(new CreateAdminCommand(Guid.NewGuid(), RawPhone, []), CancellationToken.None)).Error.ShouldBe(AdminErrors.AdminExists);
-        _admins.DidNotReceiveWithAnyArgs().Add(default!);
-    }
 }

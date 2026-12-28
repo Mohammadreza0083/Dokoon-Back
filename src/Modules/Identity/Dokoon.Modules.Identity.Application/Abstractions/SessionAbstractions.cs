@@ -27,7 +27,7 @@ public interface ISessionRepository
     void Add(Session session);
 
     /// <summary>Locks the row (FOR UPDATE) so two refreshes with the same token are serialized.</summary>
-    Task<Session?> GetByRefreshHashForUpdateAsync(string refreshTokenHash, CancellationToken ct);
+    Task<Session?> GetByRefreshHashForUpdateAsync(string refreshTokenHash, CancellationToken ct, bool lockAdmin = false);
 }
 
 /// <summary>

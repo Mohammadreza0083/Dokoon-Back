@@ -26,6 +26,7 @@ public sealed class IdentityModule : IModule
     {
         AuthEndpoints.Map(v1);
         AdminEndpoints.Map(v1);
+        AdminAccountEndpoints.Map(v1);
         AdminWebEndpoints.Map(v1);
         AdminAuditEndpoints.Map(v1);
     }

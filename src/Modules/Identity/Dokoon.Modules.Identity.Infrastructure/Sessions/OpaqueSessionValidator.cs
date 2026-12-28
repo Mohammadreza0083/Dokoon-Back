@@ -1,5 +1,6 @@
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Domain.Sessions;
 using Microsoft.Extensions.Logging;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Sessions;
@@ -21,9 +22,10 @@ public sealed partial class OpaqueSessionValidator(
 
         var hash = tokens.Hash(token);
         var now = clock.GetUtcNow();
+        var adminAudience = Audience.Admin.ToClaim();
 
         var cached = await TryCacheAsync(() => cache.GetAsync(hash, ct));
-        if (cached is not null && cached.AccessExpiresAt > now)
+        if (cached is not null && cached.AccessExpiresAt > now && cached.Audience != adminAudience)
         {
             return ToPrincipal(cached);
         }
@@ -36,7 +38,8 @@ public sealed partial class OpaqueSessionValidator(
 
         var remaining = session.AccessExpiresAt - now;
         var ttl = remaining < MaxCacheLifetime ? remaining : MaxCacheLifetime;
-        if (!session.TracksIdleTime && ttl > TimeSpan.Zero)
+        // Admin revocations commit with the account update; all admin sessions consult that committed state.
+        if (!session.TracksIdleTime && session.Audience != adminAudience && ttl > TimeSpan.Zero)
         {
             await TryCacheAsync(async () =>
             {

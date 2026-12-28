@@ -17,6 +17,12 @@ internal sealed class AdminUserConfiguration : IEntityTypeConfiguration<AdminUse
         builder.Property<List<string>>("_permissions").HasColumnName("permissions").HasColumnType("text[]").IsRequired();
         builder.Ignore(x => x.Permissions);
         builder.HasIndex(x => x.Phone).IsUnique();
+        builder.Property(x => x.PanelRole).HasMaxLength(8);
+        builder.Property(x => x.DisplayName).HasMaxLength(60);
+        builder.Property(x => x.Email).HasMaxLength(254);
+        builder.HasIndex(x => x.Email).IsUnique();
+        builder.ToTable(table => table.HasCheckConstraint("ck_admin_users_panel_role",
+            "(panel_role IS NULL AND panel_city_id IS NULL) OR (panel_role = 'super' AND panel_city_id IS NULL) OR (panel_role = 'city' AND panel_city_id IS NOT NULL)"));
     }
 }
 
