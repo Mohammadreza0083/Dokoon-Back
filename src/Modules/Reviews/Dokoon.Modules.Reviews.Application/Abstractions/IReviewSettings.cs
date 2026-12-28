@@ -2,5 +2,5 @@ namespace Dokoon.Modules.Reviews.Application.Abstractions;
 
 public interface IReviewSettings
 {
-    bool AutoApprove { get; }
+    Task<bool> AutoApproveAsync(CancellationToken ct);
 }

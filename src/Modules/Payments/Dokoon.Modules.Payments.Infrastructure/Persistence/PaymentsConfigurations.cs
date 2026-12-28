@@ -11,11 +11,16 @@ internal sealed class PaymentGatewaySettingConfiguration : IEntityTypeConfigurat
 {
     public void Configure(EntityTypeBuilder<PaymentGatewaySetting> builder)
     {
-        builder.ToTable("gateway_settings");
+        builder.ToTable("gateway_settings", table => table.HasCheckConstraint("ck_gateway_settings_state",
+            "(NOT is_default OR enabled) AND (archived_at IS NULL OR NOT enabled)"));
         builder.HasKey(setting => setting.Id);
         builder.Property(setting => setting.Id).ValueGeneratedNever();
         builder.Property(setting => setting.Kind).HasMaxLength(32);
+        builder.Property(setting => setting.DisplayName).HasMaxLength(40);
+        builder.Property(setting => setting.FeePercent).HasPrecision(5, 2);
+        builder.Property(setting => setting.TestedCredential).HasMaxLength(64);
         builder.HasIndex(setting => setting.Kind).IsUnique();
+        builder.HasIndex(setting => setting.IsDefault).IsUnique().HasFilter("is_default");
     }
 }
 
@@ -49,7 +54,7 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         builder.Property(refund => refund.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(refund => refund.BankReference).HasMaxLength(64);
         builder.Property(refund => refund.FailureReason).HasMaxLength(64);
-        builder.HasIndex(refund => refund.PaymentId).IsUnique();
+        builder.HasIndex(refund => new { refund.PaymentId, refund.Reason }).IsUnique();
         builder.HasOne<Payment>().WithMany().HasForeignKey(refund => refund.PaymentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(refund => new { refund.Status, refund.CreatedAt, refund.Id });
     }

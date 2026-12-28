@@ -24,6 +24,14 @@ public sealed class AppConfig : AggregateRoot<Guid>
     /// </summary>
     public static AppConfig Create(string minVersion, bool maintenance, IReadOnlyList<string> maps, string defaultMap, IReadOnlyDictionary<string, bool> features)
     {
+        var config = new AppConfig { Id = Ids.New() };
+        config.Update(minVersion, maintenance, maps, defaultMap, features);
+        return config;
+    }
+
+    public void Update(string minVersion, bool maintenance, IReadOnlyList<string> maps, string defaultMap,
+        IReadOnlyDictionary<string, bool> features)
+    {
         ArgumentNullException.ThrowIfNull(maps);
         ArgumentNullException.ThrowIfNull(features);
         if (!IsVersion(minVersion))
@@ -46,15 +54,11 @@ public sealed class AppConfig : AggregateRoot<Guid>
             throw new ArgumentException($"Feature names are 1..{MaxFeatureNameLength} characters.", nameof(features));
         }
 
-        return new AppConfig
-        {
-            Id = Ids.New(),
-            MinVersion = minVersion,
-            Maintenance = maintenance,
-            Maps = maps.ToList(),
-            DefaultMap = defaultMap,
-            Features = new Dictionary<string, bool>(features, StringComparer.Ordinal),
-        };
+        MinVersion = minVersion;
+        Maintenance = maintenance;
+        Maps = maps.ToList();
+        DefaultMap = defaultMap;
+        Features = new Dictionary<string, bool>(features, StringComparer.Ordinal);
     }
 
     public static bool IsVersion(string? value)

@@ -160,6 +160,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("description");
 
+                    b.Property<long>("FoodRatingRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("food_rating_revision");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -169,10 +173,6 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PendingPhotoUploadId")
                         .HasColumnType("uuid")
                         .HasColumnName("pending_photo_upload_id");
-
-                    b.Property<long>("FoodRatingRevision")
-                        .HasColumnType("bigint")
-                        .HasColumnName("food_rating_revision");
 
                     b.Property<string>("PhotoRejectReason")
                         .HasMaxLength(200)
@@ -184,6 +184,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("photo_status");
+
+                    b.Property<DateTimeOffset?>("PhotoSubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("photo_submitted_at");
 
                     b.Property<string>("PhotoUrl")
                         .HasColumnType("text")
@@ -204,6 +208,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<int>("ReviewCount")
                         .HasColumnType("integer")
                         .HasColumnName("review_count");
+
+                    b.Property<Guid?>("ReviewedPhotoUploadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_photo_upload_id");
 
                     b.Property<string>("SearchText")
                         .IsRequired()
@@ -297,6 +305,11 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("commission_percent");
 
+                    b.Property<decimal?>("CommissionRateOverride")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)")
+                        .HasColumnName("commission_rate_override");
+
                     b.Property<Guid?>("CoverUploadId")
                         .HasColumnType("uuid")
                         .HasColumnName("cover_upload_id");
@@ -308,6 +321,10 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<long?>("DebtCapOverride")
+                        .HasColumnType("bigint")
+                        .HasColumnName("debt_cap_override");
 
                     b.Property<string>("DefaultCourier")
                         .IsRequired()
@@ -332,6 +349,16 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<int>("EtaMin")
                         .HasColumnType("integer")
                         .HasColumnName("eta_min");
+
+                    b.Property<bool>("FallbackToDokoon")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("fallback_to_dokoon");
+
+                    b.Property<DateTimeOffset?>("ForcedClosedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("forced_closed_until");
 
                     b.Property<bool>("IsOpenSwitch")
                         .HasColumnType("boolean")
@@ -358,6 +385,18 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("name");
+
+                    b.Property<long?>("OwnCourierFee")
+                        .HasColumnType("bigint")
+                        .HasColumnName("own_courier_fee");
+
+                    b.Property<double?>("OwnCourierRadiusKm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("own_courier_radius_km");
+
+                    b.Property<DateTimeOffset?>("OwnCourierUnavailableUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("own_courier_unavailable_until");
 
                     b.Property<string>("Phone")
                         .HasMaxLength(32)
@@ -443,6 +482,34 @@ namespace Dokoon.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_restaurant_cuisines_cuisine_id");
 
                     b.ToTable("restaurant_cuisines", "catalog");
+                });
+
+            modelBuilder.Entity("Dokoon.Modules.Catalog.Infrastructure.Persistence.RestaurantDeliveryRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("AuditJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("audit_json");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("restaurant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_restaurant_delivery_revisions");
+
+                    b.HasIndex("RestaurantId", "At", "Id")
+                        .HasDatabaseName("ix_restaurant_delivery_revisions_restaurant_id_at_id");
+
+                    b.ToTable("restaurant_delivery_revisions", "catalog");
                 });
 
             modelBuilder.Entity("Dokoon.Modules.Catalog.Domain.Menu.Food", b =>

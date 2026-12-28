@@ -41,6 +41,11 @@ public sealed class RestaurantRegistrationTests(ApiStackFixture fx) : IClassFixt
         }
 
         var city = await _catalog.CityAsync(Ct);
+        using var stale = await client.PostAsJsonAsync(Route,
+            OnboardingTestData.Registration(city.Center.Lat, city.Center.Lng, acceptedTermsVersion: "stale"), Ct);
+        (await OnboardingTestData.JsonAsync(stale, HttpStatusCode.UnprocessableEntity, Ct)).GetProperty("code").GetString()
+            .ShouldBe("TERMS_NOT_ACCEPTED");
+
         var doc = await _data.DocTypeAsync(PartnerAudience.Restaurant, "business-license", true, DocTypeStage.Registration, Ct);
         var later = await _data.DocTypeAsync(PartnerAudience.Restaurant, "health-permit", true, DocTypeStage.Later, Ct);
         using var submit = await client.PostAsJsonAsync(Route, OnboardingTestData.Registration(city.Center.Lat, city.Center.Lng), Ct);
@@ -167,8 +172,9 @@ public sealed class RestaurantRegistrationTests(ApiStackFixture fx) : IClassFixt
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
     }
 
-    private static async Task SubmitAsync(HttpClient client, SeededCity city)
+    private async Task SubmitAsync(HttpClient client, SeededCity city)
     {
+        await _data.PublishFixtureTermsAsync(Ct);
         using var response = await client.PostAsJsonAsync(Route, OnboardingTestData.Registration(city.Center.Lat, city.Center.Lng), Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
     }
@@ -178,6 +184,7 @@ public sealed class RestaurantRegistrationTests(ApiStackFixture fx) : IClassFixt
     {
         var city = await _catalog.CityAsync(Ct);
         using var restaurant = await fx.SignedInAsync("restaurant");
+        await _data.PublishFixtureTermsAsync(Ct);
         using var submit = await restaurant.PostAsJsonAsync(Route, OnboardingTestData.Registration(city.Center.Lat, city.Center.Lng), Ct);
         await OnboardingTestData.JsonAsync(submit, HttpStatusCode.Created, Ct);
 
@@ -195,6 +202,8 @@ public sealed class RestaurantRegistrationTests(ApiStackFixture fx) : IClassFixt
                 await using var catalog = CatalogDbContext.Create(fx.AppConnection);
                 (await catalog.Restaurants.SingleAsync(row => row.Id == id, Ct)).Status.ShouldBe(RestaurantStatus.Pending);
                 body.GetProperty("shebaMasked").GetString().ShouldBe(OnboardingTestData.MaskedSheba);
+                body.GetProperty("termsAccepted").GetBoolean().ShouldBeTrue();
+                body.GetProperty("termsVersion").GetString().ShouldBe(OnboardingTestData.PartnerTermsVersion);
                 using var customer = await fx.SignedInAsync();
                 using var response = await customer.GetAsync($"/v1/restaurants/{id}", Ct);
                 response.StatusCode.ShouldBe(HttpStatusCode.NotFound);

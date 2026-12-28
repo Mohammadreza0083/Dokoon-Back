@@ -17,6 +17,7 @@ internal sealed class RestaurantApplicationConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.RejectReason).HasMaxLength(RestaurantApplication.RejectReasonMaxLength);
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
+        builder.HasIndex(x => x.CityId);
         builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
     }
 }
@@ -56,6 +57,7 @@ internal sealed class CourierConfiguration : IEntityTypeConfiguration<Courier>
         builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
         builder.HasIndex(x => x.UserId).IsUnique();
         builder.HasIndex(x => x.FleetId);
+        builder.HasIndex(x => x.CityId);
     }
 }
 
@@ -72,6 +74,7 @@ internal sealed class FleetConfiguration : IEntityTypeConfiguration<Fleet>
         builder.Property(x => x.Sheba).HasMaxLength(34);
         builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
+        builder.HasIndex(x => x.CityId);
     }
 }
 
@@ -85,6 +88,9 @@ internal sealed class ShebaChangeRequestConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.NewSheba).HasMaxLength(34).IsRequired();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.PreviousSheba).HasMaxLength(34);
+        builder.Property(x => x.DecisionReason).HasMaxLength(ShebaChangeRequest.ReasonMaxLength);
+        builder.HasIndex(x => new { x.Status, x.RequestedAt, x.Id });
         // One open request per partner: a second pending insert loses in the database too.
         builder.HasIndex(x => new { x.UserId, x.Kind }).IsUnique().HasFilter("status = 'Pending'");
     }

@@ -26,6 +26,9 @@ public sealed class AudiencePolicyTests
         claim.AllowedValues.ShouldBe([audience]);
     }
 
+    /// <summary>D-252: the partner terms are read before login; AnonymousAllowListTests pins the route as public.</summary>
+    private const string PublicPartnerTerms = "/v1/r/terms";
+
     [Fact]
     public void Every_partner_route_outside_auth_demands_its_audience_policy()
     {
@@ -37,6 +40,7 @@ public sealed class AudiencePolicyTests
             .Select(r => (Path: r.RoutePattern.RawText ?? string.Empty, Policies: r.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy).ToArray()))
             .Where(r => r.Path.StartsWith("/v1/r/", StringComparison.Ordinal) || r.Path.StartsWith("/v1/c/", StringComparison.Ordinal))
             .Where(r => !r.Path.StartsWith("/v1/r/auth/", StringComparison.Ordinal) && !r.Path.StartsWith("/v1/c/auth/", StringComparison.Ordinal))
+            .Where(r => r.Path != PublicPartnerTerms)
             .Where(r => !r.Policies.Contains(r.Path.StartsWith("/v1/r/", StringComparison.Ordinal) ? AuthorizationPolicies.Restaurant : AuthorizationPolicies.Courier))
             .Select(r => r.Path)
             .ToArray();

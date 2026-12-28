@@ -13,6 +13,7 @@ public sealed class OnboardingTestData(ApiStackFixture fx)
 {
     public const string ValidSheba = "IR890000000000000012344567";
     public const string MaskedSheba = "IR89 **** **** **** **** 4567";
+    public const string PartnerTermsVersion = "fixture-terms";
 
     public async Task<Guid> DocTypeAsync(PartnerAudience audience, string key, bool required, DocTypeStage stage, CancellationToken ct)
     {
@@ -23,8 +24,21 @@ public sealed class OnboardingTestData(ApiStackFixture fx)
         return type.Id;
     }
 
+    public async Task PublishFixtureTermsAsync(CancellationToken ct)
+    {
+        await using var content = ContentDbContext.Create(fx.AppConnection);
+        if (!await content.Pages.AnyAsync(page => page.Key == ContentKey.PartnerTerms, ct))
+        {
+            var terms = ContentPage.Draft(ContentKey.PartnerTerms, "Restaurant partner terms", "Partner terms for tests.", PartnerTermsVersion);
+            terms.Publish(TimeProvider.System.GetUtcNow());
+            content.Pages.Add(terms);
+            await content.SaveChangesAsync(ct);
+        }
+    }
+
     public async Task<(HttpClient Client, JsonElement Body)> RestaurantSignInAsync(string phone, CancellationToken ct)
     {
+        await PublishFixtureTermsAsync(ct);
         var client = fx.Api.Client();
         using var requested = await client.PostAsJsonAsync("/v1/r/auth/otp/request", new { phone }, ct);
         requested.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -100,8 +114,9 @@ public sealed class OnboardingTestData(ApiStackFixture fx)
         return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
     }
 
-    public static object Registration(double lat, double lng, string sheba = ValidSheba, object[]? docs = null)
-        => new { name = "Test Kitchen", address = "12 Test Street", lat, lng, sheba, allowCash = true, docs = docs ?? [] };
+    public static object Registration(double lat, double lng, string sheba = ValidSheba, object[]? docs = null,
+        string? acceptedTermsVersion = PartnerTermsVersion)
+        => new { name = "Test Kitchen", address = "12 Test Street", lat, lng, sheba, allowCash = true, docs = docs ?? [], acceptedTermsVersion };
 
     public static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode status, CancellationToken ct)
     {

@@ -18,5 +18,9 @@ public sealed class MediaModule : IModule
         => services.AddMediaInfrastructure(configuration);
 
     /// <inheritdoc />
-    public void MapEndpoints(IEndpointRouteBuilder v1) => MediaEndpoints.Map(v1);
+    public void MapEndpoints(IEndpointRouteBuilder v1)
+    {
+        MediaEndpoints.Map(v1);
+        AdminBannerImageEndpoint.Map(v1);
+    }
 }

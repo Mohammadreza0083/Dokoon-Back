@@ -23,10 +23,12 @@ internal sealed class DeliveryJobConfiguration : IEntityTypeConfiguration<Delive
         builder.Property(job => job.Status).HasConversion<DispatchEnumConverter<JobStatus>>().HasMaxLength(32);
         builder.Property(job => job.Stage).HasConversion<DispatchEnumConverter<DeliveryStage>>().HasMaxLength(32);
         builder.Property(job => job.OrderStatus).HasMaxLength(32);
+        builder.Property(job => job.CustomerChoice).HasMaxLength(16);
         builder.HasIndex(job => job.OrderId).IsUnique();
         builder.HasIndex(job => job.CourierUserId)
             .HasDatabaseName("ux_jobs_active_courier").IsUnique().HasFilter("status = 'assigned'");
         builder.HasIndex(job => new { job.Status, job.OpenedAt });
+        builder.HasIndex(job => new { job.CourierUserId, job.DeliveredAt }).HasFilter("status = 'delivered'");
     }
 }
 
@@ -39,7 +41,7 @@ internal sealed class DeliveryOfferConfiguration : IEntityTypeConfiguration<Deli
         builder.Property(offer => offer.Id).ValueGeneratedNever();
         builder.Property(offer => offer.Status).HasConversion<DispatchEnumConverter<OfferStatus>>().HasMaxLength(32);
         builder.HasOne(offer => offer.Job).WithMany(job => job.Offers).HasForeignKey(offer => offer.JobId);
-        builder.HasIndex(offer => new { offer.JobId, offer.CourierUserId }).IsUnique();
+        builder.HasIndex(offer => new { offer.JobId, offer.CourierUserId, offer.Wave }).IsUnique();
         builder.HasIndex(offer => new { offer.CourierUserId, offer.Status, offer.ExpiresAt });
     }
 }

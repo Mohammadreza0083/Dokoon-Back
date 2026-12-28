@@ -37,6 +37,26 @@ public sealed class QuoteCheckoutHandlerTests
         await _promo.DidNotReceiveWithAnyArgs().EvaluateAsync(default, Arg.Any<PromoContext>(), Ct);
     }
 
+    [Fact]
+    public async Task Delivery_becomes_unavailable_but_pickup_stays_in_the_quote()
+    {
+        var query = Arrange();
+        var restaurant = await _catalog.GetForCheckoutAsync(query.Draft.RestaurantId, Ct);
+        _catalog.GetForCheckoutAsync(query.Draft.RestaurantId, Ct)
+            .Returns(restaurant! with { DeliveryAvailable = false, DefaultCourier = "own" });
+        query = query with { Draft = query.Draft with { FulfillmentType = "DELIVERY" } };
+
+        var result = (await HandleAsync(query)).Value.ToDto();
+
+        var delivery = result.FulfillmentOptions.Single(option => option.FulfillmentType == "DELIVERY");
+        delivery.Available.ShouldBeFalse();
+        delivery.UnavailableCode.ShouldBe("DELIVERY_UNAVAILABLE");
+        var pickup = result.FulfillmentOptions.Single(option => option.FulfillmentType == "PICKUP");
+        pickup.Available.ShouldBeTrue();
+        pickup.DeliveryFee.ShouldBe(0);
+        pickup.Total.ShouldBe(100_000);
+    }
+
     [Theory]
     [InlineData("Sara", "09121234567", true)]
     [InlineData("Sara", "\u06F0\u06F9\u06F1\u06F2\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7", true)]
@@ -70,6 +90,19 @@ public sealed class QuoteCheckoutHandlerTests
         quote.Cart.Lines.Single().UnitPrice.ShouldBe(100_000L);
         quote.Cart.ItemsTotal.ShouldBe(100_000L);
         quote.Cart.Total.ShouldBe(120_000L);
+    }
+
+    [Theory]
+    [InlineData("dokoon", 7_000)]
+    [InlineData("own", 20_000)]
+    public async Task Distance_tiers_replace_the_fee_of_a_dokoon_delivery_only(string courier, long fee)
+    {
+        var query = Arrange();
+        var restaurant = await _catalog.GetForCheckoutAsync(query.Draft.RestaurantId, Ct);
+        _catalog.GetForCheckoutAsync(query.Draft.RestaurantId, Ct)
+            .Returns(restaurant! with { DefaultCourier = courier, CourierFeeTiers = [new(1, 7_000), new(null, 9_000)] });
+
+        (await HandleAsync(query)).Value.Cart.DeliveryFee.ShouldBe(fee);
     }
 
     [Fact]

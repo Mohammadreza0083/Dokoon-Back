@@ -95,6 +95,10 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("CityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("city_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -158,6 +162,9 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_couriers");
 
+                    b.HasIndex("CityId")
+                        .HasDatabaseName("ix_couriers_city_id");
+
                     b.HasIndex("FleetId")
                         .HasDatabaseName("ix_couriers_fleet_id");
 
@@ -173,6 +180,10 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("CityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("city_id");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -213,6 +224,9 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_fleets");
+
+                    b.HasIndex("CityId")
+                        .HasDatabaseName("ix_fleets_city_id");
 
                     b.HasIndex("ManagerUserId")
                         .IsUnique()
@@ -354,6 +368,9 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_restaurant_applications");
 
+                    b.HasIndex("CityId")
+                        .HasDatabaseName("ix_restaurant_applications_city_id");
+
                     b.HasIndex("ManagerUserId")
                         .IsUnique()
                         .HasDatabaseName("ix_restaurant_applications_manager_user_id");
@@ -371,6 +388,15 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("decided_at");
 
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("decision_reason");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -382,6 +408,11 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasMaxLength(34)
                         .HasColumnType("character varying(34)")
                         .HasColumnName("new_sheba");
+
+                    b.Property<string>("PreviousSheba")
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)")
+                        .HasColumnName("previous_sheba");
 
                     b.Property<DateTimeOffset>("RequestedAt")
                         .HasColumnType("timestamp with time zone")
@@ -404,6 +435,9 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_sheba_change_requests_user_id_kind")
                         .HasFilter("status = 'Pending'");
+
+                    b.HasIndex("Status", "RequestedAt", "Id")
+                        .HasDatabaseName("ix_sheba_change_requests_status_requested_at_id");
 
                     b.ToTable("sheba_change_requests", "onboarding");
                 });

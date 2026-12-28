@@ -17,3 +17,5 @@ smoke روی stack محلی:
 ```bash
 docker run --rm --network dokoon_default -e BASE_URL=http://api:8080 -v "$PWD/perf/k6:/k6:ro" -w /k6 grafana/k6:1.8.3 run smoke/health.js
 ```
+
+سناریوهای مالی رستوران در مسیر `finance/` با `RESTAURANT_ACCESS_TOKEN` یا `RESTAURANT_PHONE` و `OTP_DEV_CODE` اجرا می‌شوند. سناریوهای جزئیات و PDF می‌توانند `SETTLEMENT_ID` را از محیط بگیرند. در نبود آن، اولین تسویه از فهرست همان رستوران انتخاب می‌شود و دادهٔ تست باید سفارش تحویل‌شده داشته باشد.

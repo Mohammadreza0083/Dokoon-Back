@@ -104,9 +104,28 @@ namespace Dokoon.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
+
+                    b.Property<Guid?>("PanelCityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("panel_city_id");
+
+                    b.Property<string>("PanelRole")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("panel_role");
 
                     b.Property<DateTimeOffset?>("PasswordChangedAt")
                         .HasColumnType("timestamp with time zone")
@@ -131,11 +150,18 @@ namespace Dokoon.Modules.Identity.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_admin_users");
 
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_admin_users_email");
+
                     b.HasIndex("Phone")
                         .IsUnique()
                         .HasDatabaseName("ix_admin_users_phone");
 
-                    b.ToTable("admin_users", "identity");
+                    b.ToTable("admin_users", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_admin_users_panel_role", "(panel_role IS NULL AND panel_city_id IS NULL) OR (panel_role = 'super' AND panel_city_id IS NULL) OR (panel_role = 'city' AND panel_city_id IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Dokoon.Modules.Identity.Domain.Admins.AuditEntry", b =>

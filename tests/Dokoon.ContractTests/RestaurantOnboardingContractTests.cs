@@ -16,6 +16,7 @@ public sealed class RestaurantOnboardingContractTests(ApiStackFixture fx) : ICla
     public async Task Registration_returns_the_inline_pending_response()
     {
         var city = await new CatalogTestData(fx).CityAsync(Ct);
+        await new OnboardingTestData(fx).PublishFixtureTermsAsync(Ct);
         using var client = await fx.SignedInAsync("restaurant");
         using var response = await client.PostAsJsonAsync("/v1/r/registration", OnboardingTestData.Registration(city.Center.Lat, city.Center.Lng), Ct);
         var body = await OnboardingTestData.JsonAsync(response, HttpStatusCode.Created, Ct);

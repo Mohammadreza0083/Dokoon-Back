@@ -23,5 +23,6 @@ public sealed class CustomersModule : IModule
         ProfileEndpoints.Map(v1);
         AddressEndpoints.Map(v1);
         FavoriteEndpoints.Map(v1);
+        AdminCustomerEndpoints.Map(v1);
     }
 }

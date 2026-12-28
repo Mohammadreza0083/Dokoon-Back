@@ -27,16 +27,20 @@ public sealed class AdminValidatorTests
             .IsValid.ShouldBeFalse();
 
     [Fact]
-    public void Unknown_permission_names_are_refused_up_front()
-        => new CreateAdminCommandValidator()
-            .Validate(new CreateAdminCommand(Guid.NewGuid(), "09121110000", ["everything"]))
-            .IsValid.ShouldBeFalse();
+    public void Unknown_role_names_are_refused_up_front()
+        => new CreateAdminCommandValidator().Validate(Create() with { Role = "everything" }).IsValid.ShouldBeFalse();
 
     [Fact]
-    public void Known_permissions_pass()
-        => new CreateAdminCommandValidator()
-            .Validate(new CreateAdminCommand(Guid.NewGuid(), "09121110000", [.. AdminPermissions.All]))
-            .IsValid.ShouldBeTrue();
+    public void Known_roles_with_a_matching_city_pass()
+    {
+        new CreateAdminCommandValidator().Validate(Create()).IsValid.ShouldBeTrue();
+        new CreateAdminCommandValidator().Validate(Create() with { Role = "city", CityId = Guid.NewGuid() }).IsValid.ShouldBeTrue();
+        new CreateAdminCommandValidator().Validate(Create() with { Role = "city" }).IsValid.ShouldBeFalse();
+        new CreateAdminCommandValidator().Validate(Create() with { CityId = Guid.NewGuid() }).IsValid.ShouldBeFalse();
+    }
+
+    private static CreateAdminCommand Create()
+        => new(Guid.NewGuid(), "Operator", "09121110000", "operator@example.test", "super", null, "A long enough reason", "secret-value-1", "");
 
     [Fact]
     public void Sign_in_needs_a_code()
@@ -47,6 +51,8 @@ public sealed class AdminValidatorTests
     {
         new AdminSignInCommand("09121110000", "4821", "secret-value-1", null).ToString().ShouldNotContain("secret-value-1");
         new AdminSignInCommand("09121110000", "4821", "secret-value-1", null).ToString().ShouldNotContain("09121110000");
+        Create().ToString().ShouldNotContain("secret-value-1");
+        Create().ToString().ShouldNotContain("09121110000");
         new SetAdminPasswordCommand("tok-123", "secret-value-1", null).ToString().ShouldNotContain("tok-123");
         new ChangeAdminPasswordCommand(Guid.NewGuid(), Guid.NewGuid(), "4821", "secret-value-1", "secret-value-2").ToString().ShouldNotContain("secret-value");
     }
@@ -54,7 +60,7 @@ public sealed class AdminValidatorTests
     [Fact]
     public void Create_admin_requires_admins_manage_and_change_password_any_admin()
     {
-        new CreateAdminCommand(Guid.NewGuid(), "x", []).Permission.ShouldBe(AdminPermissions.AdminsManage);
+        Create().Permission.ShouldBe(AdminPermissions.AdminsManage);
         new ChangeAdminPasswordCommand(Guid.NewGuid(), Guid.NewGuid(), "", "", "").Permission.ShouldBeNull();
     }
 }

@@ -101,6 +101,10 @@ namespace Dokoon.Modules.Geo.Infrastructure.Persistence.Migrations
                         .HasColumnType("geometry(Point,4326)")
                         .HasColumnName("center");
 
+                    b.Property<double?>("DeliveryRadiusKm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("delivery_radius_km");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
@@ -111,9 +115,18 @@ namespace Dokoon.Modules.Geo.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OperatingHours")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("operating_hours");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
+
+                    b.Property<string>("SupportPhone")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("support_phone");
 
                     b.HasKey("Id")
                         .HasName("pk_cities");

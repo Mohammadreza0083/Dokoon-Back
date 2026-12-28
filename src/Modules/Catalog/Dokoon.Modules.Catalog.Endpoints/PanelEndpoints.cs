@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.OpenApi;
 using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
@@ -32,6 +33,7 @@ internal sealed class ManagedRestaurantAuthorization(IManagedRestaurants restaur
 
 internal static class PanelEndpoints
 {
+    private sealed record AcceptTermsBody(string? Version);
     public static RouteGroupBuilder PanelGroup(IEndpointRouteBuilder v1)
         => v1.MapGroup("/r").WithTags("restaurant")
             .RequireAuthorization(AuthorizationPolicies.Restaurant, ManagedRestaurantRequirement.Policy)
@@ -40,6 +42,14 @@ internal static class PanelEndpoints
     public static void Map(IEndpointRouteBuilder v1)
     {
         var panel = PanelGroup(v1);
+        panel.MapPost("/terms/accept", async (AcceptTermsBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+            => (await sender.Send(new AcceptPanelTermsCommand(AccessClaims.UserIdOf(user), body.Version ?? string.Empty), ct))
+                .ToHttpResult(TypedResults.Ok))
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithSummary("Accept the current restaurant partner terms")
+            .Produces<RestaurantProfileDto>()
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429);
+
         panel.MapGet("/me", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetPanelProfileQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Read the manager's restaurant profile").Produces<RestaurantProfileDto>().WithStandardErrors();
@@ -68,9 +78,18 @@ internal static class PanelEndpoints
                 => (await sender.Send(new GetRestaurantSettingsQuery(AccessClaims.UserIdOf(user)), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Read the restaurant's order preferences").Produces<RestaurantSettingsDto>().WithStandardErrors();
 
-        panel.MapPut("/settings", async (RestaurantSettingsInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
-                => (await sender.Send(new SetRestaurantSettingsCommand(AccessClaims.UserIdOf(user), body), ct)).ToHttpResult(TypedResults.Ok))
+        panel.MapPut("/settings", async (RestaurantSettingsInput body, HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(new SetRestaurantSettingsCommand(AccessClaims.UserIdOf(http.User), body,
+                    http.Connection.RemoteIpAddress?.ToString()), ct)).ToHttpResult(TypedResults.Ok))
             .WithSummary("Update cash, extras and preparation settings").Produces<RestaurantSettingsDto>().WithStandardErrors()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        panel.MapPut("/courier-availability", async (RestaurantCourierAvailabilityInput body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new SetRestaurantCourierAvailabilityCommand(AccessClaims.UserIdOf(user), body), ct)).ToHttpResult(TypedResults.Ok))
+            .RequireIdempotencyKey()
+            .WithSummary("Set own courier availability until the next Tehran midnight")
+            .Produces<RestaurantSettingsDto>().WithStandardErrors()
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
     }
 }

@@ -66,7 +66,9 @@ public static class DependencyInjection
             ContentDbContext.SchemaName,
             typeof(ContentDbContext).Assembly));
         services.AddKeyedScoped<IUnitOfWork>(ModuleKey, (sp, _) => new EfUnitOfWork<ContentDbContext>(sp.GetRequiredService<ContentDbContext>()));
-        services.AddScoped<IContentReadStore, ContentReadStore>();
+        services.AddScoped<ContentReadStore>();
+        services.AddScoped<IContentReadStore>(sp => sp.GetRequiredService<ContentReadStore>());
+        services.AddScoped<IPartnerTerms>(sp => sp.GetRequiredService<ContentReadStore>());
         services.AddScoped<Dokoon.Modules.Content.Contracts.IPartnerDocTypes, PartnerDocTypes>();
         services.AddScoped<IRejectReasons>(sp => (IRejectReasons)sp.GetRequiredService<IContentReadStore>());
 

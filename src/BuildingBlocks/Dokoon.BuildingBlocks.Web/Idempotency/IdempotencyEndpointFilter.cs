@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Dokoon.BuildingBlocks.Application.Idempotency;
+using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -18,7 +20,8 @@ namespace Dokoon.BuildingBlocks.Web.Idempotency;
 /// return another caller's response.
 /// </summary>
 public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, bool required,
-    Func<EndpointFilterInvocationContext, ValueTask<object?>>? replaySuccess = null) : IEndpointFilter
+    Func<EndpointFilterInvocationContext, ValueTask<object?>>? replaySuccess = null,
+    Func<EndpointFilterInvocationContext, ValueTask<Result<string>>>? authorize = null) : IEndpointFilter
 {
     public const string HeaderName = "Idempotency-Key";
     public const string ReplayedHeaderName = "Idempotent-Replayed";
@@ -43,7 +46,19 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
         }
 
         var scope = $"{http.User.FindFirstValue(ClaimTypes.NameIdentifier)}:{RouteTemplate(http)}";
-        var requestHash = await RequestHashAsync(http);
+        string? authorizationScope = null;
+        if (authorize is not null)
+        {
+            var access = await authorize(context);
+            if (access.IsFailure)
+            {
+                return access.Error.ToProblem();
+            }
+
+            authorizationScope = access.Value;
+        }
+
+        var requestHash = await RequestHashAsync(http, authorizationScope);
         var begin = await store.BeginAsync(scope, key, requestHash, http.RequestAborted);
         switch (begin)
         {
@@ -128,12 +143,17 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
     private static bool IsStorable(int status)
         => status is >= 200 and < 300 || status is StatusCodes.Status409Conflict or StatusCodes.Status422UnprocessableEntity;
 
-    private static async Task<string> RequestHashAsync(HttpContext http)
+    private static async Task<string> RequestHashAsync(HttpContext http, string? authorizationScope)
     {
         var request = http.Request;
         request.EnableBuffering();
         // The binder may already have read the body; the buffer keeps the bytes so rewind first.
         request.Body.Position = 0;
+        if (request.HasFormContentType && request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return await HashMultipartAsync(http, authorizationScope);
+        }
+
         string body;
         using (var reader = new StreamReader(request.Body, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true))
         {
@@ -142,7 +162,35 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
 
         request.Body.Position = 0;
         var raw = $"{request.Method}\n{request.Path.Value}\n{body}";
+        if (authorizationScope is not null)
+        {
+            raw = $"{authorizationScope}\n{raw}";
+        }
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+    }
+
+    private static async Task<string> HashMultipartAsync(HttpContext http, string? authorizationScope)
+    {
+        var request = http.Request;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var prefix = $"multipart\n{authorizationScope}\n{request.Method}\n{request.Path.Value}\n{request.ContentType}\n";
+        hash.AppendData(Encoding.UTF8.GetBytes(prefix));
+        var buffer = new byte[81_920];
+        try
+        {
+            int read;
+            while ((read = await request.Body.ReadAsync(buffer, http.RequestAborted)) > 0)
+            {
+                hash.AppendData(buffer.AsSpan(0, read));
+            }
+
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+        finally
+        {
+            request.Body.Position = 0;
+        }
     }
 
     private static JsonSerializerOptions SerializerOptions(HttpContext http)
@@ -163,6 +211,11 @@ public static class IdempotencyEndpointExtensions
 {
     public static RouteHandlerBuilder RequireIdempotencyKey(this RouteHandlerBuilder endpoint)
         => AddFilter(endpoint, required: true);
+
+    /// <summary>Reauthorizes access to the target and binds replay to the current data scope.</summary>
+    public static RouteHandlerBuilder RequireIdempotencyKey(this RouteHandlerBuilder endpoint,
+        Func<EndpointFilterInvocationContext, ValueTask<Result<string>>> authorize)
+        => AddFilter(endpoint, required: true, authorize: authorize);
 
     public static RouteHandlerBuilder AcceptIdempotencyKey(this RouteHandlerBuilder endpoint)
         => AddFilter(endpoint, required: false);
@@ -192,13 +245,14 @@ public static class IdempotencyEndpointExtensions
         });
 
     private static RouteHandlerBuilder AddFilter(RouteHandlerBuilder endpoint, bool required,
-        Func<EndpointFilterInvocationContext, ValueTask<object?>>? replaySuccess = null)
+        Func<EndpointFilterInvocationContext, ValueTask<object?>>? replaySuccess = null,
+        Func<EndpointFilterInvocationContext, ValueTask<Result<string>>>? authorize = null)
     {
         BufferBody(endpoint);
         return endpoint.AddEndpointFilterFactory((_, next) => invocation =>
         {
             var store = invocation.HttpContext.RequestServices.GetRequiredService<IIdempotencyStore>();
-            return new IdempotencyEndpointFilter(store, required, replaySuccess).InvokeAsync(invocation, next);
+            return new IdempotencyEndpointFilter(store, required, replaySuccess, authorize).InvokeAsync(invocation, next);
         });
     }
 }

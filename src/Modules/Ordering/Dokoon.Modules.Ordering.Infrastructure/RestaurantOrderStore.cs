@@ -100,9 +100,8 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
-        // The body wins; otherwise the restaurant's panel setting decides who carries a delivery.
-        // Pickup has no courier at all, so no default is resolved for it.
-        if (courier is null && owned.Value.Fulfillment != Order.Pickup
+        // Resolve the restaurant default only for legacy delivery rows. New orders carry their placement snapshot.
+        if (courier is null && owned.Value.Fulfillment != Order.Pickup && owned.Value.CourierMode is null
             && await catalog.GetForCheckoutAsync(restaurantId, ct) is { } restaurant)
         {
             courier = restaurant.DefaultCourier;
@@ -133,7 +132,7 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
-        var delivered = owned.Value.DeliverByRestaurant(cashCollected is not null, at);
+        var delivered = owned.Value.DeliverByRestaurant(cashCollected, at);
         return delivered.IsFailure ? delivered.Error : owned.Value;
     }
 

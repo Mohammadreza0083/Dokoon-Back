@@ -6,6 +6,7 @@ using Dokoon.Api.IntegrationTests.Ordering;
 using Dokoon.Modules.Identity.Application.Sessions;
 using Dokoon.Modules.Identity.Domain.Admins;
 using Dokoon.Modules.Identity.Domain.Sessions;
+using Dokoon.Modules.Identity.Infrastructure.Admins;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Contracts;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
@@ -136,13 +137,38 @@ public sealed class AdminGatewayEndpointTests(ApiStackFixture fx) : IClassFixtur
         return await OrderingTestData.JsonAsync(response, Ct);
     }
 
-    private static async Task<HttpClient> AdminClientAsync(StackApiFactory api, string permission)
+    [Fact]
+    public async Task Payment_permission_without_a_super_assignment_cannot_view_or_mutate_gateways()
+    {
+        using var admin = await AdminClientAsync(fx.Api, AdminPermissions.PaymentsManage, false);
+        using var list = await admin.GetAsync(Path, Ct);
+        list.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var create = await admin.PostAsJsonAsync(Path, new { kind = "zibal", priority = 10 }, Ct);
+        create.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var update = await admin.PatchAsJsonAsync($"{Path}/{Guid.NewGuid()}", new { priority = 11 }, Ct);
+        update.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var delete = await admin.DeleteAsync($"{Path}/{Guid.NewGuid()}", Ct);
+        delete.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    private static async Task<HttpClient> AdminClientAsync(StackApiFactory api, string permission, bool assignSuper = true)
     {
         await using var scope = api.Services.CreateAsyncScope();
         var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var phone = PhoneNumber.Create(ApiStackFixture.NewPhone()).Value;
         var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
-        identity.AdminUsers.Add(AdminUser.Create(phone, [permission], null, clock.GetUtcNow()).Value);
+        var account = AdminUser.Create(phone, [permission], null, clock.GetUtcNow()).Value;
+        identity.AdminUsers.Add(account);
+        if (assignSuper)
+        {
+            var options = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AdminPanelOptions>>();
+            options.Value.Assignments[account.Id.ToString()] = new AdminPanelAssignment
+            {
+                Role = "super",
+                Name = "Test operator",
+                Email = $"{account.Id:N}@example.test"
+            };
+        }
         var session = await scope.ServiceProvider.GetRequiredService<SessionIssuer>().IssueAsync(phone, Audience.Admin, null, Ct);
         await identity.SaveChangesAsync(Ct);
         var client = api.Client();

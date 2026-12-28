@@ -32,19 +32,20 @@ public sealed class ReviewsModule : IModule
         services.AddScoped<InboxGuard<ReviewsDbContext>>();
         services.AddOptions<ReviewsOptions>().BindConfiguration(Name).ValidateOnStart();
         services.AddSingleton<IValidateOptions<ReviewsOptions>, ReviewsOptionsValidator>();
-        services.AddSingleton<IReviewSettings, ReviewSettings>();
+        services.AddScoped<IReviewSettings, ReviewSettings>();
+        services.AddScoped<Dokoon.Modules.Reviews.Application.IAdminReviews, AdminReviews>();
         services.AddScoped<IFoodLookup, FoodLookup>();
         services.AddScoped<IReviewEligibility, DeliveredOrderEligibility>();
-        services.AddScoped<IBannedTerms, BannedTermsCache>();
+        services.AddScoped<IBannedTerms, BannedTermsReader>();
         services.AddScoped<ReviewStore>();
         services.AddScoped<IReviewStore>(sp => sp.GetRequiredService<ReviewStore>());
         services.AddScoped<IReviewModerationStore>(sp => sp.GetRequiredService<ReviewStore>());
-        services.AddMemoryCache();
     }
 
     /// <inheritdoc />
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         FoodReviewEndpoints.Map(v1);
+        AdminReviewEndpoints.Map(v1);
     }
 }

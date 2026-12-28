@@ -13,6 +13,7 @@ using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
 using Dokoon.Modules.Promotions.Infrastructure.Persistence;
 using Dokoon.Modules.Reviews.Infrastructure.Persistence;
+using Dokoon.Modules.Support.Infrastructure;
 using Dokoon.Tests.Fixtures;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -99,7 +100,9 @@ public sealed class ApiStackFixture : IAsyncLifetime
         await using (var promotions = PromotionsDbContext.Create(owner)) await promotions.Database.MigrateAsync();
         await using (var reviews = ReviewsDbContext.Create(owner)) await reviews.Database.MigrateAsync();
         await using (var notifications = NotificationsDbContext.Create(owner)) await notifications.Database.MigrateAsync();
+        await using (var support = SupportDbContext.Create(owner)) await support.Database.MigrateAsync();
         await using (var payments = PaymentsDbContext.Create(owner)) await payments.Database.MigrateAsync();
+        await using (var finance = Dokoon.Modules.Finance.Infrastructure.FinanceDbContext.Create(owner)) await finance.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -200,7 +203,7 @@ public sealed class StackApiFactory(IReadOnlyDictionary<string, string?> setting
             if (receiveOnly)
             {
                 // The cross-instance receiver must never dispatch the writer's outbox row itself.
-                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>), typeof(OutboxDispatcher<PromotionsDbContext>), typeof(OutboxDispatcher<ReviewsDbContext>), typeof(OutboxDispatcher<NotificationsDbContext>), typeof(OutboxDispatcher<PaymentsDbContext>)];
+                Type[] dispatchers = [typeof(OutboxDispatcher<OrderingDbContext>), typeof(OutboxDispatcher<DispatchDbContext>), typeof(OutboxDispatcher<PromotionsDbContext>), typeof(OutboxDispatcher<ReviewsDbContext>), typeof(OutboxDispatcher<NotificationsDbContext>), typeof(OutboxDispatcher<Dokoon.Modules.Catalog.Infrastructure.Persistence.CatalogDbContext>), typeof(OutboxDispatcher<SupportDbContext>), typeof(OutboxDispatcher<PaymentsDbContext>)];
                 foreach (var descriptor in s.Where(service => service.ServiceType == typeof(IHostedService)
                     && (dispatchers.Contains(service.ImplementationType) || dispatchers.Contains(service.ImplementationFactory?.Method.ReturnType))).ToArray())
                     s.Remove(descriptor);

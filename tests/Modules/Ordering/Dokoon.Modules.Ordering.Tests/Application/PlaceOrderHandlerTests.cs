@@ -19,6 +19,44 @@ public sealed class PlaceOrderHandlerTests
     private readonly IOrderPlacementWriter _orders = Substitute.For<IOrderPlacementWriter>();
     private readonly IAcceptDeadlinePolicy _deadline = Substitute.For<IAcceptDeadlinePolicy>();
     private readonly ICustomerContactQuery _customerContacts = Substitute.For<ICustomerContactQuery>();
+    private readonly ICustomerOrderAccess _orderAccess = Substitute.For<ICustomerOrderAccess>();
+
+    [Fact]
+    public async Task A_blocked_customer_cannot_create_an_order()
+    {
+        var command = Arrange();
+        _orderAccess.CanPlaceOrderAsync(command.UserId, Ct).Returns(false);
+
+        var result = await HandleAsync(command);
+
+        result.Error.Code.ShouldBe("CUSTOMER_BLOCKED");
+        await _orders.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task A_stale_courier_quote_returns_a_replacement_before_writing_the_order()
+    {
+        var command = Arrange();
+        var evaluated = (await _checkout.EvaluateAsync(command.UserId, command.Draft, Ct)).Value;
+        command = command with { Draft = command.Draft with { FulfillmentType = "DELIVERY", QuoteId = "old" } };
+        var current = evaluated.Quote with { DeliveryProvider = "DOKOON" };
+        _checkout.EvaluateAsync(command.UserId, command.Draft, Ct).Returns(Result<EvaluatedCheckout>.Success(evaluated with { Quote = current }));
+        var store = Substitute.For<ICheckoutQuoteStore>();
+        store.FindAsync(command.UserId, "old", Ct)
+            .Returns(CheckoutQuoteVersion.From(command.Draft, current with { DeliveryProvider = "RESTAURANT" }));
+        store.IssueAsync(command.UserId, command.Draft, current, Ct).Returns(Result<CheckoutQuote>.Success(current with { QuoteId = "fresh" }));
+        var handler = new PlaceOrderHandler(_checkout, _orders, _deadline, new FakeTimeProvider(Now), _customerContacts,
+            _orderAccess, checkoutQuotes: store);
+
+        var result = await handler.Handle(command, Ct);
+
+        result.Error.Code.ShouldBe("FULFILLMENT_CHANGED");
+        var details = JsonSerializer.SerializeToElement(result.Error.Details, WebJson);
+        var replacement = details.GetProperty("quote");
+        replacement.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        replacement.GetProperty("quoteId").GetString().ShouldBe("fresh");
+        await _orders.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
 
     [Fact]
     public async Task Price_change_returns_the_current_line_price_and_does_not_write()
@@ -80,7 +118,7 @@ public sealed class PlaceOrderHandlerTests
     }
 
     private ValueTask<Result<PlacedOrder>> HandleAsync(PlaceOrderCommand command)
-        => new PlaceOrderHandler(_checkout, _orders, _deadline, new FakeTimeProvider(Now), _customerContacts).Handle(command, Ct);
+        => new PlaceOrderHandler(_checkout, _orders, _deadline, new FakeTimeProvider(Now), _customerContacts, _orderAccess).Handle(command, Ct);
 
     private PlaceOrderCommand Arrange(long? clientPrice = null, bool available = true, bool invalidPromo = false)
     {
@@ -102,6 +140,7 @@ public sealed class PlaceOrderHandlerTests
         _checkout.EvaluateAsync(command.UserId, draft, Ct).Returns(Result<EvaluatedCheckout>.Success(evaluated));
         _deadline.AcceptTimeoutSec.Returns(600);
         _orders.NextNumberAsync(Ct).Returns("1001");
+        _orderAccess.CanPlaceOrderAsync(command.UserId, Ct).Returns(true);
         _orders.AddAsync(Arg.Any<OrderPlacement>(), Ct).Returns(Ids.New());
         return command;
     }

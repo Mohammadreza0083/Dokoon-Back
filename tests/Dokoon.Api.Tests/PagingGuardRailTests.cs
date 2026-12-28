@@ -12,7 +12,7 @@ namespace Dokoon.Api.Tests;
 public sealed class PagingGuardRailTests
 {
     /// <summary>Routes whose contract returns a small or explicitly bounded array.</summary>
-    private static readonly string[] KnownExempt = ["/v1/cities", "/v1/r/doc-types", "/v1/c/doc-types", "/v1/r/reject-reasons", "/v1/restaurants/{id:guid}/menu", "/v1/r/hours", "/v1/r/menu", "/v1/c/offers", "/v1/promos", "/v1/campaigns"];
+    private static readonly string[] KnownExempt = ["/v1/cities", "/v1/r/doc-types", "/v1/c/doc-types", "/v1/r/reject-reasons", "/v1/restaurants/{id:guid}/menu", "/v1/r/hours", "/v1/r/menu", "/v1/c/offers", "/v1/c/settlements", "/v1/promos", "/v1/campaigns"];
 
     private const string RestaurantNotificationsPath = "/v1/r/notifications";
 
@@ -51,7 +51,9 @@ public sealed class PagingGuardRailTests
             .Select(e => e.RoutePattern.RawText!.TrimEnd('/'))
             .ToArray();
 
-        string[] expected = [.. KnownExempt, RestaurantNotificationsPath];
+        string[] expected = [.. KnownExempt, RestaurantNotificationsPath, "/v1/r/settlements", "/v1/support/reasons",
+            "/v1/r/support/reasons", "/v1/c/support/reasons", "/v1/admin/cities", "/v1/admin/settings/order-pauses",
+            "/v1/admin/city-settings", "/v1/admin/gateways"];
         exempt.ShouldBe(expected, ignoreOrder: true);
 
         var offers = routes.Single(e => IsGet(e) && e.RoutePattern.RawText == "/v1/c/offers");

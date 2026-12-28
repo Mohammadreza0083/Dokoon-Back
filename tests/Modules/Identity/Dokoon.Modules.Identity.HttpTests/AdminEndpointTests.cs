@@ -7,12 +7,15 @@ using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Domain.Admins;
 using Dokoon.Modules.Identity.Domain.Otp;
+using Dokoon.Modules.Identity.Infrastructure.Admins;
 using Dokoon.Modules.Identity.Infrastructure.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Identity.HttpTests;
 
@@ -30,6 +33,12 @@ public sealed class AdminApiFixture : IAsyncLifetime
     {
         await _inner.InitializeAsync();
         Api = _inner.NewApi(new() { ["Admin:BootstrapPhone"] = RootPhone, ["Admin:BootstrapPassword"] = RootPassword });
+        await using var scope = Api.Services.CreateAsyncScope();
+        var phone = PhoneNumber.Create(RootPhone).Value.Value;
+        var rootId = await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().AdminUsers
+            .Where(admin => admin.Phone == phone).Select(admin => admin.Id).SingleAsync();
+        scope.ServiceProvider.GetRequiredService<IOptions<AdminPanelOptions>>().Value.Assignments[rootId.ToString()] =
+            new AdminPanelAssignment { Role = "super", Name = "Root operator", Email = "root@example.test" };
     }
 
     public ValueTask DisposeAsync() => _inner.DisposeAsync();
@@ -59,15 +68,38 @@ public sealed class AdminApiFixture : IAsyncLifetime
         return _rootToken;
     }
 
-    /// <summary>Creates an admin through the API, signs it in and sets its first password.</summary>
+    /// <summary>POST /admin/admins with the panel contract, confirmed by the bootstrap super admin.</summary>
+    public async Task<HttpResponseMessage> CreateThroughApiAsync(HttpClient c, string phone)
+    {
+        var create = new HttpRequestMessage(HttpMethod.Post, "/v1/admin/admins")
+        {
+            Content = JsonContent.Create(new
+            {
+                name = "New operator",
+                mobile = phone,
+                email = $"{Guid.NewGuid():N}@example.test",
+                role = "super",
+                reason = "Synthetic onboarding request",
+                password = RootPassword,
+            }),
+        };
+        create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await RootTokenAsync());
+        create.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        return await c.SendAsync(create, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Stores an admin with exactly these permissions, signs it in and sets its first password.</summary>
     public async Task<(string Phone, string Password, string Token)> NewAdminAsync(params string[] permissions)
     {
         var c = Api.Client();
         var phone = IdentityApiFixture.NewPhone();
         var password = "pw-" + Guid.NewGuid().ToString("N");
-        var create = new HttpRequestMessage(HttpMethod.Post, "/v1/admin/admins") { Content = JsonContent.Create(new { phone, permissions }) };
-        create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await RootTokenAsync());
-        (await c.SendAsync(create, TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        await using (var scope = Api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            db.AdminUsers.Add(AdminUser.Create(PhoneNumber.Create(phone).Value, permissions, null, DateTimeOffset.UtcNow).Value);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
 
         await SeedCodeAsync(phone);
         var setupToken = (await (await VerifyAsync(c, phone, null)).Json()).GetProperty("setupToken").GetString()!;
@@ -90,7 +122,7 @@ public sealed class AdminEndpointTests(AdminApiFixture fx) : IClassFixture<Admin
     }
 
     private static Task<HttpResponseMessage> CreateAdmin(HttpClient c, string bearer)
-        => c.SendAsync(Authed(HttpMethod.Post, "/v1/admin/admins", bearer, new { phone = IdentityApiFixture.NewPhone(), permissions = new[] { AdminPermissions.UsersView } }), Ct);
+        => c.SendAsync(Authed(HttpMethod.Post, "/v1/admin/admins", bearer, new { name = "New operator" }), Ct);
 
     [Fact]
     public async Task Bootstrap_admin_signs_in_with_code_and_password_and_holds_every_permission()
@@ -124,7 +156,7 @@ public sealed class AdminEndpointTests(AdminApiFixture fx) : IClassFixture<Admin
     {
         var c = fx.Api.Client();
         var phone = IdentityApiFixture.NewPhone();
-        (await c.SendAsync(Authed(HttpMethod.Post, "/v1/admin/admins", await fx.RootTokenAsync(), new { phone, permissions = Array.Empty<string>() }), Ct))
+        (await fx.CreateThroughApiAsync(c, phone))
             .StatusCode.ShouldBe(HttpStatusCode.Created);
         await fx.SeedCodeAsync(phone);
 
@@ -140,7 +172,7 @@ public sealed class AdminEndpointTests(AdminApiFixture fx) : IClassFixture<Admin
     {
         var c = fx.Api.Client();
         var phone = IdentityApiFixture.NewPhone();
-        (await c.SendAsync(Authed(HttpMethod.Post, "/v1/admin/admins", await fx.RootTokenAsync(), new { phone, permissions = Array.Empty<string>() }), Ct))
+        (await fx.CreateThroughApiAsync(c, phone))
             .StatusCode.ShouldBe(HttpStatusCode.Created);
         await fx.SeedCodeAsync(phone);
         var setupToken = (await (await AdminApiFixture.VerifyAsync(c, phone, null)).Json()).GetProperty("setupToken").GetString()!;
@@ -202,7 +234,7 @@ public sealed class AdminEndpointTests(AdminApiFixture fx) : IClassFixture<Admin
         var customer = (await (await c.SignIn("/v1/auth/otp/request", "/v1/auth/otp/verify", IdentityApiFixture.NewPhone())).Json())
             .GetProperty("accessToken").GetString()!;
 
-        (await c.PostAsJsonAsync("/v1/admin/admins", new { phone = IdentityApiFixture.NewPhone(), permissions = Array.Empty<string>() }, Ct))
+        (await c.PostAsJsonAsync("/v1/admin/admins", new { name = "New operator" }, Ct))
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await CreateAdmin(c, customer)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -223,13 +255,21 @@ public sealed class AdminEndpointTests(AdminApiFixture fx) : IClassFixture<Admin
             e.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull(e.RoutePattern.RawText);
         }
 
-        // The pipeline check: every admin request outside the three anonymous sign-in steps names its actor and permission.
-        string[] anonymous = [nameof(RequestAdminOtpCommand), nameof(AdminSignInCommand), nameof(SetAdminPasswordCommand)];
+        // Every admin request outside the explicit pre-session authentication flows names its actor and permission.
+        Type[] preSessionAuthentication =
+        [
+            typeof(RequestAdminOtpCommand),
+            typeof(AdminSignInCommand),
+            typeof(SetAdminPasswordCommand),
+            typeof(BeginAdminWebLoginCommand),
+            typeof(VerifyAdminWebLoginCommand),
+            typeof(ResendAdminWebLoginCommand),
+        ];
         var requests = AppDomain.CurrentDomain.GetAssemblies()
             .Where(a => a.GetName().Name?.StartsWith("Dokoon.Modules.", StringComparison.Ordinal) == true && a.GetName().Name!.EndsWith(".Application", StringComparison.Ordinal))
             .SelectMany(a => a.GetTypes())
             .Where(t => t.Namespace?.Contains(".Admin", StringComparison.Ordinal) == true && !t.IsAbstract
-                        && typeof(Mediator.IMessage).IsAssignableFrom(t) && !anonymous.Contains(t.Name))
+                        && typeof(Mediator.IMessage).IsAssignableFrom(t) && !preSessionAuthentication.Contains(t))
             .ToList();
         requests.ShouldNotBeEmpty();
         requests.ShouldAllBe(t => typeof(IAdminRequest).IsAssignableFrom(t));

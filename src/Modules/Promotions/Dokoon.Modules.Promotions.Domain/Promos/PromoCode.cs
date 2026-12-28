@@ -27,6 +27,46 @@ public sealed class PromoCode : AggregateRoot<Guid>
 
     public const int MaxInputLength = 64;
 
+    public static Result<PromoCode> CreateCampaign(string code, string kind, long value, long? cap, long? minimum,
+        int usageLimit, int perUserLimit, DateTimeOffset startsAt, DateTimeOffset endsAt, Guid? cityId)
+    {
+        if (code.Length is < 4 or > 20 || !code.All(character => char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character))
+            || kind is not ("fixed" or "percent") || value < 1 || kind == "percent" && value > 90
+            || cap < 1 || minimum < 0 || endsAt <= startsAt || usageLimit is < 1 or > 1_000_000
+            || perUserLimit is < 1 or > 1_000)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        return new PromoCode
+        {
+            Id = Ids.New(),
+            Code = code,
+            Kind = kind,
+            Title = code,
+            Value = value,
+            MaxDiscount = cap,
+            MinItemsTotal = minimum ?? 0,
+            StartsAt = startsAt,
+            EndsAt = endsAt,
+            TotalLimit = usageLimit,
+            PerUserLimit = perUserLimit,
+            CityIds = cityId is { } city ? [city] : [],
+            Active = true,
+        };
+    }
+
+    public Result SetActive(bool active, DateTimeOffset now)
+    {
+        if (active && now >= EndsAt)
+        {
+            return PromoErrors.Expired;
+        }
+
+        Active = active;
+        return Result.Success();
+    }
+
     public static string NormalizeInput(string raw)
     {
         ArgumentNullException.ThrowIfNull(raw);
@@ -54,14 +94,19 @@ public sealed class PromoCode : AggregateRoot<Guid>
     public long DiscountFor(long itemsTotal)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(itemsTotal);
-        if (Kind == "fixed")
+        return ComputeDiscount(Kind, Value, MaxDiscount, itemsTotal);
+    }
+
+    public static long ComputeDiscount(string kind, long value, long? cap, long itemsTotal)
+    {
+        if (kind == "fixed")
         {
-            return Math.Clamp(Value, 0, itemsTotal);
+            return Math.Min(Math.Clamp(value, 0, itemsTotal), Math.Max(0, cap ?? itemsTotal));
         }
 
-        var percent = Math.Clamp(Value, 0, 100);
+        var percent = Math.Clamp(value, 0, 100);
         // Split before multiplication to avoid overflow even for long.MaxValue.
         var discount = (itemsTotal / 100 * percent) + (itemsTotal % 100 * percent / 100);
-        return Math.Min(discount, Math.Max(0, MaxDiscount ?? discount));
+        return Math.Min(discount, Math.Max(0, cap ?? discount));
     }
 }

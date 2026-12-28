@@ -33,8 +33,21 @@ public sealed class SessionRepository(IdentityDbContext db) : ISessionRepository
 {
     public void Add(Session session) => db.Sessions.Add(session);
 
-    public async Task<Session?> GetByRefreshHashForUpdateAsync(string refreshTokenHash, CancellationToken ct)
+    public async Task<Session?> GetByRefreshHashForUpdateAsync(string refreshTokenHash, CancellationToken ct, bool lockAdmin = false)
     {
+        if (lockAdmin)
+        {
+            var audience = Audience.Admin.ToClaim();
+            // Disabling an account takes the admin row before writing sessions. Refresh uses the same order.
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT admin.id FROM identity.admin_users admin
+                JOIN identity.users users ON users.phone = admin.phone
+                JOIN identity.sessions sessions ON sessions.user_id = users.id
+                WHERE sessions.refresh_token_hash = {refreshTokenHash} AND sessions.audience = {audience}
+                FOR UPDATE OF admin
+                """, ct);
+        }
+
         // FOR UPDATE cannot be wrapped in a subquery, so the raw SQL is materialized as it is. The hash is unique.
         var rows = await db.Sessions
             .FromSql($"SELECT * FROM identity.sessions WHERE refresh_token_hash = {refreshTokenHash} FOR UPDATE")
@@ -50,10 +63,32 @@ public sealed class SessionLookup(IDbContextFactory<IdentityDbContext> contexts)
         await using var db = await contexts.CreateDbContextAsync(ct);
         var row = await db.Sessions.AsNoTracking()
             .Where(s => s.AccessTokenHash == accessTokenHash && s.RevokedAt == null && s.RotatedAt == null && s.AccessExpiresAt > now)
-            .Select(s => new { s.Id, s.UserId, s.Audience, s.AccessExpiresAt })
+            .Select(s => new { s.Id, s.UserId, s.Audience, s.AccessExpiresAt, s.DeviceId, s.FamilyStartedAt })
             .FirstOrDefaultAsync(ct);
+        if (row is null)
+        {
+            return null;
+        }
 
-        return row is null ? null : new CachedSession(row.Id, row.UserId, row.Audience.ToClaim(), row.AccessExpiresAt);
+        var browser = SessionPolicy.IsAdminBrowser(row.Audience, row.DeviceId);
+        if (browser)
+        {
+            // The rolling idle deadline and refresh rotation share one row. A late or concurrent request
+            // cannot renew an expired, rotated or revoked generation.
+            var next = now + SessionPolicy.AdminBrowserIdleLifetime;
+            var familyEnd = row.FamilyStartedAt + SessionPolicy.MaxFamilyLifetime(row.Audience);
+            var idleEnd = next < familyEnd ? next : familyEnd;
+            var touched = await db.Sessions.Where(session => session.Id == row.Id && session.RevokedAt == null &&
+                    session.RotatedAt == null && session.AccessExpiresAt > now && session.RefreshExpiresAt > now)
+                .ExecuteUpdateAsync(update => update.SetProperty(session => session.RefreshExpiresAt,
+                    session => session.RefreshExpiresAt < idleEnd ? idleEnd : session.RefreshExpiresAt), ct);
+            if (touched == 0)
+            {
+                return null;
+            }
+        }
+
+        return new CachedSession(row.Id, row.UserId, row.Audience.ToClaim(), row.AccessExpiresAt, browser);
     }
 }
 

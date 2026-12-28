@@ -43,6 +43,12 @@ public sealed class SmsNotifier(ITransactionalSms sms, IUserDirectory users, IOr
             }
         }
 
+        if (notification.Kind == NotificationKinds.ShebaChangeRejected)
+        {
+            // The body is the reviewer's reason; the provider template supplies the words around it.
+            tokens = [notification.Body];
+        }
+
         return new SmsTarget(protector.Hash("sms", phone), phone, template, tokens);
     }
 

@@ -251,6 +251,58 @@ namespace Dokoon.Modules.Customers.Infrastructure.Persistence.Migrations
                     b.ToTable("favorite_restaurants", "customers");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Customers.Domain.Profiles.CustomerAdminAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTimeOffset?>("BlockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("blocked_until");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<bool?>("PreviouslyBlocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("previously_blocked");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_admin_actions");
+
+                    b.HasIndex("CustomerId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_admin_actions_customer_id")
+                        .HasFilter("action = 'CUSTOMER_DELETION_REQUESTED'");
+
+                    b.HasIndex("CustomerId", "OccurredAt")
+                        .HasDatabaseName("ix_admin_actions_customer_id_occurred_at");
+
+                    b.ToTable("admin_actions", "customers");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Customers.Domain.Profiles.CustomerProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -277,6 +329,14 @@ namespace Dokoon.Modules.Customers.Infrastructure.Persistence.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("name");
+
+                    b.Property<bool>("OrderBlocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("order_blocked");
+
+                    b.Property<DateTimeOffset?>("OrderBlockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("order_blocked_until");
 
                     b.Property<string>("ReferralCode")
                         .IsRequired()

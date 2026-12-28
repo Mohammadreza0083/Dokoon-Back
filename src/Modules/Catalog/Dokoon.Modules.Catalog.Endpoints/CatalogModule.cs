@@ -1,11 +1,14 @@
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Application.Events;
+using Dokoon.BuildingBlocks.Infrastructure.Outbox;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
+using Dokoon.Modules.Catalog.Application.Admin;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Application.Panel;
 using Dokoon.Modules.Catalog.Application.Photos;
 using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Catalog.Domain.Restaurants;
 using Dokoon.Modules.Catalog.Infrastructure;
 using Dokoon.Modules.Catalog.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Contracts;
@@ -38,17 +41,24 @@ public sealed class CatalogModule : IModule
                 "Catalog:MaxDeliveryKm must be a positive distance.")
             .ValidateOnStart();
         services.AddScoped<ICatalogReads, CatalogReadStore>();
+        services.AddScoped<IRestaurantFinanceScope, RestaurantFinanceScope>();
+        services.AddScoped<IAdminRestaurants, AdminRestaurants>();
+        services.AddScoped<IRestaurantDeliveryHistory, RestaurantDeliveryHistory>();
+        services.AddScoped<IAdminDishPhotos, AdminDishPhotos>();
         services.AddScoped<CatalogLocationResolver>();
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
         services.AddScoped<CatalogPresentation>();
         services.AddScoped<CatalogCardsProvider>();
         services.AddScoped<IRestaurantCards>(sp => sp.GetRequiredService<CatalogCardsProvider>());
         services.AddScoped<IRestaurantCatalog>(sp => sp.GetRequiredService<CatalogCardsProvider>());
+        services.AddScoped<IBannerTargetCatalog, BannerTargetCatalog>();
         services.AddScoped<ICatalogExplore, CatalogExploreStore>();
         services.AddScoped<IIntegrationEventConsumer<SubjectSuspended>, DeleteCatalogSearchHistory>();
         services.AddScoped<IIntegrationEventConsumer<OrderRated>, ApplyOrderRating>();
         services.AddScoped<IIntegrationEventConsumer<Dokoon.Modules.Reviews.Contracts.FoodRatingChanged>, ApplyFoodRating>();
         services.AddScoped<Dokoon.BuildingBlocks.Infrastructure.Inbox.InboxGuard<CatalogDbContext>>();
+        services.AddOutboxDispatcher<CatalogDbContext>();
+        services.AddScoped<IIntegrationEventConsumer<OwnCourierAvailabilityChanged>, OwnCourierAvailabilityPublisher>();
         services.AddScoped<IHomeBanners, HomeBanners>();
         services.AddOptions<HomeOptions>().BindConfiguration("Catalog:Home");
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<HomeOptions>>().Value);
@@ -69,6 +79,8 @@ public sealed class CatalogModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         DiscoveryEndpoints.Map(v1);
+        AdminRestaurantEndpoints.Map(v1);
+        AdminDishPhotoEndpoints.Map(v1);
         ExploreEndpoints.Map(v1);
         PanelEndpoints.Map(v1);
         MenuEndpoints.Map(v1);

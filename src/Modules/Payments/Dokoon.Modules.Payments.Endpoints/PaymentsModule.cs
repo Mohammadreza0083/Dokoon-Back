@@ -49,9 +49,15 @@ public sealed class PaymentsModule : IModule
         services.AddScoped<IPaymentAlerts, PaymentAlerts>();
         services.AddScoped<IPaymentGatewayRegistry, PaymentGatewayRegistry>();
         services.AddScoped<IGatewaySettingsStore, GatewaySettingsStore>();
+        services.AddScoped<IBrowserGatewayStore, BrowserGatewayStore>();
+        services.AddScoped<IBrowserGatewayActionStore, BrowserGatewayActionStore>();
+        services.AddScoped<Dokoon.BuildingBlocks.Infrastructure.Inbox.InboxGuard<PaymentsDbContext>>();
+        services.AddScoped<IIntegrationEventConsumer<AdminGatewayActionRecorded>, AdminGatewayActionAudit>();
         services.AddScoped<PaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<PaymentStore>());
         services.AddScoped<IPaymentSettlementStore>(sp => sp.GetRequiredService<PaymentStore>());
+        services.AddScoped<IAdminPaymentReads, AdminPaymentReads>();
+        services.AddAdminPaymentActions();
         services.AddScoped<IPaymentGateway, ZibalGateway>();
         services.AddScoped<IPaymentGateway, ZarinpalGateway>();
         services.AddHttpClient("payments-zibal", (sp, client) =>
@@ -67,6 +73,8 @@ public sealed class PaymentsModule : IModule
             client.MaxResponseContentBufferSize = 64 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(CreateGatewayHandler).RemoveAllLoggers();
         services.AddScoped<RefundStore>();
+        services.AddScoped<IRefundCoverage>(sp => sp.GetRequiredService<RefundStore>());
+        services.AddScoped<IIntegrationEventConsumer<OrderPickupRefundRequested>, RefundTriggers>();
         services.AddScoped<IAdminRefundStore>(sp => sp.GetRequiredService<RefundStore>());
         services.AddScoped<IReconciliationStore, ReconciliationStore>();
         services.AddScoped<IIntegrationEventConsumer<OrderCanceled>, RefundTriggers>();
@@ -82,7 +90,10 @@ public sealed class PaymentsModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         AdminGatewayEndpoints.Map(v1);
+        BrowserGatewayEndpoints.Map(v1);
         PaymentCallbackEndpoints.Map(v1);
         AdminRefundEndpoints.Map(v1);
+        AdminPaymentReadEndpoints.Map(v1);
+        AdminPaymentActionEndpoints.Map(v1);
     }
 }

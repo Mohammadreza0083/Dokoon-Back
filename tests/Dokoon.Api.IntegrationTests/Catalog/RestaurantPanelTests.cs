@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Dokoon.Api.IntegrationTests.Onboarding;
 
 namespace Dokoon.Api.IntegrationTests.Catalog;
 
@@ -27,6 +28,7 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
     {
         { "GET", "/v1/r/me" }, { "PATCH", "/v1/r/me" }, { "PUT", "/v1/r/open" },
         { "GET", "/v1/r/hours" }, { "PUT", "/v1/r/hours" }, { "GET", "/v1/r/settings" }, { "PUT", "/v1/r/settings" },
+        { "PUT", "/v1/r/courier-availability" },
     };
 
     private static HttpRequestMessage Call(string method, string path)
@@ -44,6 +46,32 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
     [MemberData(nameof(Routes))]
     public async Task A_manager_without_a_restaurant_is_403(string method, string path)
         => (await (await fx.SignedInAsync("restaurant")).SendAsync(Call(method, path), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+    [Fact]
+    public async Task Accepting_current_terms_updates_only_the_authenticated_restaurants_profile()
+    {
+        await new OnboardingTestData(fx).PublishFixtureTermsAsync(Ct);
+        var city = await _data.CityAsync(Ct);
+        var (manager, restaurant) = await _data.ManagerAsync(city, Ct);
+        using var client = manager;
+        using var anonymous = fx.Api.Client();
+        var publicTerms = await Ok(anonymous.GetAsync("/v1/content/partner-terms", Ct));
+        var restaurantTerms = await Ok(anonymous.GetAsync("/v1/r/terms", Ct));
+        JsonElement.DeepEquals(publicTerms, restaurantTerms).ShouldBeTrue();
+
+        var version = restaurantTerms.GetProperty("version").GetString();
+        (await Ok(client.GetAsync("/v1/r/me", Ct))).GetProperty("termsAccepted").GetBoolean().ShouldBeFalse();
+        using var stale = await client.PostAsJsonAsync("/v1/r/terms/accept", new { version = "stale" }, Ct);
+        stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await Code(stale)).ShouldBe("TERMS_VERSION_MISMATCH");
+
+        var profile = await Ok(client.PostAsJsonAsync("/v1/r/terms/accept", new { version }, Ct));
+        profile.GetProperty("id").GetGuid().ShouldBe(restaurant.Id);
+        profile.GetProperty("termsAccepted").GetBoolean().ShouldBeTrue();
+        profile.GetProperty("termsVersion").GetString().ShouldBe(version);
+        (await Ok(client.PostAsJsonAsync("/v1/r/terms/accept", new { version }, Ct)))
+            .GetProperty("termsAccepted").GetBoolean().ShouldBeTrue();
+    }
 
     // ----- /r/me
 
@@ -151,6 +179,45 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
         var (client, _) = await _data.ManagerAsync(city, Ct);
 
         (await client.PatchAsJsonAsync("/v1/r/me", body, Ct)).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task Own_courier_availability_requires_idempotency_and_is_saved_for_the_managed_restaurant()
+    {
+        var city = await _data.CityAsync(Ct);
+        var (client, _) = await _data.ManagerAsync(city, Ct);
+        var payload = new { available = false };
+        using var missingKey = await client.PutAsJsonAsync("/v1/r/courier-availability", payload, Ct);
+        missingKey.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        using var invalidMode = new HttpRequestMessage(HttpMethod.Put, "/v1/r/courier-availability") { Content = JsonContent.Create(payload) };
+        invalidMode.Headers.Add("Idempotency-Key", Dokoon.SharedKernel.Ids.New().ToString("N"));
+        using var conflict = await client.SendAsync(invalidMode, Ct);
+        conflict.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await Code(conflict)).ShouldBe("INVALID_TRANSITION");
+
+        await Ok(client.PutAsJsonAsync("/v1/r/settings", new
+        {
+            allowCash = true,
+            allowExtras = true,
+            etaMin = 25,
+            etaMax = 40,
+            deliveryProvider = "RESTAURANT",
+            fallbackToDokoon = false,
+            ownCourierFee = 25_000,
+            ownCourierRadiusKm = 3,
+        }, Ct));
+
+        using var toggle = new HttpRequestMessage(HttpMethod.Put, "/v1/r/courier-availability") { Content = JsonContent.Create(payload) };
+        toggle.Headers.Add("Idempotency-Key", Dokoon.SharedKernel.Ids.New().ToString("N"));
+        var settings = await Ok(client.SendAsync(toggle, Ct));
+        settings.GetProperty("deliveryProvider").GetString().ShouldBe("RESTAURANT");
+        settings.GetProperty("fallbackToDokoon").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("ownCourierAvailableToday").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("ownCourierUnavailableUntil").GetDateTimeOffset().ShouldNotBe(default);
+        var saved = await Ok(client.GetAsync("/v1/r/settings", Ct));
+        saved.GetProperty("ownCourierUnavailableUntil").GetDateTimeOffset()
+            .ShouldBe(settings.GetProperty("ownCourierUnavailableUntil").GetDateTimeOffset());
     }
 
     // ----- /r/open

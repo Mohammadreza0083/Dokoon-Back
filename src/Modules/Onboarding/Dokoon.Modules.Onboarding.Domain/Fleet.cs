@@ -22,6 +22,7 @@ public sealed class Fleet : AggregateRoot<Guid>
     public string Name { get; private set; } = string.Empty;
     public FleetType Type { get; private set; }
     public Guid ManagerUserId { get; private set; }
+    public Guid? CityId { get; private set; }
     public FleetStatus Status { get; private set; }
 
     /// <summary>Settlement is between the fleet and the platform; drivers have no account of their own.</summary>
@@ -106,6 +107,12 @@ public sealed class Fleet : AggregateRoot<Guid>
         }
 
         return Courier.AddToFleet(userId, Id, name, vehicleType, now);
+    }
+
+    public void AssignCity(Guid cityId)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(cityId, Guid.Empty);
+        CityId = cityId;
     }
 
     public void Suspend() => Status = FleetStatus.Suspended;

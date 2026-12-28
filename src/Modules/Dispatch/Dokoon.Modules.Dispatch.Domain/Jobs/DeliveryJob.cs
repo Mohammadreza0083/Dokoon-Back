@@ -37,6 +37,14 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     public DateTimeOffset? DeliveredAt { get; private set; }
     public DateTimeOffset? CanceledAt { get; private set; }
     public DateTimeOffset? StuckReportedAt { get; private set; }
+    public Guid? DispatchCityId { get; private set; }
+    public DateTimeOffset? SearchDueAt { get; private set; }
+    public DateTimeOffset? SearchStartedAt { get; private set; }
+    public DateTimeOffset? WaveEndsAt { get; private set; }
+    public DateTimeOffset? FirstCycleExhaustedAt { get; private set; }
+    public string? CustomerChoice { get; private set; }
+    public Guid? CustomerChoiceId { get; private set; }
+    public DateTimeOffset? CustomerChoiceAt { get; private set; }
 
     /// <summary>EF materializes the persisted offers here so wave and accept rules see them.</summary>
     public ICollection<DeliveryOffer> Offers => _offers;
@@ -82,6 +90,72 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         return created;
     }
 
+    public void ScheduleSearch(Guid cityId, DateTimeOffset dueAt)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(cityId, Guid.Empty);
+        DispatchCityId ??= cityId;
+        if (Status == JobStatus.Offering && SearchStartedAt is null)
+        {
+            SearchDueAt = dueAt;
+        }
+    }
+
+    public ActiveCourierWave? BeginWave(DateTimeOffset now, DispatchWavePolicy policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (Status != JobStatus.Offering || SearchDueAt is not { } due || now < due)
+        {
+            return null;
+        }
+
+        if (Wave > 0 && SearchStartedAt is null)
+        {
+            SearchStartedAt = OpenedAt;
+            WaveEndsAt = _offers.Select(offer => (DateTimeOffset?)offer.ExpiresAt).Max();
+        }
+
+        if (WaveEndsAt is { } end && now < end)
+        {
+            return null;
+        }
+
+        bool repeating = Wave >= policy.Waves.Count;
+        if (repeating)
+        {
+            FirstCycleExhaustedAt ??= WaveEndsAt ?? now;
+        }
+
+        var next = repeating ? new DispatchWaveRule(null, policy.RepeatSeconds) : policy.Waves[Wave];
+        Wave++;
+        SearchStartedAt ??= now;
+        var expiresAt = now.AddSeconds(next.Seconds);
+        WaveEndsAt = expiresAt;
+        return new ActiveCourierWave(next.RadiusKm, expiresAt);
+    }
+
+    public IReadOnlyList<DeliveryOffer> OfferInCurrentWave(IReadOnlyList<Guid> courierUserIds, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(courierUserIds);
+        if (Status != JobStatus.Offering || WaveEndsAt is not { } end || end <= now)
+        {
+            return [];
+        }
+
+        var offeredThisWave = _offers.Where(offer => offer.Wave == Wave).Select(offer => offer.CourierUserId).ToHashSet();
+        var created = new List<DeliveryOffer>();
+        foreach (var courier in courierUserIds)
+        {
+            if (courier != Guid.Empty && offeredThisWave.Add(courier))
+            {
+                var offer = DeliveryOffer.Create(Id, courier, Wave, now, end - now);
+                _offers.Add(offer);
+                created.Add(offer);
+            }
+        }
+
+        return created;
+    }
+
     public bool HasLiveOffers(DateTimeOffset now) => _offers.Any(offer => offer.IsLive(now));
 
     /// <summary>The in-memory half of an accept; the database race is settled by the store.</summary>
@@ -104,6 +178,20 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         CourierUserId = courierUserId;
         AssignedAt = now;
         return Result.Success();
+    }
+
+    public bool AssignManually(Guid courierUserId, DateTimeOffset now)
+    {
+        if (Status != JobStatus.Offering && (Status != JobStatus.Assigned || Stage is not (DeliveryStage.ToRest or DeliveryStage.Pickup)))
+        {
+            return false;
+        }
+
+        Status = JobStatus.Assigned;
+        Stage = DeliveryStage.ToRest;
+        CourierUserId = courierUserId;
+        AssignedAt = now;
+        return true;
     }
 
     public Result Reject(Guid offerId, Guid courierUserId, DateTimeOffset now)
@@ -140,6 +228,42 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         return revoked;
     }
 
+    public Result<NoCourierChoiceDecision> SelectNoCourierChoice(string choice, DateTimeOffset now)
+    {
+        if (CustomerChoice == choice && CustomerChoiceId is { } priorId && CustomerChoiceAt is { } priorAt
+            && (choice != "WAIT" || Status == JobStatus.Offering))
+        {
+            return new NoCourierChoiceDecision(priorId, OrderId, choice, priorAt);
+        }
+
+        if (FirstCycleExhaustedAt is null || choice is not ("WAIT" or "PICKUP" or "CANCEL"))
+        {
+            return new Error("INVALID_TRANSITION", "The order has no failed courier search.", ErrorKind.Conflict);
+        }
+
+        if (Status == JobStatus.Assigned && Stage is DeliveryStage.ToRest or DeliveryStage.Pickup)
+        {
+            return new Error("COURIER_FOUND", "A courier already accepted this delivery.", ErrorKind.Conflict);
+        }
+
+        if (Status != JobStatus.Offering)
+        {
+            return new Error("INVALID_TRANSITION", "The delivery cannot change its courier search.", ErrorKind.Conflict);
+        }
+
+        var id = Ids.New();
+        CustomerChoice = choice;
+        CustomerChoiceId = id;
+        CustomerChoiceAt = now;
+        if (choice != "WAIT")
+        {
+            Cancel(now);
+            Raise(new NoCourierChoiceClaimed(id, now, OrderId, choice));
+        }
+
+        return new NoCourierChoiceDecision(id, OrderId, choice, now);
+    }
+
     public void Cancel(DateTimeOffset now)
     {
         if (Status is JobStatus.Canceled)
@@ -164,12 +288,23 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     /// <summary>Raises the assignment event the outbox publishes; Accept itself stays event-free.</summary>
     public void AnnounceAssignment(Guid eventId, DateTimeOffset now, Guid? fleetId, string courierName, string courierPhone)
     {
+        if (Status != JobStatus.Assigned)
+        {
+            throw new InvalidOperationException("No active courier assignment.");
+        }
+
         FleetId = fleetId;
         Raise(new CourierAssigned(eventId, now, OrderId, CourierUserId ?? throw new InvalidOperationException("No courier assigned."),
             fleetId, courierName, courierPhone));
     }
 
-    public void RestoreFleet(Guid? fleetId) => FleetId ??= fleetId;
+    public void RestoreFleet(Guid? fleetId)
+    {
+        if (Status == JobStatus.Assigned)
+        {
+            FleetId ??= fleetId;
+        }
+    }
 
     /// <summary>Records the stuck report once; true when this call raised it.</summary>
     public bool ReportStuck(Guid eventId, DateTimeOffset now)
@@ -254,11 +389,17 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
             return DispatchErrors.WithdrawNotAllowed;
         }
 
-        _offers.SingleOrDefault(offer => offer.CourierUserId == courierUserId && offer.Status == OfferStatus.Accepted)
+        _offers.SingleOrDefault(offer => offer.CourierUserId == courierUserId && offer.Status == OfferStatus.Accepted && offer.WithdrawnAt == null)
             ?.Withdraw(now);
         Status = JobStatus.Offering;
         Stage = null;
         CourierUserId = null;
+        // The accepted wave is over: the next sweep searches again instead of idling until its window ends.
+        if (WaveEndsAt > now)
+        {
+            WaveEndsAt = now;
+        }
+
         Raise(new CourierReleased(Ids.New(), now, OrderId, courierUserId, "withdraw"));
         return Result.Success();
     }

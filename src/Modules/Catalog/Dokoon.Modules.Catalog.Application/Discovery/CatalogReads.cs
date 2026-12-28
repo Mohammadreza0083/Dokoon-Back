@@ -1,12 +1,13 @@
 using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.Modules.Catalog.Domain.Menu;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Catalog.Application.Discovery;
 
 public sealed record RestaurantCriteria(Guid? CityId, GeoPoint? Point, Guid? Category, bool? OpenNow,
-    bool? HasDiscount, double? MinRating, IReadOnlyList<string> Tags);
+    bool? HasDiscount, double? MinRating, IReadOnlyList<string> Tags, IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null);
 
 public sealed record RestaurantRow
 {

@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Payments.Application.Abstractions;
 using Dokoon.Modules.Payments.Contracts;
@@ -15,6 +16,9 @@ public interface IGatewaySettingsStore
 
     Task<PaymentGatewaySetting?> FindAsync(Guid id, CancellationToken ct);
 
+    Task<PaymentGatewaySetting?> FindArchivedAsync(string kind, CancellationToken ct);
+
+    /// <summary>True for an archived gateway too: only the tested flow may bring it back.</summary>
     Task<bool> KindExistsAsync(string kind, CancellationToken ct);
 
     void Add(PaymentGatewaySetting setting);
@@ -22,17 +26,24 @@ public interface IGatewaySettingsStore
     void Remove(PaymentGatewaySetting setting);
 }
 
-public sealed record ListGatewaysQuery() : IQuery<Result<IReadOnlyList<GatewayDto>>>;
+public sealed record ListGatewaysQuery(Guid AdminUserId) : IQuery<Result<IReadOnlyList<GatewayDto>>>;
 
 public sealed class ListGatewaysQueryValidator : AbstractValidator<ListGatewaysQuery>
 {
+    public ListGatewaysQueryValidator() => RuleFor(query => query.AdminUserId).NotEmpty();
 }
 
-public sealed class ListGatewaysQueryHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways)
+public sealed class ListGatewaysQueryHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways)
     : IQueryHandler<ListGatewaysQuery, Result<IReadOnlyList<GatewayDto>>>
 {
     public async ValueTask<Result<IReadOnlyList<GatewayDto>>> Handle(ListGatewaysQuery request, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        if (await scope.GetAsync(request.AdminUserId, cancellationToken) is not { CityId: null })
+        {
+            return CommonErrors.Forbidden;
+        }
+
         var rows = await settings.ListAsync(cancellationToken);
         return Result<IReadOnlyList<GatewayDto>>.Success(
             rows.Select(row => GatewayMapping.ToDto(row, gateways)).ToArray());
@@ -52,12 +63,17 @@ public sealed class AddGatewayCommandValidator : AbstractValidator<AddGatewayCom
     }
 }
 
-public sealed class AddGatewayCommandHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
+public sealed class AddGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
     IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<AddGatewayCommand, Result<GatewayDto>>
 {
     public async ValueTask<Result<GatewayDto>> Handle(AddGatewayCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (await scope.GetAsync(request.AdminUserId, cancellationToken) is not { CityId: null })
+        {
+            return CommonErrors.Forbidden;
+        }
+
         var added = PaymentGatewaySetting.Add(request.Kind, request.Priority, clock.GetUtcNow());
         if (added.IsFailure)
         {
@@ -92,12 +108,18 @@ public sealed class UpdateGatewayCommandValidator : AbstractValidator<UpdateGate
     }
 }
 
-public sealed class UpdateGatewayCommandHandler(IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
-    IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<UpdateGatewayCommand, Result<GatewayDto>>
+public sealed class UpdateGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IPaymentGatewayRegistry gateways,
+    IBrowserGatewayStore browser, IAdminAuditLog audit, TimeProvider clock) : ICommandHandler<UpdateGatewayCommand, Result<GatewayDto>>
 {
     public async ValueTask<Result<GatewayDto>> Handle(UpdateGatewayCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (await scope.GetAsync(request.AdminUserId, cancellationToken) is not { CityId: null })
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        await browser.LockAsync(cancellationToken);
         var setting = await settings.FindAsync(request.Id, cancellationToken);
         if (setting is null)
         {
@@ -109,7 +131,8 @@ public sealed class UpdateGatewayCommandHandler(IGatewaySettingsStore settings, 
         {
             if (enabled)
             {
-                var enabledResult = setting.Enable(gateways.Find(setting.Kind)?.IsConfigured == true, now);
+                var gateway = gateways.Find(setting.Kind);
+                var enabledResult = setting.Enable(gateway?.IsConfigured == true, now, gateway?.CredentialFingerprint);
                 if (enabledResult.IsFailure)
                 {
                     return enabledResult.Error;
@@ -117,6 +140,12 @@ public sealed class UpdateGatewayCommandHandler(IGatewaySettingsStore settings, 
             }
             else
             {
+                var managed = setting.IsDefault || setting.RequiresConnectionTest;
+                if (managed && GatewayDirectory.IsProtected(setting, await settings.ListAsync(cancellationToken), gateways))
+                {
+                    return PaymentGatewaySetting.LastDefault;
+                }
+
                 setting.Disable(now);
             }
         }
@@ -146,12 +175,18 @@ public sealed class DeleteGatewayCommandValidator : AbstractValidator<DeleteGate
     }
 }
 
-public sealed class DeleteGatewayCommandHandler(IGatewaySettingsStore settings, IAdminAuditLog audit)
+public sealed class DeleteGatewayCommandHandler(IAdminCityScope scope, IGatewaySettingsStore settings, IBrowserGatewayStore browser, IAdminAuditLog audit)
     : ICommandHandler<DeleteGatewayCommand, Result<Unit>>
 {
     public async ValueTask<Result<Unit>> Handle(DeleteGatewayCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (await scope.GetAsync(request.AdminUserId, cancellationToken) is not { CityId: null })
+        {
+            return CommonErrors.Forbidden;
+        }
+
+        await browser.LockAsync(cancellationToken);
         var setting = await settings.FindAsync(request.Id, cancellationToken);
         if (setting is null)
         {
@@ -161,6 +196,11 @@ public sealed class DeleteGatewayCommandHandler(IGatewaySettingsStore settings, 
         if (setting.Enabled)
         {
             return PaymentErrors.GatewayEnabled;
+        }
+
+        if (setting.RequiresConnectionTest)
+        {
+            return PaymentGatewaySetting.ArchiveRequired;
         }
 
         settings.Remove(setting);

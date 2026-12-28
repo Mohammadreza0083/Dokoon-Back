@@ -51,10 +51,15 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
         When(command => command.Draft is not null, () =>
         {
             RuleFor(command => command.Draft.RestaurantId).NotEmpty();
-            RuleFor(command => command.Draft.Fulfillment).Must(fulfillment => fulfillment is Order.Delivery or Order.Pickup)
+            RuleFor(command => command.Draft.SelectedFulfillment).Must(fulfillment => fulfillment is Order.Delivery or Order.Pickup)
                 .WithMessage("fulfillment must be delivery or pickup.");
+            RuleFor(command => command.Draft.FulfillmentType).Must(type => type is null or "DELIVERY" or "PICKUP");
+            RuleFor(command => command.Draft.QuoteId).MaximumLength(64);
+            RuleFor(command => command.Draft.Recipient).Must(recipient => CheckoutEvaluation.PickupRecipient(recipient).IsSuccess)
+                .When(command => command.Draft.FulfillmentType == "PICKUP")
+                .WithMessage("A pickup recipient needs a name and a valid mobile number.");
             RuleFor(command => command.Draft.AddressId).NotEmpty()
-                .When(command => command.Draft.Fulfillment != Order.Pickup)
+                .When(command => command.Draft.SelectedFulfillment != Order.Pickup)
                 .WithMessage("addressId is required for delivery.");
             RuleFor(command => command.Draft.Lines)
                 .Must(lines => lines is { Count: >= 1 and <= QuoteCheckoutQueryValidator.MaxLines });
@@ -67,16 +72,17 @@ public sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCom
             RuleFor(command => command.Draft.Note).MaximumLength(QuoteCheckoutQueryValidator.MaxNoteLength);
             RuleFor(command => command.Draft.Recipient).Must(recipient =>
                     recipient is null || recipient.Mode is not "other" || recipient.Name is { Length: <= 60 })
-                .When(command => command.Draft.Fulfillment != Order.Pickup)
+                .When(command => command.Draft.SelectedFulfillment != Order.Pickup)
                 .WithMessage("The recipient name is too long.");
         });
     }
 }
 
 public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPlacementWriter orders,
-    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, ICustomerContactQuery customerContacts,
+    IAcceptDeadlinePolicy deadlinePolicy, TimeProvider clock, ICustomerContactQuery customerContacts, ICustomerOrderAccess orderAccess,
     IPaymentInitiator? payments = null, IPromoReservations? promoReservations = null,
-    IPromoQuoteState? promoQuotes = null, ICustomerOrderHistory? history = null)
+    IPromoQuoteState? promoQuotes = null, ICustomerOrderHistory? history = null, ICheckoutQuoteStore? checkoutQuotes = null,
+    IOrderPausePolicy? pauses = null)
     : ICommandHandler<PlaceOrderCommand, Result<PlacedOrder>>
 {
     public async ValueTask<Result<PlacedOrder>> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)
@@ -90,6 +96,36 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
 
         var value = evaluated.Value;
         var quote = value.Quote;
+        if (command.Draft.QuoteId is { } quoteId)
+        {
+            if (checkoutQuotes is null)
+            {
+                return OrderingErrors.CheckoutQuoteUnavailable;
+            }
+
+            var confirmed = await checkoutQuotes.FindAsync(command.UserId, quoteId, cancellationToken);
+            if (confirmed != CheckoutQuoteVersion.From(command.Draft, quote))
+            {
+                if (command.Draft.SelectedFulfillment == Order.Pickup)
+                {
+                    quote = quote with { Pickup = PickupQuoteDto.From(value.RestaurantDetails) };
+                }
+
+                var replacement = await checkoutQuotes.IssueAsync(command.UserId, command.Draft, quote, cancellationToken);
+                return replacement.IsFailure
+                    ? replacement.Error
+                    : new Error("FULFILLMENT_CHANGED", "The fulfillment quote changed. Review it and confirm again.", ErrorKind.Conflict)
+                    {
+                        Details = new Dictionary<string, object?> { ["quote"] = replacement.Value.ToDto() },
+                    };
+            }
+        }
+
+        if (quote.SelectedOption is { Available: false } unavailableOption)
+        {
+            return unavailableOption.UnavailableCode == "DELIVERY_UNAVAILABLE"
+                ? OrderingErrors.DeliveryUnavailable : OrderingErrors.OutOfDeliveryRange;
+        }
 
         // Stricter than the quote: the customer must have seen these numbers before placing.
         var unavailable = quote.Cart.Lines.Where(line => !line.Available).Select(line => line.FoodId).ToArray();
@@ -113,8 +149,8 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
             return OrderingErrors.PayMethodUnavailable;
         }
 
-        var recipient = command.Draft.Fulfillment == Order.Pickup
-            ? await PickupRecipientAsync(command.UserId, cancellationToken)
+        var recipient = command.Draft.SelectedFulfillment == Order.Pickup
+            ? await ResolvePickupRecipientAsync(command.Draft, command.UserId, cancellationToken)
             : CheckoutEvaluation.Recipient(command.Draft.Recipient, value.Address!);
         if (recipient.IsFailure)
         {
@@ -123,6 +159,15 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
 
         // Serialize placements through the order commit so a competing placement can see the new order.
         await using var customerLock = await orders.LockCustomerAsync(command.UserId, cancellationToken);
+        if (pauses is not null && await pauses.ActiveMessageForPlacementAsync(value.Restaurant.CityId, cancellationToken) is { } pauseMessage)
+        {
+            return OrderPauseErrors.Paused(pauseMessage);
+        }
+        if (!await orderAccess.CanPlaceOrderAsync(command.UserId, cancellationToken))
+        {
+            return new Error("CUSTOMER_BLOCKED", "This customer cannot place orders.", ErrorKind.Forbidden);
+        }
+
         var orderId = Ids.New();
         var code = command.Draft.PromoCode;
         PromoEvaluation? reservedPromo = null;
@@ -166,7 +211,8 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
         // placeholder anchored at the restaurant is stored and hidden from the customer DTO.
         var orderAddress = address is null
             ? new OrderAddress(Guid.Empty, "Pickup", "Pickup", null, null, value.Restaurant.Location, value.Restaurant.CityId)
-            : new OrderAddress(address.Id, address.Title, address.FullText, address.Plaque, address.Unit, address.Location, address.CityId);
+            : new OrderAddress(address.Id, address.Title, address.FullText, address.Plaque, address.Unit, address.Location, value.Restaurant.CityId);
+        var courierMode = command.Draft.SelectedFulfillment == Order.Pickup ? null : value.Restaurant.CourierForDelivery;
         var placement = new OrderPlacement(number, command.UserId, value.Restaurant.Id, value.RestaurantDetails.Name,
             value.Restaurant.Location, value.Restaurant.CommissionPercent,
             orderAddress,
@@ -175,15 +221,15 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
                 (line.Options ?? []).Select(option => new OrderOption(option.Id, option.Title, option.PriceDelta)).ToArray())).ToArray(),
             quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, quote.Cart.Discount, quote.Cart.Total,
             value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Note, now, deadline, command.Draft.PayMethod,
-            Fulfillment: command.Draft.Fulfillment, PaymentDeadline: paymentDeadline,
-            PromoId: reservedPromo?.PromoId, PromoCode: reservedPromo?.NormalizedCode, OrderId: orderId);
+            Fulfillment: command.Draft.SelectedFulfillment, PaymentDeadline: paymentDeadline,
+            PromoId: reservedPromo?.PromoId, PromoCode: reservedPromo?.NormalizedCode, OrderId: orderId, CourierMode: courierMode);
         var id = await orders.AddAsync(placement, cancellationToken);
         await orders.SaveAsync(cancellationToken);
         if (!online)
         {
             return new PlacedOrder(id, number, OrderStatus.Placed.ToContract(), 0, quote.Cart.Discount, quote.Cart.Total,
                 now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Cash, Order.CashDue,
-                value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Fulfillment);
+                value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.SelectedFulfillment, courierMode);
         }
 
         // The initiator is best effort: a gateway failure still answers 201 and the client retries.
@@ -200,11 +246,16 @@ public sealed class PlaceOrderHandler(IOrderCheckoutEvaluator checkout, IOrderPl
 
         return new PlacedOrder(id, number, OrderStatus.PendingPayment.ToContract(), 0, quote.Cart.Discount,
             quote.Cart.Total, now, deadline, quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, Order.Online, "pending",
-            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.Fulfillment, Payment: payment);
+            value.Restaurant.EtaMin, value.Restaurant.EtaMax, command.Draft.SelectedFulfillment, courierMode, Payment: payment);
     }
 
-    private async Task<Result<(string Name, string Phone, string Mode)>> PickupRecipientAsync(Guid userId, CancellationToken ct)
+    private async Task<Result<(string Name, string Phone, string Mode)>> ResolvePickupRecipientAsync(CheckoutDraft draft, Guid userId, CancellationToken ct)
     {
+        if (draft.FulfillmentType is not null)
+        {
+            return CheckoutEvaluation.PickupRecipient(draft.Recipient);
+        }
+
         var contact = await customerContacts.GetAsync(userId, ct);
         return contact.IsSuccess
             ? (contact.Value.Name ?? string.Empty, contact.Value.Phone, "self")

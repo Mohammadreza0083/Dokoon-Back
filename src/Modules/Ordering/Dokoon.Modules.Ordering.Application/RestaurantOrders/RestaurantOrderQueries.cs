@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.SharedKernel;
 using FluentValidation;
@@ -29,6 +30,8 @@ public sealed record RestaurantOrderDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? RejectReason { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CourierMode { get; init; }
+    public string? FulfillmentType => Fulfillment?.ToUpperInvariant();
+    public string? DeliveryProvider => OrderFulfillmentText.Provider(CourierMode);
     public RestaurantOrderCourierDto? Courier { get; init; }
 }
 
@@ -48,6 +51,8 @@ public sealed record RestaurantOrderActionDto
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fulfillment { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CourierMode { get; init; }
+    public string? FulfillmentType => Fulfillment?.ToUpperInvariant();
+    public string? DeliveryProvider => OrderFulfillmentText.Provider(CourierMode);
 
     public static RestaurantOrderActionDto From(AcceptedOrder order)
     {
@@ -78,7 +83,7 @@ public static class RestaurantOrderText
         OrderStatus.Delivered => "done",
         OrderStatus.Rejected => "rejected",
         OrderStatus.Expired => "expired",
-        OrderStatus.CanceledByCustomer => "cancelled",
+        OrderStatus.CanceledByCustomer or OrderStatus.CanceledByAdmin => "cancelled",
         _ => "new",
     };
 

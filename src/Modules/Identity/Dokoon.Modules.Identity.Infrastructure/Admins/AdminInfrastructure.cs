@@ -73,17 +73,30 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
     }
 }
 
+/// <remarks>
+/// Reads outside a transaction are not tracked. Otherwise an authorization check made earlier in the request would
+/// leave its copy in the change tracker, and the locked read inside the command would answer that stale copy.
+/// </remarks>
 public sealed class AdminUserRepository(IdentityDbContext db) : IAdminUserRepository
 {
     public async Task<AdminUser?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct)
         => db.Database.CurrentTransaction is null
-            ? await db.AdminUsers.SingleOrDefaultAsync(admin => admin.Phone == phone.Value, ct)
+            ? await db.AdminUsers.AsNoTracking().SingleOrDefaultAsync(admin => admin.Phone == phone.Value, ct)
             : (await db.AdminUsers.FromSql($"SELECT * FROM identity.admin_users WHERE phone = {phone.Value} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
 
     public async Task<AdminUser?> GetByIdAsync(Guid id, CancellationToken ct)
         => db.Database.CurrentTransaction is null
-            ? await db.AdminUsers.SingleOrDefaultAsync(admin => admin.Id == id, ct)
+            ? await db.AdminUsers.AsNoTracking().SingleOrDefaultAsync(admin => admin.Id == id, ct)
             : (await db.AdminUsers.FromSql($"SELECT * FROM identity.admin_users WHERE id = {id} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
+
+    public async Task<AdminUser?> GetByEmailAsync(string email, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(email);
+        var normalized = email.Trim().ToLowerInvariant();
+        return db.Database.CurrentTransaction is null
+            ? await db.AdminUsers.AsNoTracking().SingleOrDefaultAsync(admin => admin.Email == normalized, ct)
+            : (await db.AdminUsers.FromSql($"SELECT * FROM identity.admin_users WHERE email = {normalized} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
+    }
 
     public Task<bool> AnyAsync(CancellationToken ct) => db.AdminUsers.AnyAsync(ct);
 
@@ -97,9 +110,13 @@ public sealed class AdminUserRepository(IdentityDbContext db) : IAdminUserReposi
 public sealed class AdminLockout(IDbContextFactory<IdentityDbContext> contexts) : IAdminLockout
 {
     public async Task<bool> IsLockedAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)
+        => await GetLockedUntilAsync(adminId, now, ct) is not null;
+
+    public async Task<DateTimeOffset?> GetLockedUntilAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)
     {
         await using var db = await contexts.CreateDbContextAsync(ct);
-        return await db.Set<AdminLockoutRow>().AnyAsync(row => row.AdminId == adminId && row.LockedUntil > now, ct);
+        return await db.Set<AdminLockoutRow>().Where(row => row.AdminId == adminId && row.LockedUntil > now)
+            .Select(row => row.LockedUntil).SingleOrDefaultAsync(ct);
     }
 
     public async Task RecordFailureAsync(Guid adminId, DateTimeOffset now, CancellationToken ct)

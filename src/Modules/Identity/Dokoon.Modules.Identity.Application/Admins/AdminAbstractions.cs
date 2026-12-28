@@ -14,6 +14,7 @@ public interface IAdminUserRepository
 {
     Task<AdminUser?> GetByPhoneAsync(PhoneNumber phone, CancellationToken ct);
     Task<AdminUser?> GetByIdAsync(Guid id, CancellationToken ct);
+    Task<AdminUser?> GetByEmailAsync(string email, CancellationToken ct);
     Task<bool> AnyAsync(CancellationToken ct);
     void Add(AdminUser admin);
 }
@@ -25,6 +26,7 @@ public interface IAdminUserRepository
 public interface IAdminLockout
 {
     Task<bool> IsLockedAsync(Guid adminId, DateTimeOffset now, CancellationToken ct);
+    Task<DateTimeOffset?> GetLockedUntilAsync(Guid adminId, DateTimeOffset now, CancellationToken ct);
     Task RecordFailureAsync(Guid adminId, DateTimeOffset now, CancellationToken ct);
     Task ResetAsync(Guid adminId, CancellationToken ct);
 }

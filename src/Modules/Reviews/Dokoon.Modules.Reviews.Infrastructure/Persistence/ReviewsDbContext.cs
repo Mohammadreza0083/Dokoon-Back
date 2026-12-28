@@ -11,6 +11,8 @@ public sealed class ReviewsDbContext(DbContextOptions<ReviewsDbContext> options)
 
     public DbSet<FoodReview> FoodReviews => Set<FoodReview>();
     public DbSet<FoodReviewStats> FoodReviewStats => Set<FoodReviewStats>();
+    public DbSet<ModerationSettings> Settings => Set<ModerationSettings>();
+    public DbSet<ModerationDecision> Decisions => Set<ModerationDecision>();
     public DbSet<BannedTerm> BannedTerms => Set<BannedTerm>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

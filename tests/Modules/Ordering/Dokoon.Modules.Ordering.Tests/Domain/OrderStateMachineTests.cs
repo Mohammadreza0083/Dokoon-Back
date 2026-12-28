@@ -22,6 +22,34 @@ public sealed class OrderStateMachineTests
     private static readonly DateTimeOffset PlacedAt = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Deadline = PlacedAt.AddMinutes(10);
 
+    [Fact]
+    public void Admin_cancellation_is_terminal_auditable_and_raises_the_shared_refund_trigger_once()
+    {
+        var order = OrderAt(OrderStatus.Ready);
+        var actor = Ids.New();
+        order.ClearDomainEvents();
+
+        order.CancelByAdmin(actor, "Confirmed cancellation by support", PlacedAt.AddMinutes(2)).IsSuccess.ShouldBeTrue();
+
+        order.Status.ShouldBe(OrderStatus.CanceledByAdmin);
+        order.Status.IsTerminal().ShouldBeTrue();
+        order.Events[^1].ActorUserId.ShouldBe(actor);
+        order.DomainEvents.OfType<OrderCanceled>().Single().By.ShouldBe("admin");
+        order.CancelByAdmin(actor, "Repeated cancellation request", PlacedAt.AddMinutes(3)).IsFailure.ShouldBeTrue();
+        order.DomainEvents.OfType<OrderCanceled>().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public void An_existing_order_keeps_its_courier_when_the_ready_request_names_another_provider()
+    {
+        var order = OrderAt(OrderStatus.Preparing, Order.CourierOwn);
+
+        order.CourierMode.ShouldBe(Order.CourierOwn);
+        order.MarkReady(Order.CourierDokoon, PlacedAt.AddMinutes(2)).IsSuccess.ShouldBeTrue();
+        order.CourierMode.ShouldBe(Order.CourierOwn);
+        order.DeliveryFeeTo.ShouldBe("restaurant");
+    }
+
     [Theory]
     [MemberData(nameof(Matrix))]
     public void Only_the_documented_transitions_are_legal(OrderStatus from, Action action)
@@ -149,13 +177,13 @@ public sealed class OrderStateMachineTests
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 
-    private static Order OrderAt(OrderStatus status)
+    private static Order OrderAt(OrderStatus status, string? courierMode = null)
     {
         var location = GeoPoint.Create(35, 51).Value;
         var order = Order.Place(new OrderPlacement("1001", Ids.New(), Ids.New(), "Kitchen", location, 0,
             new OrderAddress(Ids.New(), "Home", "Main street 1", null, null, location, Ids.New()), "Sara", "09121234567",
             "self", [new OrderLine(Ids.New(), "Pizza", 1, 100_000, 100_000, [])], 100_000, 20_000, 0, 120_000,
-            20, 30, null, PlacedAt, Deadline));
+            20, 30, null, PlacedAt, Deadline, CourierMode: courierMode));
         var now = PlacedAt.AddSeconds(1);
         if (status is OrderStatus.Preparing or OrderStatus.Ready or OrderStatus.OnTheWay or OrderStatus.Delivered)
             order.Accept(15, 5, now).IsSuccess.ShouldBeTrue();
@@ -175,6 +203,8 @@ public sealed class OrderStateMachineTests
             order.Reject("busy", "Busy", now).IsSuccess.ShouldBeTrue();
         if (status == OrderStatus.CanceledByCustomer)
             order.CancelByCustomer("mistake", null, now).IsSuccess.ShouldBeTrue();
+        if (status == OrderStatus.CanceledByAdmin)
+            order.CancelByAdmin(Ids.New(), "Confirmed cancellation by support", now).IsSuccess.ShouldBeTrue();
         if (status == OrderStatus.Expired)
             order.Expire(Deadline).IsSuccess.ShouldBeTrue();
 

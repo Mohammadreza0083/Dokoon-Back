@@ -4,6 +4,7 @@ namespace Dokoon.Modules.Identity.Domain.Otp;
 public static class OtpPolicy
 {
     public const int CodeLength = 4;
+    public const int AdminWebCodeLength = 6;
     public const int MaxAttempts = 5;
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan ResendAfter = TimeSpan.FromSeconds(60);

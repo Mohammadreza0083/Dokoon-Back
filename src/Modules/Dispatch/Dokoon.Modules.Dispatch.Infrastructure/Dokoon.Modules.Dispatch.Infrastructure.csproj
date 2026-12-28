@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="../Dokoon.Modules.Dispatch.Application/Dokoon.Modules.Dispatch.Application.csproj" />
     <ProjectReference Include="$(DokoonRoot)src/BuildingBlocks/Dokoon.BuildingBlocks.Infrastructure/Dokoon.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Geo/Dokoon.Modules.Geo.Contracts/Dokoon.Modules.Geo.Contracts.csproj" />
   </ItemGroup>
 </Project>

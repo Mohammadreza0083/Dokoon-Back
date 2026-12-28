@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dokoon.Modules.Geo.Domain.Cities;
 using Dokoon.Modules.Geo.Domain.Zones;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,8 @@ namespace Dokoon.Modules.Geo.Infrastructure.Persistence;
 
 internal sealed class CityConfiguration : IEntityTypeConfiguration<City>
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
     public void Configure(EntityTypeBuilder<City> builder)
     {
         builder.ToTable("cities");
@@ -15,6 +18,10 @@ internal sealed class CityConfiguration : IEntityTypeConfiguration<City>
         builder.Property(x => x.Name).HasMaxLength(City.MaxNameLength).IsRequired();
         // geometry, not geography: zone checks are planar ST_Covers on 4326 and GIST works the same.
         builder.Property(x => x.Center).HasColumnType("geometry(Point,4326)").IsRequired();
+        builder.Property(x => x.SupportPhone).HasMaxLength(11);
+        builder.Property(x => x.OperatingHours).HasColumnType("jsonb").HasConversion(
+            hours => JsonSerializer.Serialize(hours, Json),
+            json => JsonSerializer.Deserialize<CityOperatingHours>(json, Json));
         builder.HasIndex(x => new { x.IsActive, x.SortOrder });
     }
 }

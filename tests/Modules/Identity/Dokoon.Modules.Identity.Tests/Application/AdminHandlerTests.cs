@@ -7,6 +7,8 @@ using Dokoon.Modules.Identity.Domain.Admins;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Domain.Sessions;
 using Dokoon.Modules.Identity.Domain.Users;
+using Dokoon.Modules.Identity.Infrastructure.Admins;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Dokoon.Modules.Identity.Tests.Application;
@@ -33,6 +35,7 @@ public sealed class AdminHandlerTests
     private readonly IAdminSetupTokens _setup = Substitute.For<IAdminSetupTokens>();
     private readonly ISessionRevoker _revoker = Substitute.For<ISessionRevoker>();
     private readonly IAuditLog _audit = Substitute.For<IAuditLog>();
+    private readonly IAdminWebProfiles _profiles = Substitute.For<IAdminWebProfiles>();
     private readonly FakeTimeProvider _clock = new(Now.AddSeconds(20));
     private readonly OtpChallenge _challenge = OtpChallenge.Issue(Phone, "hashed-4821", null, null, Now);
     private readonly AdminUser _admin = AdminUser.Create(Phone, [AdminPermissions.UsersView], null, Now).Value;
@@ -45,11 +48,64 @@ public sealed class AdminHandlerTests
         _tokens.NewToken().Returns("plain-access", "plain-refresh");
         _tokens.Hash(Arg.Any<string>()).Returns(call => "h:" + call.Arg<string>());
         _admin.SetPasswordHash("stored-hash", Now);
+        _profiles.GetAsync(_admin, Arg.Any<CancellationToken>()).Returns(new AdminWebProfile(_admin.Id, "Admin", "admin@example.invalid", "super", null));
         _admins.GetByPhoneAsync(Arg.Is<PhoneNumber>(p => p.Value == RawPhone), Arg.Any<CancellationToken>()).Returns(_admin);
         _admins.GetByIdAsync(_admin.Id, Arg.Any<CancellationToken>()).Returns(_admin);
         _passwords.Verify(Password, "stored-hash").Returns(true);
         _passwords.Hash(Arg.Any<string>()).Returns(call => "hashed:" + call.Arg<string>().Length);
         _setup.IssueAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns("setup-token");
+    }
+
+    [Fact]
+    public async Task Browser_login_rejects_the_wrong_password_without_sending_a_code()
+    {
+        var handler = new BeginAdminWebLoginHandler(_admins, new AdminPasswordCheck(_passwords), _lockout,
+            _challenges, _generator, _otpHasher, _protector, _clock, _profiles);
+        var ct = TestContext.Current.CancellationToken;
+
+        var result = await handler.Handle(new BeginAdminWebLoginCommand(RawPhone, "incorrect", null), ct);
+
+        result.Error.Code.ShouldBe("INVALID_CREDENTIALS");
+        _challenges.DidNotReceive().Add(Arg.Any<OtpChallenge>());
+        await _lockout.Received(1).RecordFailureAsync(_admin.Id, _clock.GetUtcNow(), ct);
+    }
+
+    [Fact]
+    public async Task Browser_login_issues_a_dedicated_challenge_after_a_valid_password()
+    {
+        var handler = new BeginAdminWebLoginHandler(_admins, new AdminPasswordCheck(_passwords), _lockout,
+            _challenges, _generator, _otpHasher, _protector, _clock, _profiles);
+        var ct = TestContext.Current.CancellationToken;
+        _generator.NextAdminCode().Returns("384210");
+        _otpHasher.Hash("384210").Returns("stored-test-hash");
+        _protector.Protect("384210").Returns("protected-test-code");
+
+        var result = await handler.Handle(new BeginAdminWebLoginCommand(RawPhone, Password, null), ct);
+
+        result.IsSuccess.ShouldBeTrue();
+        _challenges.Received(1).Add(Arg.Is<OtpChallenge>(challenge =>
+            challenge.Id == result.Value.ChallengeId && challenge.Purpose == Dokoon.Modules.Identity.Contracts.OtpPurpose.AdminWebLogin));
+    }
+
+    [Fact]
+    public async Task Sensitive_confirmation_returns_the_lock_when_the_failure_reaches_the_limit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = _clock.GetUtcNow();
+        var actor = User.Register(Phone, now);
+        _users.GetByIdAsync(actor.Id, ct).Returns(actor);
+        _lockout.GetLockedUntilAsync(_admin.Id, now, ct).Returns((DateTimeOffset?)null, now + AdminPasswordPolicy.LockDuration);
+        var options = Options.Create(new AdminPanelOptions
+        {
+            Assignments = { [_admin.Id.ToString()] = new AdminPanelAssignment { Role = "super" } },
+        });
+        var access = new AdminPanelAccess(options, _admins, _users, new AdminPasswordCheck(_passwords), _lockout, _clock);
+
+        var result = await access.VerifyAsync(actor.Id, "incorrect", ct);
+
+        result.Error.Code.ShouldBe("LOCKED");
+        result.Error.RetryAfterSec.ShouldBe((int)AdminPasswordPolicy.LockDuration.TotalSeconds);
+        await _lockout.Received(1).RecordFailureAsync(_admin.Id, now, ct);
     }
 
     private AdminSignInCommandHandler SignInHandler() => new(
@@ -229,28 +285,5 @@ public sealed class AdminHandlerTests
 
         result.IsSuccess.ShouldBeTrue();
         _challenges.Received(1).Add(Arg.Is<OtpChallenge>(c => c.DomainEvents.OfType<OtpSmsRequested>().Single().ProtectedCode == "protected-4821"));
-    }
-
-    [Fact]
-    public async Task Creating_an_admin_writes_an_audit_entry()
-    {
-        _admins.GetByPhoneAsync(Arg.Any<PhoneNumber>(), Arg.Any<CancellationToken>()).Returns((AdminUser?)null);
-        var actor = Guid.NewGuid();
-        var handler = new CreateAdminCommandHandler(_admins, _audit, _clock);
-
-        var result = await handler.Handle(new CreateAdminCommand(actor, "09125550000", [AdminPermissions.UsersView]), CancellationToken.None);
-
-        result.IsSuccess.ShouldBeTrue();
-        _admins.Received(1).Add(Arg.Is<AdminUser>(a => a.Id == result.Value && a.NeedsPassword && a.CreatedBy == actor));
-        _audit.Received(1).Record(Arg.Is<AuditEntry>(e => e.Action == AuditActions.AdminCreated && e.ActorId == actor && e.TargetId == result.Value.ToString()));
-    }
-
-    [Fact]
-    public async Task Creating_an_admin_twice_is_a_conflict()
-    {
-        var handler = new CreateAdminCommandHandler(_admins, _audit, _clock);
-
-        (await handler.Handle(new CreateAdminCommand(Guid.NewGuid(), RawPhone, []), CancellationToken.None)).Error.ShouldBe(AdminErrors.AdminExists);
-        _admins.DidNotReceiveWithAnyArgs().Add(default!);
     }
 }

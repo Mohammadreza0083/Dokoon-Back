@@ -63,6 +63,7 @@ public static class MediaPolicy
 {
     /// <summary>5 MB, as the contract says.</summary>
     public const long MaxBytes = 5 * 1024 * 1024;
+    public const long MaxBannerBytes = 2 * 1024 * 1024;
 
     /// <summary>Decompression-bomb guard: width x height of the input.</summary>
     public const long MaxPixels = 40_000_000;
@@ -84,4 +85,6 @@ public static class MediaErrors
     public static readonly Error TooLarge = new("UPLOAD_TOO_LARGE", "The file is larger than 5 MB.", ErrorKind.Validation);
     public static readonly Error TypeNotAllowed = new("UPLOAD_TYPE_NOT_ALLOWED", "Only JPEG, PNG and WebP images are accepted.", ErrorKind.Validation);
     public static readonly Error InvalidImage = new("UPLOAD_INVALID_IMAGE", "The image could not be read.", ErrorKind.Validation);
+    public static readonly Error BannerTooLarge = new("BANNER_IMAGE_TOO_LARGE", "The banner is larger than 2 MB.", ErrorKind.Validation);
+    public static readonly Error BannerRatio = new("BANNER_IMAGE_RATIO", "The banner must be within 2 percent of a 3:1 ratio.", ErrorKind.Validation);
 }

@@ -31,7 +31,7 @@ public sealed class RejectOfferCommandHandler(
             return CommonErrors.NotFound;
         }
 
-        var job = await jobs.GetByOfferIdAsync(request.OfferId, cancellationToken);
+        var job = await jobs.LockByOfferIdAsync(request.OfferId, cancellationToken);
         if (job is null)
         {
             return Result.Success();

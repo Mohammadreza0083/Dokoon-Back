@@ -10,6 +10,9 @@ public sealed class ServiceZone : AggregateRoot<Guid>
 
     private ServiceZone() { }
 
+    private const double EarthRadiusKm = 6_371.0088;
+    private static readonly GeometryFactory Factory = new(new PrecisionModel(), Cities.City.Srid);
+
     public Guid CityId { get; private set; }
     public string Name { get; private set; } = string.Empty;
 
@@ -48,4 +51,31 @@ public sealed class ServiceZone : AggregateRoot<Guid>
     }
 
     public void Deactivate() => IsActive = false;
+
+    public static ServiceZone CreateCircle(Guid cityId, GeoPoint center, double radiusKm)
+    {
+        ArgumentNullException.ThrowIfNull(center);
+        if (radiusKm is not (>= 1 and <= 100))
+        {
+            throw new ArgumentOutOfRangeException(nameof(radiusKm));
+        }
+
+        const int vertices = 256;
+        const double radians = Math.PI / 180;
+        var latitude = center.Lat * radians;
+        var longitude = center.Lng * radians;
+        var arc = radiusKm / EarthRadiusKm;
+        var ring = new Coordinate[vertices + 1];
+        for (var i = 0; i < vertices; i++)
+        {
+            var bearing = i * (2 * Math.PI / vertices);
+            var lat = Math.Asin(Math.Sin(latitude) * Math.Cos(arc) + Math.Cos(latitude) * Math.Sin(arc) * Math.Cos(bearing));
+            var lng = longitude + Math.Atan2(Math.Sin(bearing) * Math.Sin(arc) * Math.Cos(latitude),
+                Math.Cos(arc) - Math.Sin(latitude) * Math.Sin(lat));
+            ring[i] = new Coordinate(lng / radians, lat / radians);
+        }
+
+        ring[vertices] = new Coordinate(ring[0]);
+        return Create(cityId, "City delivery zone", Factory.CreateMultiPolygon([Factory.CreatePolygon(ring)]));
+    }
 }

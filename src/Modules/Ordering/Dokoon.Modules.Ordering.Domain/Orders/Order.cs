@@ -8,7 +8,7 @@ namespace Dokoon.Modules.Ordering.Domain.Orders;
 public enum OrderStatus
 {
     PendingPayment, Placed, Accepted, Preparing, Ready, OnTheWay, Delivered,
-    CanceledByCustomer, Rejected, Expired, PaymentFailed,
+    CanceledByCustomer, Rejected, Expired, PaymentFailed, CanceledByAdmin,
 }
 
 public static class OrderStatusText
@@ -24,6 +24,7 @@ public static class OrderStatusText
         OrderStatus.OnTheWay => "ON_THE_WAY",
         OrderStatus.Delivered => "DELIVERED",
         OrderStatus.CanceledByCustomer => "CANCELED_BY_CUSTOMER",
+        OrderStatus.CanceledByAdmin => "REJECTED",
         OrderStatus.Rejected => "REJECTED",
         OrderStatus.Expired => "EXPIRED",
         OrderStatus.PaymentFailed => "PAYMENT_FAILED",
@@ -33,7 +34,7 @@ public static class OrderStatusText
     /// <summary>Terminal states: nothing follows them.</summary>
     public static bool IsTerminal(this OrderStatus status)
         => status is OrderStatus.Delivered or OrderStatus.Rejected or OrderStatus.Expired
-            or OrderStatus.CanceledByCustomer or OrderStatus.PaymentFailed;
+            or OrderStatus.CanceledByCustomer or OrderStatus.PaymentFailed or OrderStatus.CanceledByAdmin;
 }
 
 public sealed record OrderEvent(Guid Id, Guid OrderId, OrderStatus? From, OrderStatus To, string Actor,
@@ -46,7 +47,7 @@ public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid Res
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
     int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline,
     string PayMethod = Order.Cash, string Fulfillment = Order.Delivery, DateTimeOffset? PaymentDeadline = null,
-    Guid? PromoId = null, string? PromoCode = null, Guid? OrderId = null);
+    Guid? PromoId = null, string? PromoCode = null, Guid? OrderId = null, string? CourierMode = null);
 
 /// <summary>
 /// B-33. The state machine lives here: only these methods change a status, and each legal transition
@@ -58,6 +59,7 @@ public sealed class Order : AggregateRoot<Guid>
     public const string ActorRestaurant = "restaurant";
     public const string ActorSystem = "system";
     public const string ActorCourier = "courier";
+    public const string ActorAdmin = "admin";
 
     // TDD skeleton (E7)
     public const string Delivery = "delivery";
@@ -79,7 +81,7 @@ public sealed class Order : AggregateRoot<Guid>
         };
 
     /// <summary>The restaurant closes a delivery it carried itself: only its own courier, already on the way.</summary>
-    public Result DeliverByRestaurant(bool cashCollected, DateTimeOffset now)
+    public Result DeliverByRestaurant(long? cashCollected, DateTimeOffset now)
     {
         if (Status != OrderStatus.OnTheWay || CourierMode != CourierOwn)
         {
@@ -91,9 +93,10 @@ public sealed class Order : AggregateRoot<Guid>
         DeliveredAt = now;
         ClosedAt = now;
         Step = 4;
-        if (cashCollected && PayMethod == Cash)
+        if (cashCollected is { } amount && PayMethod == Cash)
         {
             PaymentStatus = CashCollected;
+            RestaurantCashCollected = amount;
         }
 
         RaiseStatus(now);
@@ -124,6 +127,7 @@ public sealed class Order : AggregateRoot<Guid>
     public int Step { get; private set; }
     public string PayMethod { get; private set; } = Cash;
     public string PaymentStatus { get; private set; } = CashDue;
+    public long? RestaurantCashCollected { get; private set; }
     public OrderAddress Address { get; private set; } = null!;
     public IReadOnlyList<OrderLine> Lines => _lines.AsReadOnly();
     public string RecipientName { get; private set; } = string.Empty;
@@ -149,6 +153,8 @@ public sealed class Order : AggregateRoot<Guid>
     public DateTimeOffset? ClosedAt { get; private set; }
     public string? CancelReasonId { get; private set; }
     public string? CancelText { get; private set; }
+    public string? NoCourierChoice { get; private set; }
+    public Guid? NoCourierChoiceId { get; private set; }
     public string? RejectReasonId { get; private set; }
     public string? RejectReasonLabel { get; private set; }
     public string? Note { get; private set; }
@@ -198,6 +204,7 @@ public sealed class Order : AggregateRoot<Guid>
             Step = 0,
             PayMethod = placement.PayMethod,
             Fulfillment = placement.Fulfillment,
+            CourierMode = placement.Fulfillment == Delivery ? placement.CourierMode : null,
             PaymentStatus = online ? "pending" : CashDue,
             PaymentDeadline = online ? placement.PaymentDeadline : null,
         };
@@ -310,11 +317,58 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    public Result ApplyNoCourierChoice(Guid decisionId, string choice, DateTimeOffset now)
+    {
+        if (NoCourierChoiceId == decisionId && NoCourierChoice == choice)
+        {
+            return Result.Success();
+        }
+
+        if (decisionId == Guid.Empty || NoCourierChoiceId is not null || Fulfillment != Delivery || CourierMode != CourierDokoon
+            || Status is not (OrderStatus.Preparing or OrderStatus.Ready)
+            || choice is not ("PICKUP" or "CANCEL"))
+        {
+            return new Error("INVALID_TRANSITION", "This order cannot change delivery method or be canceled here.", ErrorKind.Conflict);
+        }
+
+        NoCourierChoiceId = decisionId;
+        NoCourierChoice = choice;
+        ReleaseCourier(now);
+        if (choice == "CANCEL")
+        {
+            const string reasonId = "no-courier";
+            Record(Status, OrderStatus.CanceledByCustomer, ActorCustomer, now);
+            Status = OrderStatus.CanceledByCustomer;
+            CancelReasonId = reasonId;
+            ClosedAt = now;
+            Raise(new OrderCanceled(Ids.New(), now, Id, RestaurantId, CustomerUserId, ActorCustomer, reasonId));
+            return Result.Success();
+        }
+
+        var fee = DeliveryFee;
+        DeliveryFee = 0;
+        Fulfillment = Pickup;
+        CourierMode = null;
+        if (PayMethod == Cash)
+        {
+            Total = Math.Max(0, Total - fee);
+        }
+        else if (PayMethod == Online && PaymentStatus == "paid" && PaidPaymentId is { } paymentId
+            && paymentId != Guid.Empty && fee > 0)
+        {
+            Raise(new OrderPickupRefundRequested(Ids.New(), now, Id, paymentId, fee));
+        }
+
+        Record(Status, Status, ActorCustomer, now);
+        RaiseStatus(now);
+        return Result.Success();
+    }
+
     public Result MarkReady(DateTimeOffset now) => MarkReady(null, now);
 
     /// <summary>
     /// Pickup never has a courier; delivery records who carries it (Dokoon's courier or the restaurant's).
-    /// The caller resolves the restaurant default, so a null mode means Dokoon here.
+    /// Delivery already has a courier snapshot except on legacy orders, where the caller resolves the default.
     /// </summary>
     public Result MarkReady(string? courierMode, DateTimeOffset now)
     {
@@ -339,7 +393,7 @@ public sealed class Order : AggregateRoot<Guid>
                 return CommonErrors.BadRequest;
             }
 
-            CourierMode = courierMode ?? CourierDokoon;
+            CourierMode ??= courierMode ?? CourierDokoon;
         }
 
         Record(OrderStatus.Preparing, OrderStatus.Ready, ActorRestaurant, now);
@@ -365,7 +419,7 @@ public sealed class Order : AggregateRoot<Guid>
     /// <summary>Dispatch assigned a courier: only while the order is being prepared or waiting at the restaurant.</summary>
     public Result AssignCourier(Guid courierUserId, string name, string phone, DateTimeOffset now)
     {
-        if (Status is not (OrderStatus.Preparing or OrderStatus.Ready) || courierUserId == Guid.Empty)
+        if (Status is not (OrderStatus.Preparing or OrderStatus.Ready) || Fulfillment == Pickup || courierUserId == Guid.Empty)
         {
             return OrderingErrors.OrderStateConflict;
         }
@@ -479,6 +533,26 @@ public sealed class Order : AggregateRoot<Guid>
         HandedOverAt = now;
         Step = 3;
         RaiseStatus(now);
+        return Result.Success();
+    }
+
+    public bool CanCancelByAdmin()
+        => !Status.IsTerminal() && PaymentStatus != CashCollected;
+
+    public Result CancelByAdmin(Guid actorId, string reason, DateTimeOffset now)
+    {
+        if (!CanCancelByAdmin())
+        {
+            return OrderingErrors.CancelNotAllowed;
+        }
+
+        const string reasonId = "admin-cancelled";
+        _events.Add(new OrderEvent(Ids.New(), Id, Status, OrderStatus.CanceledByAdmin,
+            ActorAdmin, actorId, now, JsonSerializer.Serialize(new { reason })));
+        Status = OrderStatus.CanceledByAdmin;
+        CancelReasonId = reasonId;
+        ClosedAt = now;
+        Raise(new OrderCanceled(Ids.New(), now, Id, RestaurantId, CustomerUserId, ActorAdmin, reasonId));
         return Result.Success();
     }
 

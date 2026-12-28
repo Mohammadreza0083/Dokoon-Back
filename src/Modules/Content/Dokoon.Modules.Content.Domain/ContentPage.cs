@@ -31,4 +31,13 @@ public sealed class ContentPage : AggregateRoot<Guid>
         };
 
     public void Publish(DateTimeOffset now) => PublishedAt = now;
+
+    public void Unpublish() => PublishedAt = null;
+
+    public void Replace(string title, string body, string version)
+    {
+        Title = Text.Required(title, MaxTitleLength, nameof(title));
+        Body = Text.Required(body, MaxBodyLength, nameof(body));
+        Version = Text.Required(version, MaxVersionLength, nameof(version));
+    }
 }

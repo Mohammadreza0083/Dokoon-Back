@@ -31,10 +31,15 @@ internal static class ContentEndpoints
         v1.MapGet("/content/{key}", async (string key, ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetContentPageQuery(key), ct)).ToHttpResult(TypedResults.Ok))
             .Public("A published content page",
-                "key is about, terms or privacy (exact, lower case). Another key answers 422; a page not yet published answers 404.")
+                "key is about, terms, privacy or partner-terms (exact, lower case). Unpublished partner terms return an empty body.")
             .Produces<PageView>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        v1.MapGet("/r/terms", async (ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetContentPageQuery("partner-terms"), ct)).ToHttpResult(TypedResults.Ok))
+            .Public("Restaurant partner terms", "The current public terms and their version for registration.")
+            .Produces<PageView>();
 
         v1.MapGet("/support/info", async (ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetSupportInfoQuery(), ct)).ToHttpResult(r => TypedResults.Ok(SupportInfoResponse.From(r))))

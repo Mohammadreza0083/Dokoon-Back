@@ -11,7 +11,7 @@ public static class ContentErrors
 public enum PartnerAudience { Restaurant, Courier }
 
 /// <summary>The public pages the customer contract names: /content/{about|terms|privacy}.</summary>
-public enum ContentKey { About, Terms, Privacy }
+public enum ContentKey { About, Terms, Privacy, PartnerTerms }
 
 public static class ContentKeys
 {
@@ -28,6 +28,9 @@ public static class ContentKeys
                 return true;
             case "privacy":
                 key = ContentKey.Privacy;
+                return true;
+            case "partner-terms":
+                key = ContentKey.PartnerTerms;
                 return true;
             default:
                 key = default;

@@ -56,7 +56,7 @@ public sealed partial class NotificationTemplates : INotificationTemplates
         foreach (Match match in Placeholder().Matches(text))
         {
             var key = match.Groups[1].Value;
-            if (key is not ("number" or "restaurant" or "amount"))
+            if (key is not ("number" or "restaurant" or "amount" or "reason"))
             {
                 throw new InvalidOperationException($"Unknown placeholder '{key}' for notification kind '{kind}'.");
             }

@@ -1,3 +1,4 @@
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Modules.Catalog.Contracts;
@@ -5,6 +6,8 @@ namespace Dokoon.Modules.Catalog.Contracts;
 /// <summary>Catalog visibility and checkout snapshots for other modules.</summary>
 public interface IRestaurantCatalog
 {
+    Task<Guid[]> RestaurantsInCityAsync(Guid cityId, CancellationToken ct);
+
     Task<bool> DeliversToAsync(Guid restaurantId, GeoPoint point, CancellationToken ct);
 
     Task<Guid?> RestaurantOfManagerAsync(Guid managerUserId, CancellationToken ct);
@@ -24,7 +27,17 @@ public interface IRestaurantCatalog
 public sealed record RestaurantOrderInfo(string Name, string Phone, GeoPoint Location, string Address);
 
 public sealed record RestaurantCheckoutSnapshot(Guid Id, Guid CityId, GeoPoint Location, bool Open, bool AllowCash,
-    bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent, string DefaultCourier = "dokoon");
+    bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent, string DefaultCourier = "dokoon", long? DebtCapOverride = null,
+    bool DeliveryAvailable = true, string? EffectiveCourier = null, double? DeliveryRadiusKm = null,
+    IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null)
+{
+    public string? CourierForDelivery => DeliveryAvailable ? EffectiveCourier ?? DefaultCourier : null;
+
+    /// <summary>Applies the distance tiers to the fee. They cover the Dokoon courier only; without tiers the restaurant fee stays.</summary>
+    public RestaurantCheckoutSnapshot DeliveringTo(GeoPoint destination)
+        => CourierForDelivery == "dokoon" && CourierFeeTier.FeeAt(CourierFeeTiers, Location.DistanceKmTo(destination)) is { } fee
+            ? this with { DeliveryFee = fee } : this;
+}
 
 public sealed record FoodCheckoutSnapshot(Guid Id, Guid RestaurantId, string Name, long BasePrice, long Price, bool Available,
     IReadOnlyList<CheckoutOptionGroup> Groups);

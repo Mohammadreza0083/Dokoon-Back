@@ -10,8 +10,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Dokoon.Modules.Onboarding.Infrastructure.Partners;
 
 /// <summary>See <see cref="ICourierDirectory"/>; the fleet rules arrive with B-30.</summary>
-public sealed class CourierDirectory(OnboardingDbContext db) : ICourierDirectory
+public sealed class CourierDirectory(OnboardingDbContext db) : ICourierDirectory, IAdminCourierDirectory
 {
+    public Task<Guid?> ResolveUserIdAsync(Guid courierId, CancellationToken ct)
+        => db.Couriers.AsNoTracking().Where(row => row.Id == courierId && row.Status == CourierStatus.Approved)
+            .Select(row => (Guid?)row.UserId).SingleOrDefaultAsync(ct);
+
     public async Task<bool> CanWorkAsync(Guid userId, CancellationToken ct)
     {
         var courier = await db.Couriers.AsNoTracking().SingleOrDefaultAsync(row => row.UserId == userId, ct);
@@ -27,7 +31,7 @@ public sealed class CourierDirectory(OnboardingDbContext db) : ICourierDirectory
         }
 
         var fleet = await db.Fleets.AsNoTracking().SingleOrDefaultAsync(row => row.Id == fleetId, ct);
-        return courier.IsActiveInFleet && fleet is { Status: FleetStatus.Active };
+        return courier.Status == CourierStatus.Approved && courier.IsActiveInFleet && fleet is { Status: FleetStatus.Active };
     }
 
     public async Task<CourierCard?> CardAsync(Guid userId, CancellationToken ct)

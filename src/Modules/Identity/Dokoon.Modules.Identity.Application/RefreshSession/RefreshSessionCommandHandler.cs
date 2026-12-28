@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Application.Abstractions;
 using Dokoon.Modules.Identity.Application.Sessions;
 using Dokoon.Modules.Identity.Application.SignIn;
@@ -8,7 +9,7 @@ using Mediator;
 namespace Dokoon.Modules.Identity.Application.RefreshSession;
 
 public sealed class RefreshSessionCommandHandler(
-    ISessionRepository sessions, IUserRepository users, ISessionRevoker revoker, ITokenService tokens, TimeProvider clock)
+    ISessionRepository sessions, IUserRepository users, ISessionRevoker revoker, ITokenService tokens, TimeProvider clock, IAdminCityScope? adminScope = null)
     : ICommandHandler<RefreshSessionCommand, Result<SessionTokens>>
 {
     private const string ReuseReason = "refresh_reuse";
@@ -18,7 +19,8 @@ public sealed class RefreshSessionCommandHandler(
         var now = clock.GetUtcNow();
 
         // Every way a refresh can fail answers the same, so a thief learns nothing about the token.
-        var current = await sessions.GetByRefreshHashForUpdateAsync(tokens.Hash(command.RefreshToken), cancellationToken);
+        var current = await sessions.GetByRefreshHashForUpdateAsync(tokens.Hash(command.RefreshToken), cancellationToken,
+            lockAdmin: command.App == ClientApp.Admin);
         if (current is null)
         {
             return CommonErrors.Unauthorized;
@@ -31,7 +33,9 @@ public sealed class RefreshSessionCommandHandler(
         }
 
         var user = await users.GetByIdAsync(current.UserId, cancellationToken);
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || (command.App == ClientApp.Admin &&
+            (!SessionPolicy.IsAdminBrowser(current.Audience, current.DeviceId) || adminScope is null ||
+                await adminScope.GetAsync(current.UserId, cancellationToken) is null)))
         {
             return CommonErrors.Unauthorized;
         }

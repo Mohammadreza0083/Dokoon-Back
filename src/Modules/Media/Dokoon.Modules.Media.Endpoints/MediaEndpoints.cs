@@ -18,10 +18,10 @@ internal static class MediaEndpoints
     private const long BodyLimit = MediaPolicy.MaxBytes + (64 * 1024);
 
     public static void Map(IEndpointRouteBuilder v1)
-        => v1.MapPost("/uploads", async (IFormFile file, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        => v1.MapPost("/uploads", async (IFormFile file, [FromForm] string? purpose, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
             {
                 await using var content = file.OpenReadStream();
-                return (await sender.Send(new UploadImageCommand(AccessClaims.UserIdOf(user), content, file.Length), ct))
+                return (await sender.Send(new UploadImageCommand(AccessClaims.UserIdOf(user), content, file.Length, purpose), ct))
                     .ToHttpResult(r => TypedResults.Created((string?)null, r));
             })
             // Bearer clients only: the CSRF filter refuses multipart bodies on cookie sessions, so no antiforgery token

@@ -1,4 +1,5 @@
 using Dokoon.Modules.Identity.Application.Abstractions;
+using Dokoon.Modules.Identity.Application.Admins;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Identity.Domain.Otp;
 using Dokoon.Modules.Identity.Infrastructure.Persistence;
@@ -7,8 +8,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Otp;
 
-public sealed class OtpChallengeRepository(IdentityDbContext db) : IOtpChallengeRepository
+public sealed class OtpChallengeRepository(IdentityDbContext db) : IOtpChallengeRepository, IAdminWebChallengeLookup
 {
+    public Task<string?> PhoneOfAsync(Guid challengeId, CancellationToken ct)
+        => db.OtpChallenges.Where(c => c.Id == challengeId && c.Purpose == OtpPurpose.AdminWebLogin)
+            .Select(c => c.Phone).SingleOrDefaultAsync(ct);
+
     public void Add(OtpChallenge challenge) => db.OtpChallenges.Add(challenge);
 
     public async Task LockPhoneForIssueAsync(PhoneNumber phone, CancellationToken ct)

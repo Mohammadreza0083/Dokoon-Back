@@ -22,6 +22,20 @@ internal sealed class CustomerProfileConfiguration : IEntityTypeConfiguration<Cu
     }
 }
 
+internal sealed class CustomerAdminActionConfiguration : IEntityTypeConfiguration<CustomerAdminAction>
+{
+    public void Configure(EntityTypeBuilder<CustomerAdminAction> builder)
+    {
+        builder.ToTable("admin_actions");
+        builder.HasKey(action => action.Id);
+        builder.Property(action => action.Id).ValueGeneratedNever();
+        builder.Property(action => action.Action).HasMaxLength(48).IsRequired();
+        builder.Property(action => action.Reason).HasMaxLength(500).IsRequired();
+        builder.HasIndex(action => new { action.CustomerId, action.OccurredAt });
+        builder.HasIndex(action => action.CustomerId).IsUnique().HasFilter("action = 'CUSTOMER_DELETION_REQUESTED'");
+    }
+}
+
 internal sealed class CustomerSettingsConfiguration : IEntityTypeConfiguration<CustomerSettings>
 {
     public void Configure(EntityTypeBuilder<CustomerSettings> builder)
