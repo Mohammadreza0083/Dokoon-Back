@@ -3,4 +3,7 @@
   <PropertyGroup>
     <NoWarn>$(NoWarn);CA1848;CA1859;CA1861;CA1873</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Fixtures/FieldEncryptionTestEnvironment.cs" Link="FieldEncryptionTestEnvironment.cs" />
+  </ItemGroup>
 </Project>

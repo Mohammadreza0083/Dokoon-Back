@@ -118,8 +118,8 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnName("name");
 
                     b.Property<string>("NationalId")
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
                         .HasColumnName("national_id");
 
                     b.Property<string>("Plate")
@@ -133,8 +133,8 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnName("reject_reason");
 
                     b.Property<string>("Sheba")
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
                         .HasColumnName("sheba");
 
                     b.Property<string>("Status")
@@ -200,8 +200,8 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnName("name");
 
                     b.Property<string>("Sheba")
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
                         .HasColumnName("sheba");
 
                     b.Property<string>("Status")
@@ -345,8 +345,8 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Sheba")
                         .IsRequired()
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
                         .HasColumnName("sheba");
 
                     b.Property<string>("Status")
@@ -405,13 +405,13 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("NewSheba")
                         .IsRequired()
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
                         .HasColumnName("new_sheba");
 
                     b.Property<string>("PreviousSheba")
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
                         .HasColumnName("previous_sheba");
 
                     b.Property<DateTimeOffset>("RequestedAt")
