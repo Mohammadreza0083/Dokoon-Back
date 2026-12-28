@@ -49,6 +49,7 @@ public sealed class PaymentsModule : IModule
         services.AddScoped<IPaymentAlerts, PaymentAlerts>();
         services.AddScoped<IPaymentGatewayRegistry, PaymentGatewayRegistry>();
         services.AddScoped<IGatewaySettingsStore, GatewaySettingsStore>();
+        services.AddScoped<IBrowserGatewayStore, BrowserGatewayStore>();
         services.AddScoped<PaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<PaymentStore>());
         services.AddScoped<IPaymentSettlementStore>(sp => sp.GetRequiredService<PaymentStore>());
@@ -85,6 +86,7 @@ public sealed class PaymentsModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder v1)
     {
         AdminGatewayEndpoints.Map(v1);
+        BrowserGatewayEndpoints.Map(v1);
         PaymentCallbackEndpoints.Map(v1);
         AdminRefundEndpoints.Map(v1);
         AdminPaymentReadEndpoints.Map(v1);

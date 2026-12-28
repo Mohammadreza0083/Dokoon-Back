@@ -15,6 +15,8 @@ internal sealed class PaymentGatewaySettingConfiguration : IEntityTypeConfigurat
         builder.HasKey(setting => setting.Id);
         builder.Property(setting => setting.Id).ValueGeneratedNever();
         builder.Property(setting => setting.Kind).HasMaxLength(32);
+        builder.Property(setting => setting.DisplayName).HasMaxLength(40);
+        builder.Property(setting => setting.FeePercent).HasPrecision(5, 2);
         builder.HasIndex(setting => setting.Kind).IsUnique();
     }
 }
