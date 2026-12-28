@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -369,7 +370,10 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
         // The shared host sweeps the same table with the real plugins, so either sweep may have taken it.
         var refund = (await RefundsAsync(open.Id)).ShouldHaveSingleItem();
         refund.Status.ShouldBeOneOf(RefundStatus.Succeeded, RefundStatus.ManualRequired);
-        refund.Status.ShouldBe(zibal.RefundCalls == 1 ? RefundStatus.Succeeded : RefundStatus.ManualRequired);
+        // A sweep also takes pending refunds that other tests left behind, so look for this payment only.
+        var calls = zibal.RefundedRefs.Count(reference => reference == open.ProviderRef);
+        calls.ShouldBeLessThanOrEqualTo(1);
+        refund.Status.ShouldBe(calls == 1 ? RefundStatus.Succeeded : RefundStatus.ManualRequired);
         zarinpal.RefundCalls.ShouldBe(0);
     }
 
@@ -472,6 +476,7 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
         public int InquiryCalls => _inquiries;
         public int VerifyCalls => _verifications;
         public int RefundCalls => _refunds;
+        public ConcurrentQueue<string> RefundedRefs { get; } = new();
 
         public Task<Result<GatewayInquiry>> InquireAsync(string providerRef, long amountRial, CancellationToken ct)
         {
@@ -488,6 +493,7 @@ public sealed class AdminPaymentActionTests(ApiStackFixture fx) : IClassFixture<
         public Task<Result<GatewayRefundResult>> RefundAsync(GatewayRefundRequest request, CancellationToken ct)
         {
             Interlocked.Increment(ref _refunds);
+            RefundedRefs.Enqueue(request.ProviderRef);
             return Task.FromResult(RefundSucceeds
                 ? Result<GatewayRefundResult>.Success(new GatewayRefundResult("REFUND0001"))
                 : Result<GatewayRefundResult>.Failure(PaymentErrors.GatewayError));
