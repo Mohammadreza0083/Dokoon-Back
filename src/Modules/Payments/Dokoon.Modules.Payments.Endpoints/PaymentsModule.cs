@@ -52,6 +52,7 @@ public sealed class PaymentsModule : IModule
         services.AddScoped<PaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<PaymentStore>());
         services.AddScoped<IPaymentSettlementStore>(sp => sp.GetRequiredService<PaymentStore>());
+        services.AddScoped<IAdminPaymentReads, AdminPaymentReads>();
         services.AddScoped<IPaymentGateway, ZibalGateway>();
         services.AddScoped<IPaymentGateway, ZarinpalGateway>();
         services.AddHttpClient("payments-zibal", (sp, client) =>
@@ -86,5 +87,6 @@ public sealed class PaymentsModule : IModule
         AdminGatewayEndpoints.Map(v1);
         PaymentCallbackEndpoints.Map(v1);
         AdminRefundEndpoints.Map(v1);
+        AdminPaymentReadEndpoints.Map(v1);
     }
 }

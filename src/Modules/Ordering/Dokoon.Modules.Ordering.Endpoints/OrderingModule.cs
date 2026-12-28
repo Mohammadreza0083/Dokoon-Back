@@ -63,7 +63,9 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IIntegrationEventConsumer<NoCourierChoiceClaimed>, NoCourierChoiceConsumer>();
         services.AddScoped<IActiveOrders, ActiveOrders>();
         services.AddScoped<IRestaurantOrderVolumes, RestaurantOrderVolumes>();
-        services.AddScoped<IOrderPaymentView, OrderPaymentViewReader>();
+        services.AddScoped<OrderPaymentViewReader>();
+        services.AddScoped<IOrderPaymentView>(sp => sp.GetRequiredService<OrderPaymentViewReader>());
+        services.AddScoped<IAdminCashPayments>(sp => sp.GetRequiredService<OrderPaymentViewReader>());
         services.AddScoped<PaymentDeadlineExpirer>();
         services.AddScoped<IIntegrationEventConsumer<PaymentSucceeded>, PaymentEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<PaymentFailed>, PaymentEventConsumers>();
