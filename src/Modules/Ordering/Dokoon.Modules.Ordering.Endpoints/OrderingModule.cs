@@ -47,6 +47,9 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IAdminOrderReportStore, AdminOrderReportStore>();
         services.AddScoped<IAdminOrderLimitStore, AdminOrderLimitStore>();
         services.AddScoped<IOrderStuckPolicy>(sp => sp.GetRequiredService<IAdminOrderLimitStore>());
+        services.AddScoped<AdminOrderPauseStore>();
+        services.AddScoped<IAdminOrderPauses>(sp => sp.GetRequiredService<AdminOrderPauseStore>());
+        services.AddScoped<IOrderPausePolicy>(sp => sp.GetRequiredService<AdminOrderPauseStore>());
         services.AddScoped<AdminOrderPresentation>();
         services.AddScoped<ICustomerOrderHistory>(sp => sp.GetRequiredService<OrderHistoryReader>());
         services.AddScoped<ICustomerFoodHistory>(sp => sp.GetRequiredService<OrderHistoryReader>());
@@ -102,6 +105,7 @@ public sealed class OrderingModule : IModule
         OrderEndpoints.Map(v1);
         CustomerOrderEndpoints.Map(v1);
         AdminOrderEndpoints.Map(v1);
+        AdminOrderPauseEndpoints.Map(v1);
         RestaurantOrderEndpoints.Map(v1);
         OrderStreamEndpoints.Map(v1);
     }

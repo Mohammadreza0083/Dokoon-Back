@@ -23,7 +23,8 @@ public static class CheckoutEvaluation
 {
     public static async Task<Result<EvaluatedCart>> EvaluateAsync(Guid userId, CheckoutDraft? draft,
         IRestaurantCatalog catalog, ICustomerAddressQuery addresses, IServiceAreaQuery areas,
-        IPaymentAvailability payment, IPromoEvaluator promotions, CancellationToken ct, ICustomerOrderHistory? history = null, IRestaurantCashDebtGate? debtGate = null)
+        IPaymentAvailability payment, IPromoEvaluator promotions, CancellationToken ct, ICustomerOrderHistory? history = null,
+        IRestaurantCashDebtGate? debtGate = null, IOrderPausePolicy? pauses = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(addresses);
@@ -39,6 +40,11 @@ public static class CheckoutEvaluation
         if (restaurant is null)
         {
             return CommonErrors.NotFound;
+        }
+
+        if (pauses is not null && await pauses.ActiveMessageAsync(restaurant.CityId, ct) is { } pauseMessage)
+        {
+            return OrderPauseErrors.Paused(pauseMessage);
         }
 
         if (!restaurant.Open)

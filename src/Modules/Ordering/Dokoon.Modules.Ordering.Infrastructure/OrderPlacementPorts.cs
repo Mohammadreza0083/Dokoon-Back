@@ -16,12 +16,13 @@ namespace Dokoon.Modules.Ordering.Infrastructure;
 
 /// <summary>Strict checkout evaluation for placement, reusing the quote rules.</summary>
 public sealed class OrderCheckoutEvaluator(IRestaurantCatalog catalog, ICustomerAddressQuery addresses,
-    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions, ICustomerOrderHistory history, IRestaurantCashDebtGate? debtGate = null) : IOrderCheckoutEvaluator
+    IServiceAreaQuery areas, IPaymentAvailability payment, IPromoEvaluator promotions, ICustomerOrderHistory history,
+    IRestaurantCashDebtGate? debtGate = null, IOrderPausePolicy? pauses = null) : IOrderCheckoutEvaluator
 {
     public async Task<Result<EvaluatedCheckout>> EvaluateAsync(Guid userId, CheckoutDraft draft, CancellationToken ct)
     {
         var evaluated = await CheckoutEvaluation.EvaluateAsync(userId, draft, catalog, addresses, areas, payment,
-            promotions, ct, history, debtGate);
+            promotions, ct, history, debtGate, pauses);
         if (evaluated.IsFailure)
         {
             return evaluated.Error;
