@@ -41,8 +41,9 @@ public sealed class AdminWebEndpointTests(IdentityApiFixture fixture) : IClassFi
         first.StatusCode.ShouldBe(HttpStatusCode.OK);
         stranger.StatusCode.ShouldBe(HttpStatusCode.OK);
         older.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await first.Json()).GetRawText().ShouldBe((await stranger.Json()).GetRawText());
-        (await older.Json()).GetRawText().ShouldBe((await stranger.Json()).GetRawText());
+        var strangerBody = (await stranger.Json()).GetRawText();
+        (await first.Json()).GetRawText().ShouldBe(strangerBody);
+        (await older.Json()).GetRawText().ShouldBe(strangerBody);
         first.Headers.Contains("Set-Cookie").ShouldBeFalse();
 
         var verifyPath = "/v1/admin/auth/verify";
