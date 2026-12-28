@@ -1,10 +1,10 @@
 using Dokoon.Modules.Dispatch.Contracts;
+using Dokoon.Modules.Dispatch.Domain;
+using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Ordering.Contracts;
-using Dokoon.Modules.Dispatch.Domain;
-using Dokoon.Modules.Dispatch.Domain.Jobs;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;

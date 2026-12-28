@@ -217,13 +217,21 @@ public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<Ap
         var otherOrder = CreateOrder("90901004", Ids.New(), "09125432110", now);
         var localReport = new OrderReportEntry
         {
-            Id = Ids.New(), OrderId = localOrder.Id, UserId = localOrder.CustomerUserId,
-            TypeId = "delivery", Text = "Delivery issue", At = now,
+            Id = Ids.New(),
+            OrderId = localOrder.Id,
+            UserId = localOrder.CustomerUserId,
+            TypeId = "delivery",
+            Text = "Delivery issue",
+            At = now,
         };
         var otherReport = new OrderReportEntry
         {
-            Id = Ids.New(), OrderId = otherOrder.Id, UserId = otherOrder.CustomerUserId,
-            TypeId = "delivery", Text = "Outside city", At = now,
+            Id = Ids.New(),
+            OrderId = otherOrder.Id,
+            UserId = otherOrder.CustomerUserId,
+            TypeId = "delivery",
+            Text = "Outside city",
+            At = now,
         };
         db.Orders.AddRange(localOrder, otherOrder);
         db.OrderReports.AddRange(localReport, otherReport);
@@ -315,8 +323,15 @@ public sealed class AdminOrderAccessTests(ApiStackFixture fx) : IClassFixture<Ap
     {
         using var request = new HttpRequestMessage(HttpMethod.Put, "/v1/admin/settings/order-limits")
         {
-            Content = JsonContent.Create(new { paymentUnknownMin, restaurantMin = 4, courierMin = 6, customerMin = 12,
-                reason = "  Update stuck thresholds  ", password }),
+            Content = JsonContent.Create(new
+            {
+                paymentUnknownMin,
+                restaurantMin = 4,
+                courierMin = 6,
+                customerMin = 12,
+                reason = "  Update stuck thresholds  ",
+                password
+            }),
         };
         request.Headers.Add("Idempotency-Key", key.ToString());
         return await client.SendAsync(request, Ct);

@@ -126,7 +126,12 @@ public sealed class AdminBannerEndpointTests(ApiStackFixture fixture) : IClassFi
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), tehran).DateTime);
         var draft = new
         {
-            title = "Banner title", kind = "MAIN", cityId = city, imageId, startDay = today, endDay = today,
+            title = "Banner title",
+            kind = "MAIN",
+            cityId = city,
+            imageId,
+            startDay = today,
+            endDay = today,
             destination = new { kind = "cat", id = category.Id, name = "Untrusted name" },
         };
         using var deniedCity = await WriteAsync(client, HttpMethod.Post, "/v1/admin/banners", draft with { cityId = anotherCity });
@@ -154,7 +159,11 @@ public sealed class AdminBannerEndpointTests(ApiStackFixture fixture) : IClassFi
 
         var edit = new
         {
-            title = "Updated banner", kind = "PROMO", cityId = city, startDay = today.AddDays(-1), endDay = today.AddDays(-1),
+            title = "Updated banner",
+            kind = "PROMO",
+            cityId = city,
+            startDay = today.AddDays(-1),
+            endDay = today.AddDays(-1),
             destination = new { kind = "none" },
         };
         using var updated = await WriteAsync(client, HttpMethod.Put, $"/v1/admin/banners/{bannerId}", edit);

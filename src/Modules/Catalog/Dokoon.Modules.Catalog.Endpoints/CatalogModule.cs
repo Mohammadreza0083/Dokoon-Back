@@ -1,14 +1,14 @@
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Application.Events;
-using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
-using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Catalog.Application.Admin;
 using Dokoon.Modules.Catalog.Application.Discovery;
 using Dokoon.Modules.Catalog.Application.Panel;
 using Dokoon.Modules.Catalog.Application.Photos;
 using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Catalog.Domain.Restaurants;
 using Dokoon.Modules.Catalog.Infrastructure;
 using Dokoon.Modules.Catalog.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Contracts;

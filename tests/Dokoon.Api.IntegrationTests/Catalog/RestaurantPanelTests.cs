@@ -198,8 +198,14 @@ public sealed class RestaurantPanelTests(ApiStackFixture fx) : IClassFixture<Api
 
         await Ok(client.PutAsJsonAsync("/v1/r/settings", new
         {
-            allowCash = true, allowExtras = true, etaMin = 25, etaMax = 40, deliveryProvider = "RESTAURANT",
-            fallbackToDokoon = false, ownCourierFee = 25_000, ownCourierRadiusKm = 3,
+            allowCash = true,
+            allowExtras = true,
+            etaMin = 25,
+            etaMax = 40,
+            deliveryProvider = "RESTAURANT",
+            fallbackToDokoon = false,
+            ownCourierFee = 25_000,
+            ownCourierRadiusKm = 3,
         }, Ct));
 
         using var toggle = new HttpRequestMessage(HttpMethod.Put, "/v1/r/courier-availability") { Content = JsonContent.Create(payload) };

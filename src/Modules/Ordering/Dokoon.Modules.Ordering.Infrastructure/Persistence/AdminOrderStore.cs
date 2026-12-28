@@ -62,8 +62,17 @@ public sealed class AdminOrderStore(OrderingDbContext db) : IAdminOrderStore
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)
             .Select(row => new
             {
-                row.Id, row.Number, row.PlacedAt, row.RestaurantId, row.RestaurantName,
-                row.RecipientPhone, row.Status, row.Fulfillment, row.CourierMode, row.PayMethod, row.Total,
+                row.Id,
+                row.Number,
+                row.PlacedAt,
+                row.RestaurantId,
+                row.RestaurantName,
+                row.RecipientPhone,
+                row.Status,
+                row.Fulfillment,
+                row.CourierMode,
+                row.PayMethod,
+                row.Total,
             }).ToArrayAsync(ct);
         var items = found.Select(row => new AdminOrderRow(row.Id, row.Number, row.PlacedAt,
             new AdminNamedEntity(row.RestaurantId, row.RestaurantName), RestaurantOrderText.MaskPhone(row.RecipientPhone),

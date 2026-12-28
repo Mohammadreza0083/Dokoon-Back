@@ -60,8 +60,14 @@ public sealed class AdminRestaurantDeliveryTests(ApiStackFixture fixture) : ICla
         before.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
         before.GetProperty("history").GetArrayLength().ShouldBe(0);
 
-        var fields = new { deliveryProvider = "RESTAURANT", ownCourierFee = 12_000, ownCourierRadiusKm = 4.5,
-            reason = "  Use the restaurant courier  ", password };
+        var fields = new
+        {
+            deliveryProvider = "RESTAURANT",
+            ownCourierFee = 12_000,
+            ownCourierRadiusKm = 4.5,
+            reason = "  Use the restaurant courier  ",
+            password
+        };
         using var invalid = await WriteAsync(client, route, Ids.New(), new { deliveryProvider = "RESTAURANT", fields.reason, password });
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using var wrongPassword = await WriteAsync(client, route, Ids.New(), fields with { password = Ids.New().ToString("N") });
@@ -98,7 +104,11 @@ public sealed class AdminRestaurantDeliveryTests(ApiStackFixture fixture) : ICla
 
         using var managerChanged = await restaurantPanel.PutAsJsonAsync("/v1/r/settings", new
         {
-            allowCash = true, allowExtras = true, etaMin = 30, etaMax = 45, deliveryProvider = "DOKOON",
+            allowCash = true,
+            allowExtras = true,
+            etaMin = 30,
+            etaMax = 45,
+            deliveryProvider = "DOKOON",
         }, Ct);
         managerChanged.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var latest = await client.GetAsync(route, Ct);

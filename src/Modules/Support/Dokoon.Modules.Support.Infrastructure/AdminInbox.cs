@@ -30,10 +30,10 @@ public sealed class AdminInbox(SupportDbContext db) : IAdminInbox
         }
         var total = await rows.CountAsync(ct);
         var page = await rows.Select(t => new
-            {
-                Ticket = t,
-                UpdatedAt = t.Messages.Max(m => (DateTimeOffset?)m.CreatedAt) ?? t.CreatedAt,
-            })
+        {
+            Ticket = t,
+            UpdatedAt = t.Messages.Max(m => (DateTimeOffset?)m.CreatedAt) ?? t.CreatedAt,
+        })
             .OrderByDescending(row => row.Ticket.ActiveOrder)
             .ThenByDescending(row => row.UpdatedAt).ThenByDescending(row => row.Ticket.Id)
             .Skip((request.Page - 1) * request.PageSize).Take(request.PageSize)

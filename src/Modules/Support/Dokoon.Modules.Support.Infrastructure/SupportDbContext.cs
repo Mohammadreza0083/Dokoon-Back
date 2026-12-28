@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Dokoon.BuildingBlocks.Application.Paging;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
-using Dokoon.Modules.Notifications.Contracts;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
+using Dokoon.Modules.Notifications.Contracts;
 using Dokoon.Modules.Support.Application;
 using Dokoon.Modules.Support.Domain;
 using Microsoft.EntityFrameworkCore;

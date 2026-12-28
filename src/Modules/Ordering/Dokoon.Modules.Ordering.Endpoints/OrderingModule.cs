@@ -1,4 +1,3 @@
-using Dokoon.Modules.Ordering.Application.Admin;
 using Dokoon.BuildingBlocks.Application;
 using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
@@ -6,6 +5,7 @@ using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Ordering.Application.Abstractions;
+using Dokoon.Modules.Ordering.Application.Admin;
 using Dokoon.Modules.Ordering.Application.Checkout;
 using Dokoon.Modules.Ordering.Application.CustomerOrders;
 using Dokoon.Modules.Ordering.Application.Realtime;

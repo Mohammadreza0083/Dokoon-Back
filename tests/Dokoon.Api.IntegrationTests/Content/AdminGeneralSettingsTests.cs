@@ -43,9 +43,15 @@ public sealed class AdminGeneralSettingsTests(ApiStackFixture fixture) : IClassF
         var initialConfig = await ReadAsync(client, "/v1/app/config");
         var update = new
         {
-            brand = "Fixture brand", minVersion = "8.2.1", terms = "Customer fixture terms", privacy = "Fixture privacy",
-            partnerTerms = "Fixture restaurant agreement", settlementHolder = "Fixture company", settlementSheba = FixtureSheba,
-            reason = "  Replace published general settings  ", password,
+            brand = "Fixture brand",
+            minVersion = "8.2.1",
+            terms = "Customer fixture terms",
+            privacy = "Fixture privacy",
+            partnerTerms = "Fixture restaurant agreement",
+            settlementHolder = "Fixture company",
+            settlementSheba = FixtureSheba,
+            reason = "  Replace published general settings  ",
+            password,
         };
 
         using var invalid = await SaveAsync(client, Ids.New(), update with { settlementSheba = FixtureSheba[..^1] + "8" });
@@ -76,8 +82,14 @@ public sealed class AdminGeneralSettingsTests(ApiStackFixture fixture) : IClassF
 
         using var same = await SaveAsync(client, Ids.New(), new
         {
-            brand = "Updated fixture brand", update.minVersion, update.terms, update.privacy, update.partnerTerms,
-            update.settlementHolder, update.reason, password,
+            brand = "Updated fixture brand",
+            update.minVersion,
+            update.terms,
+            update.privacy,
+            update.partnerTerms,
+            update.settlementHolder,
+            update.reason,
+            password,
         });
         same.StatusCode.ShouldBe(HttpStatusCode.OK);
         var current = await ReadAsync(client, Route);
