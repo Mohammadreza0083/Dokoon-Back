@@ -1,7 +1,7 @@
 namespace Dokoon.Modules.Ordering.Contracts;
 
 public sealed record OrderCommission(string Fulfillment, string? CourierMode, int Orders, long GrossTotal,
-    long Commission, long DokoonCourierFees);
+    long Commission, long DokoonCourierFees, long CourierCommission = 0);
 
 public interface ICommissionOrderReads
 {

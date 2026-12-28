@@ -42,6 +42,8 @@ public sealed class AdminFinanceExportTests
         row[0].ShouldBe("'=HYPERLINK(1)");
         row[2].ShouldBe(12_000L);
         row[7].ShouldBeNull();
+        row[8].ShouldBe(0L);
+        result.Value.Columns[8].Key.ShouldBe("courierCommission");
         await _audit.Received(1).WriteExportServedAsync(_actor, "settlements-restaurant", _city, 1, Ip, Ct);
     }
 

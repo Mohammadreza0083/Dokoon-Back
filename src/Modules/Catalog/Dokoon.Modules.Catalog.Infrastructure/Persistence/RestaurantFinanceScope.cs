@@ -19,7 +19,7 @@ public sealed class RestaurantFinanceScope(CatalogDbContext db) : IRestaurantFin
         return new RestaurantDashboardCounts(online, total);
     }
 
-    public async Task<IReadOnlyDictionary<Guid, long>> DebtCapOverridesAsync(CancellationToken ct)
-        => await db.Restaurants.AsNoTracking().Where(restaurant => restaurant.DebtCapOverride != null)
+    public async Task<IReadOnlyDictionary<Guid, long>> DebtCapOverridesAsync(IReadOnlyCollection<Guid> restaurantIds, CancellationToken ct)
+        => await db.Restaurants.AsNoTracking().Where(restaurant => restaurant.DebtCapOverride != null && restaurantIds.Contains(restaurant.Id))
             .ToDictionaryAsync(restaurant => restaurant.Id, restaurant => restaurant.DebtCapOverride!.Value, ct);
 }

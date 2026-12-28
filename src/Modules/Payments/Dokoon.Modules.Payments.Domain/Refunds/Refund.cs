@@ -72,7 +72,7 @@ public sealed class Refund : AggregateRoot<Guid>
 
     /// <summary>floor((gross total - refunded) x rate), never below zero.</summary>
     public static long CommissionAfter(long grossTotal, long refunded, decimal ratePercent)
-        => (long)decimal.Floor(Math.Max(0, grossTotal - refunded) * ratePercent / 100);
+        => FinanceCommission.Amount(Math.Max(0, grossTotal - refunded), ratePercent);
 
     public static long ReservableAmount(long paid, long reserved, long requested, bool pickup)
     {

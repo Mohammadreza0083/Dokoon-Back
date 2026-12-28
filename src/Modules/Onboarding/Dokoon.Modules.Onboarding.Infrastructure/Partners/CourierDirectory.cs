@@ -37,9 +37,11 @@ public sealed class CourierDirectory(OnboardingDbContext db) : ICourierDirectory
     public async Task<CourierCard?> CardAsync(Guid userId, CancellationToken ct)
     {
         var courier = await db.Couriers.AsNoTracking().SingleOrDefaultAsync(row => row.UserId == userId, ct);
-        return courier is null
-            ? null
-            : new CourierCard(courier.Name, courier.VehicleType == VehicleType.Car ? "car" : "motorcycle", courier.FleetId);
+        if (courier is null) return null;
+        var rate = courier.FleetId is { } fleetId
+            ? await db.Fleets.AsNoTracking().Where(fleet => fleet.Id == fleetId).Select(fleet => fleet.CommissionRate).SingleOrDefaultAsync(ct)
+            : null;
+        return new CourierCard(courier.Name, courier.VehicleType == VehicleType.Car ? "car" : "motorcycle", courier.FleetId, rate);
     }
 }
 

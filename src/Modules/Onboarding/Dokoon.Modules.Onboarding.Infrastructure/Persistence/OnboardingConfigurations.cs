@@ -1,3 +1,4 @@
+using Dokoon.BuildingBlocks.Infrastructure.Security;
 using Dokoon.Modules.Onboarding.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -13,7 +14,7 @@ internal sealed class RestaurantApplicationConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Name).HasMaxLength(RestaurantApplication.NameMaxLength).IsRequired();
         builder.Property(x => x.AddressText).HasMaxLength(RestaurantApplication.AddressMaxLength).IsRequired();
-        builder.Property(x => x.Sheba).HasColumnName("sheba").HasMaxLength(34).IsRequired();
+        builder.Property(x => x.Sheba).HasColumnName("sheba").HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength).IsRequired();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.RejectReason).HasMaxLength(RestaurantApplication.RejectReasonMaxLength);
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
@@ -48,9 +49,9 @@ internal sealed class CourierConfiguration : IEntityTypeConfiguration<Courier>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Name).HasMaxLength(Courier.NameMaxLength).IsRequired();
-        builder.Property(x => x.NationalId).HasMaxLength(10);
+        builder.Property(x => x.NationalId).HasConversion<NationalIdEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength);
         builder.Property(x => x.Plate).HasMaxLength(Courier.PlateMaxLength);
-        builder.Property(x => x.Sheba).HasMaxLength(34);
+        builder.Property(x => x.Sheba).HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength);
         builder.Property(x => x.VehicleType).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.RejectReason).HasMaxLength(Courier.RejectReasonMaxLength);
@@ -71,8 +72,10 @@ internal sealed class FleetConfiguration : IEntityTypeConfiguration<Fleet>
         builder.Property(x => x.Name).HasMaxLength(Fleet.NameMaxLength).IsRequired();
         builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
-        builder.Property(x => x.Sheba).HasMaxLength(34);
+        builder.Property(x => x.Sheba).HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength);
         builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
+        builder.Property(x => x.CommissionRate).HasPrecision(5, 2);
+        builder.Property(x => x.CommissionReason).HasMaxLength(500);
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
         builder.HasIndex(x => x.CityId);
     }
@@ -86,9 +89,9 @@ internal sealed class ShebaChangeRequestConfiguration : IEntityTypeConfiguration
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
-        builder.Property(x => x.NewSheba).HasMaxLength(34).IsRequired();
+        builder.Property(x => x.NewSheba).HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength).IsRequired();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
-        builder.Property(x => x.PreviousSheba).HasMaxLength(34);
+        builder.Property(x => x.PreviousSheba).HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength);
         builder.Property(x => x.DecisionReason).HasMaxLength(ShebaChangeRequest.ReasonMaxLength);
         builder.HasIndex(x => new { x.Status, x.RequestedAt, x.Id });
         // One open request per partner: a second pending insert loses in the database too.

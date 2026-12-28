@@ -28,10 +28,11 @@ public sealed class OrderPaymentViewReader(OrderingDbContext db) : IOrderPayment
                 order.PaidPaymentId,
                 GrossTotal = order.ItemsTotal + order.DeliveryFee,
                 order.CommissionPercent,
+                CommissionBase = order.CourierCommissionRate == null ? (long?)null : order.ItemsTotal,
             }).ToListAsync(ct);
         return rows.Select(order => new OrderPaymentView(order.Id, order.Status.ToContract(), order.PaymentStatus,
             order.CustomerUserId, order.Total, order.PaymentDeadline, order.CityId, order.Number, order.PaidPaymentId,
-            order.GrossTotal, order.CommissionPercent)).ToArray();
+            order.GrossTotal, order.CommissionPercent, order.CommissionBase)).ToArray();
     }
 
     public async Task<IReadOnlyList<CashPaymentOrder>> ListAsync(Guid? cityId, string? orderNumber, CashPaymentCursor? before,

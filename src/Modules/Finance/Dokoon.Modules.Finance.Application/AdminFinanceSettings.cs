@@ -22,7 +22,7 @@ public interface IFinanceSettingsStore
 public sealed record FinanceSettingsInput(decimal? DefaultCommissionRate,
     [property: JsonRequired] long? DefaultDebtCap, int? DebtWarnPercent,
     [property: JsonRequired] OwnCourierLimitsInput? OwnCourierLimits, IReadOnlyList<CourierFeeTierInput?>? CourierFeeTiers,
-    string? Reason, string? Password)
+    string? Reason, string? Password, decimal? CourierCommissionRate = null)
 {
     public override string ToString() => nameof(FinanceSettingsInput);
 }
@@ -65,6 +65,8 @@ public sealed class UpdateAdminFinanceSettingsValidator : AbstractValidator<Upda
         RuleFor(command => command.ActorUserId).NotEmpty();
         RuleFor(command => command.Input.DefaultCommissionRate).Must(rate => rate is >= 0 and <= 100 && IsStoredPrecision(rate.Value))
             .WithMessage("The commission rate must be between 0 and 100, to two decimal places.");
+        RuleFor(command => command.Input.CourierCommissionRate).Must(rate => rate is null || rate is >= 0 and <= 100 && IsStoredPrecision(rate.Value))
+            .WithMessage("The courier commission rate must be between 0 and 100, to two decimal places.");
         RuleFor(command => command.Input.DefaultDebtCap).GreaterThanOrEqualTo(0);
         RuleFor(command => command.Input.DebtWarnPercent).NotNull().InclusiveBetween(1, 100);
         RuleFor(command => command.Input.OwnCourierLimits).Must(limits => limits is null || ValidOwnCourier(limits))
@@ -136,7 +138,7 @@ public sealed class AdminFinanceSettingsHandler(IAdminCityScope scopes, IAdminRi
         var tiers = input.CourierFeeTiers?.Select(tier => new CourierFeeTier(tier!.UpToKm, tier.Fee!.Value)).ToArray()
             ?? before.CourierFeeTiers;
         var after = new GlobalFinancePolicy(input.DefaultCommissionRate!.Value, input.DefaultDebtCap,
-            input.DebtWarnPercent!.Value, limits, tiers);
+            input.DebtWarnPercent!.Value, limits, tiers, input.CourierCommissionRate ?? before.CourierCommissionRate);
         store.Append(before, after, new SettingsChange(command.ActorUserId, clock.GetUtcNow(), input.Reason!.Trim(),
             command.RemoteIpAddress));
         await audit.WriteAsync(command.ActorUserId, "finance.settings.updated", "global", cancellationToken);

@@ -12,8 +12,8 @@ public static class FinanceAdminPolicy
 }
 
 public sealed record CommissionRowDto(string FulfillmentType, string? DeliveryProvider, int Orders, long GrossTotal,
-    long Commission, long DokoonCourierFees);
-public sealed record CommissionTotalDto(int Orders, long GrossTotal, long Commission);
+    long Commission, long DokoonCourierFees, long CourierCommission = 0);
+public sealed record CommissionTotalDto(int Orders, long GrossTotal, long Commission, long CourierCommission = 0);
 public sealed record CommissionReportDto(DateOnly From, DateOnly To, IReadOnlyList<CommissionRowDto> Rows, CommissionTotalDto Total);
 
 public sealed record GetCommissionReportQuery(Guid ActorUserId, Guid? CityId, Guid? RestaurantId, DateOnly? From, DateOnly? To)
@@ -71,11 +71,11 @@ internal static class CommissionReportReader
                     "own" => "RESTAURANT",
                     _ => null,
                 },
-                row.Orders, row.GrossTotal, row.Commission, row.DokoonCourierFees))
+                row.Orders, row.GrossTotal, row.Commission, row.DokoonCourierFees, row.CourierCommission))
             .OrderBy(row => row.FulfillmentType, StringComparer.Ordinal)
             .ThenBy(row => row.DeliveryProvider, StringComparer.Ordinal).ToArray();
         return new CommissionReportDto(from, to, rows,
-            new CommissionTotalDto(rows.Sum(row => row.Orders), rows.Sum(row => row.GrossTotal), rows.Sum(row => row.Commission)));
+            new CommissionTotalDto(rows.Sum(row => row.Orders), rows.Sum(row => row.GrossTotal), rows.Sum(row => row.Commission), rows.Sum(row => row.CourierCommission)));
     }
 
     private static DateTimeOffset StartOfDay(DateOnly day)

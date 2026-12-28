@@ -10,20 +10,21 @@ using Mediator;
 
 namespace Dokoon.Modules.Finance.Application;
 
-public sealed record DebtSnapshot(IReadOnlySet<Guid> FinalizedOrders, IReadOnlyDictionary<Guid, long> CarriedByCity);
+public sealed record DebtAccount(Guid RestaurantId, Guid CityId, string Name, long Outstanding,
+    DateTimeOffset LastActivityAt, DateTimeOffset? LastOffsetAt);
+
+public sealed record DebtSnapshot(IReadOnlySet<Guid> FinalizedOrders, IReadOnlyList<DebtAccount> Accounts);
 
 public interface IFrozenStatementStore
 {
     Task LockAsync(Guid id, CancellationToken ct);
-    Task<DebtSnapshot> ReadDebtSnapshotAsync(Guid restaurantId, CancellationToken ct);
+    Task<DebtSnapshot> ReadDebtSnapshotAsync(Guid? restaurantId, Guid? cityId, CancellationToken ct);
     Task<IReadOnlySet<Guid>> FinalizedOrdersAsync(Guid restaurantId, CancellationToken ct);
     Task<long> OutstandingDebtAsync(Guid restaurantId, Guid cityId, CancellationToken ct);
     void Add(FrozenRestaurantStatement statement, IReadOnlyList<Guid> orderIds);
     Task<IReadOnlyList<FrozenRestaurantStatement>> ListForRestaurantAsync(Guid restaurantId, int take, CancellationToken ct);
     Task<FrozenRestaurantStatement?> FindForRestaurantAsync(Guid restaurantId, Guid id, CancellationToken ct);
     Task<FrozenRestaurantStatement?> FindAsync(Guid id, Guid? cityId, CancellationToken ct);
-    Task<(int Total, IReadOnlyList<FrozenRestaurantStatement> Items)> ListDebtsAsync(Guid? cityId, string? search, DebtLevelFilter? level,
-        int skip, int take, CancellationToken ct);
     Task<(int Total, IReadOnlyList<FrozenRestaurantStatement> Items)> ListAsync(Guid? cityId, string? status, string? search,
         int skip, int take, CancellationToken ct);
 }
@@ -46,7 +47,7 @@ public sealed record FrozenStatementDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsFleet = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Earned = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashInHand = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null, long? CourierCommission = null)
 {
     public string HolderName { get; } = string.Empty;
     public string Bank { get; } = string.Empty;
@@ -149,10 +150,10 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
 
             name = order.RestaurantName;
             var amount = RestaurantAmounts.Calculate(order.ItemsTotal, order.DeliveryFee, order.CustomerPays,
-                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier);
+                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier, order.CourierCommissionRate);
             rows.Add(new FrozenOrder(order.OrderId, amount.GrossTotal, amount.Commission,
                 order.IsCash ? 0 : order.CustomerPays, order.IsCash ? order.CustomerPays : 0,
-                amount.DokoonCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate));
+                amount.DokoonCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate, amount.CourierCommission));
         }
 
         if (rows.Count == 0)
@@ -228,5 +229,5 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
             statement.FrozenAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             statement.PaidAt is not null ? "PAID" : statement.Net < 0 ? "DEBTOR" : "PENDING", statement.OrderCount, statement.GrossTotal,
             statement.OnlineSales, statement.CashSales, statement.Commission, statement.CourierFees,
-            statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt);
+            statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt, CourierCommission: statement.CourierCommission);
 }

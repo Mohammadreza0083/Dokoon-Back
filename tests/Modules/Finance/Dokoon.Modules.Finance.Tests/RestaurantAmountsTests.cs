@@ -17,4 +17,25 @@ public sealed class RestaurantAmountsTests
         amounts.Commission.ShouldBe(commission);
         amounts.Net.ShouldBe(net);
     }
+
+    [Theory]
+    [InlineData(false, 0, 0, 490000)]
+    [InlineData(false, 10, 5000, 485000)]
+    [InlineData(false, 100, 50000, 440000)]
+    [InlineData(true, 10, 0, 440000)]
+    public void New_orders_apply_restaurant_and_courier_commission_once(bool dokoon, int rate, long courier, long net)
+    {
+        var result = RestaurantAmounts.Calculate(500000, 50000, 550000, 12m, false, 0, dokoon, rate);
+        result.Commission.ShouldBe(60000);
+        result.CourierCommission.ShouldBe(courier);
+        result.Net.ShouldBe(net);
+    }
+
+    [Fact]
+    public void New_cash_order_offsets_all_cash_held_by_restaurant()
+    {
+        var result = RestaurantAmounts.Calculate(500000, 50000, 550000, 12m, true, 550000, false, 10m);
+        result.Net.ShouldBe(-65000);
+        result.CashReceivedByRestaurant.ShouldBe(550000);
+    }
 }

@@ -54,6 +54,7 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
         new("orders", "\u0633\u0641\u0627\u0631\u0634", "number"),
         new("grossTotal", "\u062C\u0645\u0639 \u06A9\u0644 (\u062A\u0648\u0645\u0627\u0646)", "money"),
         new("commission", "\u06A9\u0645\u06CC\u0633\u06CC\u0648\u0646 (\u062A\u0648\u0645\u0627\u0646)", "money"),
+        new("courierCommission", "\u06A9\u0645\u06CC\u0633\u06CC\u0648\u0646 \u067E\u06CC\u06A9", "money"),
     ];
 
     private static readonly FinanceExportColumn[] RestaurantColumns =
@@ -66,6 +67,7 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
         new("holderName", "\u0635\u0627\u062D\u0628 \u062D\u0633\u0627\u0628", "text"),
         new("bank", "\u0628\u0627\u0646\u06A9", "text"),
         new("shebaMasked", "\u0634\u0628\u0627 (\u067E\u0648\u0634\u0627\u0646\u062F\u0647)", "text"),
+        new("courierCommission", "\u06A9\u0645\u06CC\u0633\u06CC\u0648\u0646 \u067E\u06CC\u06A9", "money"),
     ];
 
     private static readonly FinanceExportColumn[] CourierColumns =
@@ -92,7 +94,7 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
         var cityId = scope.CityId ?? query.Report.CityId;
         var report = await CommissionReportReader.ReadAsync(orders, query.Report, cityId, cancellationToken);
         var rows = report.Rows.Select(row => SpreadsheetCells.Row(
-            CommissionMethod(row), row.Orders, row.GrossTotal, row.Commission)).ToArray();
+            CommissionMethod(row), row.Orders, row.GrossTotal, row.Commission, row.CourierCommission)).ToArray();
         await audit.WriteExportServedAsync(query.ActorUserId, "commission", cityId, rows.Length, query.RemoteIp, cancellationToken);
         return new FinanceExportTable("\u06AF\u0632\u0627\u0631\u0634 \u06A9\u0645\u06CC\u0633\u06CC\u0648\u0646", CommissionColumns, rows, false);
     }
@@ -111,10 +113,9 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
         var (total, statements) = query.Restaurant
             ? await RestaurantStatementsAsync(cityId, query.Status, search, cancellationToken)
             : await CourierStatementsAsync(cityId, query.Status, search, cancellationToken);
-        var rows = statements.Select(row => SpreadsheetCells.Row(row.Name, row.Status,
-            query.Restaurant ? row.Commission : row.Earned,
-            query.Restaurant ? row.CashHeld : row.CashInHand,
-            row.Net, row.HolderName, row.Bank, row.ShebaMasked)).ToArray();
+        var rows = statements.Select(row => query.Restaurant
+            ? SpreadsheetCells.Row(row.Name, row.Status, row.Commission, row.CashHeld, row.Net, row.HolderName, row.Bank, row.ShebaMasked, row.CourierCommission)
+            : SpreadsheetCells.Row(row.Name, row.Status, row.Earned, row.CashInHand, row.Net, row.HolderName, row.Bank, row.ShebaMasked)).ToArray();
 
         var list = query.Restaurant ? "settlements-restaurant" : "settlements-courier";
         await audit.WriteExportServedAsync(query.ActorUserId, list, cityId, rows.Length, query.RemoteIp, cancellationToken);
