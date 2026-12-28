@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Onboarding/Dokoon.Modules.Onboarding.Infrastructure/Dokoon.Modules.Onboarding.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

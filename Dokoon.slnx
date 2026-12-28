@@ -130,6 +130,7 @@
     <Project Path="tests/Modules/Notifications/Dokoon.Modules.Notifications.Tests/Dokoon.Modules.Notifications.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/Onboarding/">
+    <Project Path="tests/Modules/Onboarding/Dokoon.Modules.Onboarding.IntegrationTests/Dokoon.Modules.Onboarding.IntegrationTests.csproj" />
     <Project Path="tests/Modules/Onboarding/Dokoon.Modules.Onboarding.Tests/Dokoon.Modules.Onboarding.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/Catalog/">
@@ -185,5 +186,8 @@
   </Folder>
   <Folder Name="/tests/Modules/Support/">
     <Project Path="tests/Modules/Support/Dokoon.Modules.Support.Tests/Dokoon.Modules.Support.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Dokoon.FieldCrypto/Dokoon.FieldCrypto.csproj" />
   </Folder>
 </Solution>
