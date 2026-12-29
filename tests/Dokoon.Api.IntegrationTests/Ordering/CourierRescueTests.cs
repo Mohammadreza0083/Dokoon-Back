@@ -3,8 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Onboarding;
 using Dokoon.Modules.Ordering.Application.RestaurantOrders;
-using Microsoft.Extensions.DependencyInjection;
 using Dokoon.SharedKernel;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Dokoon.Api.IntegrationTests.Ordering;
 
