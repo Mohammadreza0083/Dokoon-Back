@@ -1,6 +1,6 @@
 # ماتریس عملیات پنل ادمین
 
-نسخهٔ فرانت `8e51487f9289c1296bf26e4e13ba990a450bc1ec` در `contracts/contracts.lock` پین شده است. این فهرست مرز کار KAN-66 را ثبت می‌کند. وضعیت هر ردیف نوع قرارداد و شرط فعال‌سازی را نشان می‌دهد. پوشش واقعی API در تست HTTP هر تسک تأیید می‌شود.
+نسخهٔ فرانت `ce0acf65eb72f647b2bb20b8568be60a90f4fbaf` در `contracts/contracts.lock` پین شده است. این فهرست مرز کار KAN-66 را ثبت می‌کند. وضعیت هر ردیف نوع قرارداد و شرط فعال‌سازی را نشان می‌دهد. پوشش واقعی API در تست HTTP هر تسک تأیید می‌شود.
 
 - `Frontend` مسیر مصرف‌شدهٔ پنل است. شکل خطا `application/json` با `code`، `message` و `details` مطابق YAML فرانت است. `Capability` به معنای نشست ادمین فعال به همراه permission صریح همان عملیات است. `Unmarked` یعنی YAML علامت نقش یا شهر ندارد. برای عملیات داده‌محور، نقش و شهر باید پیش از فعال‌سازی تعیین شوند.
 - `Supplement` مسیرهای افزودهٔ مصوب مشروط است. شکل خطا `application/problem+json` و اعتبارسنجی `422` مطابق پیش‌نویس بک‌اند است. `City` یعنی حوزه از انتساب معتبر ادمین به دست می‌آید. `Pending scope` یعنی نگاشت شهر و نقش باید پیش از فعال‌سازی مشخص شود. مجوزهای دارای وضعیت `Permission registration pending` نیاز به ثبت صریح در Identity دارند.
@@ -14,7 +14,7 @@
 | Frontend | `POST /admin/auth/otp/resend` | KAN-30 | Anonymous challenge | Identity | `200,401,429` | Challenge cooldown |
 | Frontend | `POST /admin/auth/refresh` | KAN-30 | Admin session | Identity | `204,401` | Cookie + CSRF |
 | Frontend | `POST /admin/auth/logout` | KAN-30 | Admin session | Identity | `204` | Frontend baseline |
-| Frontend | `POST /admin/auth/password` | KAN-30 | Admin session | Identity | `204,400,423` | Browser change mismatch |
+| Frontend | `POST /admin/auth/password` | KAN-30 | Setup token | Identity | `200,401,422` | Frontend baseline |
 | Frontend | `GET /admin/me` | KAN-30 | Admin session | Identity | `200,401` | Frontend baseline |
 | Frontend | `GET /admin/cities` | KAN-72 | Capability | City | `200,401` | Frontend baseline |
 | Frontend | `GET /admin/banner-destinations` | KAN-72 | Capability | City | `200,401` | Frontend baseline |
@@ -103,6 +103,29 @@
 | Frontend | `GET /admin/admins` | KAN-72 | Super + capability | All cities | `200,403` | Frontend baseline |
 | Frontend | `POST /admin/admins` | KAN-72 | Super + capability | All cities | `201,400,403,409` | Frontend baseline |
 | Frontend | `POST /admin/admins/{id}/status` | KAN-72 | Super + capability | All cities | `200,400,403,404,409` | Frontend baseline |
+| Frontend | `POST /admin/auth/otp/request` | KAN-30 | Anonymous challenge | Identity | `200,429` | Frontend baseline |
+| Frontend | `POST /admin/auth/verify` | KAN-30 | Anonymous challenge | Identity | `200,401,429` | Frontend baseline |
+| Frontend | `POST /admin/auth/password/change` | KAN-30 | Admin session | Identity | `204,401,422` | Frontend baseline |
+| Frontend | `GET /admin/fleets` | KAN-69 | Capability | City | `200,403` | Frontend baseline |
+| Frontend | `POST /admin/fleets` | KAN-69 | Capability | City | `201,400,403,409` | Frontend baseline |
+| Frontend | `PUT /admin/fleets/{id}/suspension` | KAN-69 | Capability | City | `204,400,403` | Frontend baseline |
+| Frontend | `PUT /admin/fleets/{id}/commission` | KAN-69 | Super + capability | All cities | `200,403,404` | Frontend baseline |
+| Frontend | `GET /admin/payout-accounts/{kind}/{id}` | KAN-69 | Super + capability | All cities | `200,404` | Frontend baseline |
+| Frontend | `PUT /admin/payout-accounts/{kind}/{id}` | KAN-69 | Super + capability | All cities | `200,409,422` | Frontend baseline |
+| Frontend | `POST /admin/payout-accounts/{kind}/{id}/reveal` | KAN-69 | Super + capability | All cities | `200,409` | Frontend baseline |
+| Frontend | `POST /admin/settlements/restaurants/{id}/finalize` | KAN-73 | Capability | City | `200,400,403,409` | Frontend baseline |
+| Frontend | `POST /admin/settlements/couriers/{id}/finalize` | KAN-73 | Capability | City | `200,400,403,404,409` | Frontend baseline |
+| Frontend | `GET /admin/payments/refunds` | KAN-73 | Capability | City | `200,400,403` | Frontend baseline |
+| Frontend | `POST /admin/payments/refunds/{id}/complete` | KAN-73 | Capability | City | `200,400,404,409` | Frontend baseline |
+| Frontend | `GET /admin/reviews` | KAN-71 | Capability | City | `200,400,403` | Frontend baseline |
+| Frontend | `POST /admin/reviews/{id}/decision` | KAN-71 | Capability | City | `204,400,404,409` | Frontend baseline |
+| Frontend | `GET /admin/settings/review-moderation` | KAN-71 | Super + capability | All cities | `200,403` | Frontend baseline |
+| Frontend | `PUT /admin/settings/review-moderation` | KAN-71 | Super + capability | All cities | `200,400,403` | Frontend baseline |
+| Frontend | `GET /admin/content/pages/{slug}` | KAN-72 | Super + capability | All cities | `200,403,404` | Frontend baseline |
+| Frontend | `PUT /admin/content/pages/{slug}` | KAN-72 | Super + capability | All cities | `200,400,403` | Frontend baseline |
+| Frontend | `PUT /admin/content/pages/partner-terms` | KAN-72 | Super + capability | All cities | `200,400,403,409` | Frontend baseline |
+| Frontend | `GET /admin/content/faqs` | KAN-72 | Super + capability | All cities | `200,403` | Frontend baseline |
+| Frontend | `PUT /admin/content/faqs` | KAN-72 | Super + capability | All cities | `200,400,403` | Frontend baseline |
 | Supplement | `GET /admin/customers/{id}/orders` | KAN-67 | `users.view` | City | `200,401,403,404,422,429` | Conditional supplement |
 | Supplement | `POST /admin/customers/{id}/deletion-requests` | KAN-67 | `users.ban` | City | `202,400,401,403,404,409,422,429` | Conditional supplement |
 | Supplement | `POST /admin/restaurants/{id}/archive` | KAN-68 | `partners.review` | City | `204,400,401,403,404,409,422,429` | Conditional supplement |

@@ -6,5 +6,5 @@ customer=contract/dokoon-openapi.yaml
 restaurant=restaurant/dokoon-restaurant-openapi.yaml
 courier=courier/dokoon-courier-openapi.yaml
 # Admin advances independently while the other clients adopt their changes.
-admin_ref=8e51487f9289c1296bf26e4e13ba990a450bc1ec
+admin_ref=ce0acf65eb72f647b2bb20b8568be60a90f4fbaf
 admin=contract/dokoon-admin-openapi.yaml
