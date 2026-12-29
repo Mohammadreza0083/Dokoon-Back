@@ -104,6 +104,40 @@ public sealed class CourierRescueTests(ApiStackFixture fx) : IClassFixture<ApiSt
         responses.Count(response => response.StatusCode == HttpStatusCode.Conflict).ShouldBe(1);
     }
 
+    [Fact]
+    public async Task Actions_offered_for_an_own_courier_order_work_on_routes_with_the_same_name()
+    {
+        var (data, id) = await PlaceAsync();
+        using var ship = await PostWithKeyAsync(data.Manager, id, "ship");
+        ship.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OrderingTestData.JsonAsync(ship, Ct)).GetProperty("allowedActions").EnumerateArray()
+            .Select(action => action.GetString()).ShouldContain("deliver");
+        using var delivered = await PostWithKeyAsync(data.Manager, id, "deliver");
+        delivered.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OrderingTestData.JsonAsync(delivered, Ct)).GetProperty("allowedActions").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Deliver_completes_a_ready_pickup_order_as_offered()
+    {
+        var data = await _data.CheckoutAsync(Ct);
+        var id = await FulfillmentOrderTestData.PlaceAndAcceptAsync(data, FulfillmentOrderTestData.Draft(data, "pickup"), Ct);
+        using var early = await PostWithKeyAsync(data.Manager, id, "deliver");
+        early.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "ready", null, Ct);
+        using var delivered = await PostWithKeyAsync(data.Manager, id, "deliver");
+        delivered.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var customer = await FulfillmentOrderTestData.CustomerDetailAsync(data.Customer, id, Ct);
+        customer.GetProperty("status").GetString().ShouldBe("DELIVERED");
+    }
+
+    private static async Task<HttpResponseMessage> PostWithKeyAsync(HttpClient manager, Guid id, string action)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/r/orders/{id}/{action}");
+        request.Headers.Add("Idempotency-Key", Ids.New().ToString());
+        return await manager.SendAsync(request, Ct);
+    }
+
     private async Task<(CheckoutFixture Data, Guid Id)> PlaceAsync()
     {
         await new OnboardingTestData(fx).PublishFixtureTermsAsync(Ct);

@@ -85,7 +85,7 @@ public sealed class ListRestaurantDebtsHandler(IAdminCityScope scopes, Restauran
 /// <summary>Combines the latest closed carry with eligible unfinalized orders, by restaurant and city.</summary>
 public sealed class RestaurantDebtReader(IFrozenStatementStore statements, IRestaurantFinanceOrders orders, TimeProvider clock)
 {
-    public async Task<IReadOnlyList<DebtAccount>> ReadAsync(Guid? restaurantId, Guid? cityId, CancellationToken ct)
+    public async Task<IReadOnlyList<DebtAccount>> ReadAsync(Guid? restaurantId, Guid? cityId, CancellationToken ct, bool includeNonDebt = false)
     {
         var now = clock.GetUtcNow();
         var snapshot = await statements.ReadDebtSnapshotAsync(restaurantId, cityId, ct);
@@ -106,7 +106,15 @@ public sealed class RestaurantDebtReader(IFrozenStatementStore statements, IRest
             };
         }
 
+        foreach (var payment in snapshot.PendingPayments ?? [])
+        {
+            var key = (payment.RestaurantId, payment.CityId);
+            var account = accounts.GetValueOrDefault(key) ??
+                new DebtAccount(payment.RestaurantId, payment.CityId, string.Empty, 0, payment.PaidAt, null);
+            accounts[key] = account with { Outstanding = account.Outstanding - payment.Amount };
+        }
+
         // Positive payable balances cannot cancel debt in a different city.
-        return accounts.Values.Where(account => account.Outstanding > 0).ToArray();
+        return accounts.Values.Where(account => includeNonDebt || account.Outstanding > 0).ToArray();
     }
 }

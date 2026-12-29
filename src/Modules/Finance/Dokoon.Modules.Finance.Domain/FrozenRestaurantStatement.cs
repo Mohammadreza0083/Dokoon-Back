@@ -28,6 +28,7 @@ public sealed class FrozenRestaurantStatement
     public long CourierRescueDiff { get; private set; }
     public long RestaurantCash { get; private set; }
     public long DebtCarriedIn { get; private set; }
+    public long DebtPayments { get; private set; }
     public long Net { get; private set; }
     public DateTimeOffset? PaidAt { get; private set; }
     public Guid? PaidBy { get; private set; }
@@ -40,7 +41,7 @@ public sealed class FrozenRestaurantStatement
     public Guid? PayoutAccountId { get; private set; }
 
     public static FrozenRestaurantStatement Freeze(Guid restaurantId, Guid cityId, string name, Guid actorId, DateTimeOffset at, string reason,
-        IReadOnlyList<FrozenOrder> orders, long debtCarriedIn)
+        IReadOnlyList<FrozenOrder> orders, long debtCarriedIn, long debtPayments = 0)
     {
         ArgumentNullException.ThrowIfNull(orders);
         var gross = orders.Sum(order => order.Gross);
@@ -67,7 +68,8 @@ public sealed class FrozenRestaurantStatement
             CourierRescueDiff = orders.Sum(order => order.CourierRescueDiff),
             RestaurantCash = paidToRestaurant,
             DebtCarriedIn = debtCarriedIn,
-            Net = gross - commission - courierFees - paidToRestaurant - debtCarriedIn - orders.Sum(order => order.CourierCommission) - orders.Sum(order => order.CourierRescueDiff),
+            DebtPayments = debtPayments,
+            Net = gross - commission - courierFees - paidToRestaurant - debtCarriedIn - orders.Sum(order => order.CourierCommission) - orders.Sum(order => order.CourierRescueDiff) + debtPayments,
         };
     }
 

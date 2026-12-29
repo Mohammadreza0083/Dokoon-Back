@@ -22,6 +22,7 @@ public sealed class RestaurantInvoicePdf : IRestaurantInvoiceWriter
         AddMoney("Courier rescue difference", settlement.CourierRescueDiff);
         AddMoney("Adjustments", settlement.Adjustments);
         AddMoney("Debt carried in", settlement.DebtCarriedIn);
+        AddMoney("Online debt payments", settlement.DebtPayments);
         AddMoney("Debt carried out", settlement.DebtCarriedOut);
         AddMoney("Net", settlement.Net);
         AddMoney("Net payable", settlement.NetPayable);

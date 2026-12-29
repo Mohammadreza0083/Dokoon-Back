@@ -132,7 +132,7 @@ public sealed class AdminRefundRulesTests
             "Refund requested by customer", Ids.New().ToString("N")), null);
 
     private static OrderPaymentView Order(Payment payment, string status)
-        => new(payment.OrderId, status, "paid", payment.CustomerUserId, 100, null, AppliedPaymentId: payment.Id, GrossTotal: 100);
+        => new(payment.OrderId!.Value, status, "paid", payment.CustomerUserId, 100, null, AppliedPaymentId: payment.Id, GrossTotal: 100);
 
     private static Payment Paid()
     {

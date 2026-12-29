@@ -1,3 +1,6 @@
+using Dokoon.Modules.Catalog.Contracts;
+using Dokoon.Modules.Finance.Contracts;
+using Dokoon.Modules.Ordering.Application.Admin;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
 
@@ -51,6 +54,33 @@ public sealed class OrderCourierRescueTests
         order.MarkReady(Now).IsSuccess.ShouldBeTrue();
         order.HandOver(Now).IsSuccess.ShouldBeTrue();
         order.RequestLoghmechiCourier(0, Now).Error.Code.ShouldBe("INVALID_TRANSITION");
+    }
+
+    [Fact]
+    public void Admin_money_charges_the_rescue_difference_to_the_restaurant_once()
+    {
+        var order = Placed(Order.Delivery, Order.CourierOwn);
+        order.Accept(10, 10, Now).IsSuccess.ShouldBeTrue();
+        order.RequestLoghmechiCourier(15_000, Now).IsSuccess.ShouldBeTrue();
+
+        var money = AdminOrderPresentation.Money(order);
+
+        money.CourierRescueDiff.ShouldBe(15_000);
+        money.CustomerPays.ShouldBe(115_000);
+        money.RestaurantDue.ShouldBe(money.RestaurantShare - 15_000);
+    }
+
+    [Theory]
+    [InlineData(null, 45_000)]
+    [InlineData(30_000, 30_000)]
+    public void Rescue_price_never_falls_back_to_the_restaurants_own_courier_fee(int? tierFee, long expected)
+    {
+        var point = GeoPoint.Create(35, 51).Value;
+        CourierFeeTier[]? tiers = tierFee is { } fee ? [new CourierFeeTier(5, fee)] : null;
+        var restaurant = new RestaurantCheckoutSnapshot(Ids.New(), Ids.New(), point, true, true, true, 10_000, 0, 20, 30, 10,
+            EffectiveCourier: "own", CourierFeeTiers: tiers, LoghmechiBaseFee: 45_000);
+
+        restaurant.LoghmechiFeeAt(point).ShouldBe(expected);
     }
 
     private static Order Placed(string fulfillment, string? mode)

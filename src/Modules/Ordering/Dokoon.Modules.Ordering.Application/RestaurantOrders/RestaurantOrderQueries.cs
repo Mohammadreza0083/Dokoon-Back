@@ -201,7 +201,7 @@ public static class RestaurantOrderMapping
             CourierMode = order.CourierMode,
             ProviderChange = ProviderChangeDto.FromOrder(order),
             Adjustments = order.Status == OrderStatus.Delivered && order.CourierRescueDiff > 0 && order.CourierChangedAt is { } changedAt
-                ? [new CourierRescueAdjustmentDto("COURIER_RESCUE_DIFF", "Courier rescue difference", -order.CourierRescueDiff, "RESTAURANT", changedAt)] : [],
+                ? [new CourierRescueAdjustmentDto("COURIER_RESCUE_DIFF", FinanceLabels.CourierRescueDiff, -order.CourierRescueDiff, "RESTAURANT", changedAt)] : [],
             AllowedActions = AllowedActions(order),
             DeliveryFee = order.DeliveryFee,
             GrossTotal = order.ItemsTotal + order.DeliveryFee,

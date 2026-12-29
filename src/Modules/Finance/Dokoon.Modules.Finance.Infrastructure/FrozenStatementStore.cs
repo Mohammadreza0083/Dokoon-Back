@@ -14,7 +14,8 @@ public sealed class FrozenStatementStore(FinanceDbContext db) : IFrozenStatement
     {
         // The carry and exclusion set must be read from the same snapshot so a concurrent
         // finalization cannot include the same order in both posted debt and live accrual.
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct) : null;
         var scope = db.Statements.Where(statement => (restaurantId == null || statement.RestaurantId == restaurantId)
             && (cityId == null || statement.CityId == cityId));
         var posted = await db.StatementOrders.Join(scope, order => order.StatementId, statement => statement.Id,
@@ -27,9 +28,19 @@ public sealed class FrozenStatementStore(FinanceDbContext db) : IFrozenStatement
             ORDER BY restaurant_id, city_id, frozen_at DESC, id DESC
             """).AsNoTracking().Select(row => new DebtAccount(row.RestaurantId, row.CityId, row.Name,
                 Math.Max(0, -row.Net), row.FrozenAt,
-                row.DebtCarriedIn > 0 && row.Net > -row.DebtCarriedIn ? row.FrozenAt : null)).ToArrayAsync(ct);
-        await transaction.CommitAsync(ct);
-        return new DebtSnapshot(posted.ToHashSet(), latest);
+                row.DebtCarriedIn > 0 && row.Net - row.DebtPayments > -row.DebtCarriedIn ? row.FrozenAt : null)).ToArrayAsync(ct);
+        var payments = await db.DebtPayments.AsNoTracking().Where(payment => payment.StatementId == null
+                && (restaurantId == null || payment.RestaurantId == restaurantId)
+                && (cityId == null || payment.CityId == cityId))
+            .GroupBy(payment => new { payment.RestaurantId, payment.CityId })
+            .Select(group => new DebtPaymentBalance(group.Key.RestaurantId, group.Key.CityId,
+                group.Sum(payment => payment.Amount), group.Max(payment => payment.PaidAt))).ToArrayAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
+        return new DebtSnapshot(posted.ToHashSet(), latest, payments);
     }
 
     public async Task<IReadOnlySet<Guid>> FinalizedOrdersAsync(Guid restaurantId, CancellationToken ct)
@@ -43,6 +54,10 @@ public sealed class FrozenStatementStore(FinanceDbContext db) : IFrozenStatement
             .Select(statement => (long?)statement.Net).FirstOrDefaultAsync(ct);
         return net is { } amount && amount < 0 ? -amount : 0;
     }
+
+    public async Task<IReadOnlyList<DebtPayment>> PendingDebtPaymentsAsync(Guid restaurantId, Guid cityId, CancellationToken ct)
+        => await db.DebtPayments.Where(payment => payment.RestaurantId == restaurantId && payment.CityId == cityId
+            && payment.StatementId == null).ToArrayAsync(ct);
 
     public void Add(FrozenRestaurantStatement statement, IReadOnlyList<Guid> orderIds)
     {

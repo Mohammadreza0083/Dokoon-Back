@@ -45,6 +45,20 @@ public sealed class PaymentsOptionsTests
         validator.Validate(null, options).Failed.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData("https://panel.loghmechiapp.ir/reports", "ir.loghmechiapp.restaurant://reports", true)]
+    [InlineData("https://panel.loghmechiapp.ir/reports", "ir.loghmechiapp.customer://reports", false)]
+    [InlineData("http://panel.loghmechiapp.ir/reports", "ir.loghmechiapp.restaurant://reports", false)]
+    public void Debt_return_urls_require_correct_allowlisted_schemes(string web, string android, bool valid)
+    {
+        var options = ValidOptions();
+        options.DebtWebReturnUrl = web;
+        options.DebtAndroidReturnUrl = android;
+        options.AllowedReturnUrls = [options.ReturnUrl!, web, android];
+
+        ProductionValidator().Validate(null, options).Succeeded.ShouldBe(valid);
+    }
+
     private static PaymentsOptions ValidOptions() => new()
     {
         CallbackBaseUrl = "https://api.example.test",

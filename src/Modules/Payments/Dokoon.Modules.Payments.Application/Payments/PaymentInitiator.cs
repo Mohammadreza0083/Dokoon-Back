@@ -17,7 +17,7 @@ public sealed class PaymentInitiator(
     IPaymentStore store,
     IPaymentAlerts alerts,
     IPaymentSettings paymentSettings,
-    TimeProvider clock) : IPaymentInitiator
+    TimeProvider clock) : IPaymentInitiator, IDebtPaymentInitiator
 {
     public Task<Result<PaymentStarted>> StartAsync(PaymentStartRequest request, CancellationToken ct)
     {
@@ -32,10 +32,41 @@ public sealed class PaymentInitiator(
         return store.ExecuteForOrderAsync(request.OrderId, token => StartLockedAsync(request, callbackBase, token), ct);
     }
 
+    public Task<Result<PaymentStarted>> StartAsync(DebtPaymentStartRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (paymentSettings.CallbackBaseUrl is not { Length: > 0 } callbackBase
+            || paymentSettings.DebtReturnUrl(request.ReturnApp) is null
+            || request.AmountToman is <= 0 or > long.MaxValue / 10)
+        {
+            return Task.FromResult<Result<PaymentStarted>>(PaymentErrors.PaymentUnavailable);
+        }
+
+        return store.ExecuteForRestaurantAsync(request.RestaurantId, async token =>
+        {
+            var now = clock.GetUtcNow();
+            var remaining = paymentSettings.MaxDebtAttempts - await store.CountDebtAttemptsAsync(
+                request.RestaurantId, now.AddMinutes(-paymentSettings.DebtAttemptWindowMinutes), token);
+            var expiresAt = now.AddMinutes(paymentSettings.DebtPendingTtlMinutes);
+            return await StartLockedAsync(request.RestaurantId, request.AmountToman, expiresAt, null, callbackBase,
+                remaining, (kind, created) => Payment.InitiateDebt(request.RestaurantId, request.ManagerUserId,
+                    request.AmountToman, kind, request.ReturnApp, expiresAt, created), token);
+        }, ct);
+    }
+
     private async Task<Result<PaymentStarted>> StartLockedAsync(PaymentStartRequest request, string callbackBase,
         CancellationToken ct)
     {
         var remaining = paymentSettings.MaxAttemptsPerOrder - await store.CountAttemptsAsync(request.OrderId, ct);
+        return await StartLockedAsync(request.OrderId, request.AmountToman, request.ExpiresAt, request.CustomerPhone,
+            callbackBase, remaining, (kind, now) => Payment.Initiate(request.OrderId, request.CustomerUserId,
+                request.AmountToman, kind, request.ExpiresAt, now), ct);
+    }
+
+    private async Task<Result<PaymentStarted>> StartLockedAsync(Guid subjectId, long amountToman, DateTimeOffset expiresAt,
+        string? customerPhone, string callbackBase, int remaining, Func<string, DateTimeOffset, Payment> create,
+        CancellationToken ct)
+    {
         if (remaining <= 0)
         {
             return PaymentErrors.PaymentAttemptsExceeded;
@@ -49,16 +80,15 @@ public sealed class PaymentInitiator(
             }
 
             var now = clock.GetUtcNow();
-            if (request.ExpiresAt <= now)
+            if (expiresAt <= now)
             {
                 return PaymentErrors.PaymentUnavailable;
             }
 
-            var payment = Payment.Initiate(request.OrderId, request.CustomerUserId, request.AmountToman,
-                gateway.Kind, request.ExpiresAt, now);
+            var payment = create(gateway.Kind, now);
             var callbackUrl = new Uri($"{callbackBase.TrimEnd('/')}/v1/payments/callback/{gateway.Kind}");
             var started = await gateway.StartAsync(
-                new GatewayStartRequest(payment.Id, request.AmountToman * 10, callbackUrl, request.CustomerPhone), ct);
+                new GatewayStartRequest(payment.Id, amountToman * 10, callbackUrl, customerPhone), ct);
             if (started.IsSuccess)
             {
                 payment.Attach(started.Value.ProviderRef);
@@ -75,7 +105,7 @@ public sealed class PaymentInitiator(
             }
         }
 
-        alerts.Raise("start_failed_all", request.OrderId);
+        alerts.Raise("start_failed_all", subjectId);
         return PaymentErrors.PaymentUnavailable;
     }
 }

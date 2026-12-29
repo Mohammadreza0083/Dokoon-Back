@@ -170,8 +170,8 @@ public sealed class AdminPaymentInquiryHandler(IAdminCityScope scopes, IAdminPay
         }
     }
 
-    private async Task<OrderPaymentView?> OrderAsync(Guid orderId, CancellationToken ct)
-        => (await orders.GetAsync([orderId], ct)).SingleOrDefault();
+    private async Task<OrderPaymentView?> OrderAsync(Guid? orderId, CancellationToken ct)
+        => orderId is { } id ? (await orders.GetAsync([id], ct)).SingleOrDefault() : null;
 
     /// <summary>The panel lists a cash order as a payment row, but there is no gateway to ask.</summary>
     private async Task<Error> CashErrorAsync(Guid orderId, AdminCityScope scope, CancellationToken ct)
@@ -196,7 +196,9 @@ public sealed class AdminRefundRequestHandler(IAdminCityScope scopes, IAdminRisk
         if (!request.ByOrder)
         {
             if (await payments.FindAsync(request.TargetId, cancellationToken) is not { } found) return CommonErrors.NotFound;
-            orderId = found.Payment.OrderId;
+            if (found.Payment.OrderId is not { } linkedOrder)
+                return scope.CityId is null ? PaymentActionErrors.NotRefundable : PaymentActionErrors.ForbiddenCity;
+            orderId = linkedOrder;
         }
 
         var order = (await orders.GetAsync([orderId], cancellationToken)).SingleOrDefault();

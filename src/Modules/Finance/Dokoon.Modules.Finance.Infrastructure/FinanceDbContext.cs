@@ -11,6 +11,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
 
     public DbSet<FrozenRestaurantStatement> Statements => Set<FrozenRestaurantStatement>();
     public DbSet<StatementOrder> StatementOrders => Set<StatementOrder>();
+    public DbSet<DebtPayment> DebtPayments => Set<DebtPayment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -32,6 +33,15 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
         orders.HasKey(order => order.OrderId);
         orders.Property(order => order.OrderId).ValueGeneratedNever();
         orders.HasOne<FrozenRestaurantStatement>().WithMany().HasForeignKey(order => order.StatementId)
+            .OnDelete(DeleteBehavior.Restrict);
+        var payments = modelBuilder.Entity<DebtPayment>();
+        payments.ToTable("debt_payments", table => table.HasCheckConstraint("ck_debt_payments_amount", "amount > 0"));
+        payments.HasKey(payment => payment.Id);
+        payments.Property(payment => payment.Id).ValueGeneratedNever();
+        payments.HasIndex(payment => new { payment.PaymentId, payment.CityId }).IsUnique();
+        payments.HasIndex(payment => payment.RestaurantId);
+        payments.HasIndex(payment => payment.StatementId);
+        payments.HasOne<FrozenRestaurantStatement>().WithMany().HasForeignKey(payment => payment.StatementId)
             .OnDelete(DeleteBehavior.Restrict);
         FinanceSettingsStore.Configure(modelBuilder.Entity<FinanceSettingsRevision>());
     }

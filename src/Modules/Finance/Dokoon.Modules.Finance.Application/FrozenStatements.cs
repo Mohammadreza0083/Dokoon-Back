@@ -16,7 +16,10 @@ public sealed record PayoutApprovalPolicy(long Threshold);
 public sealed record DebtAccount(Guid RestaurantId, Guid CityId, string Name, long Outstanding,
     DateTimeOffset LastActivityAt, DateTimeOffset? LastOffsetAt);
 
-public sealed record DebtSnapshot(IReadOnlySet<Guid> FinalizedOrders, IReadOnlyList<DebtAccount> Accounts);
+public sealed record DebtPaymentBalance(Guid RestaurantId, Guid CityId, long Amount, DateTimeOffset PaidAt);
+
+public sealed record DebtSnapshot(IReadOnlySet<Guid> FinalizedOrders, IReadOnlyList<DebtAccount> Accounts,
+    IReadOnlyList<DebtPaymentBalance>? PendingPayments = null);
 
 public interface IFrozenStatementStore
 {
@@ -24,6 +27,7 @@ public interface IFrozenStatementStore
     Task<DebtSnapshot> ReadDebtSnapshotAsync(Guid? restaurantId, Guid? cityId, CancellationToken ct);
     Task<IReadOnlySet<Guid>> FinalizedOrdersAsync(Guid restaurantId, CancellationToken ct);
     Task<long> OutstandingDebtAsync(Guid restaurantId, Guid cityId, CancellationToken ct);
+    Task<IReadOnlyList<DebtPayment>> PendingDebtPaymentsAsync(Guid restaurantId, Guid cityId, CancellationToken ct);
     void Add(FrozenRestaurantStatement statement, IReadOnlyList<Guid> orderIds);
     Task<IReadOnlyList<FrozenRestaurantStatement>> ListForRestaurantAsync(Guid restaurantId, int take, CancellationToken ct);
     Task<FrozenRestaurantStatement?> FindForRestaurantAsync(Guid restaurantId, Guid id, CancellationToken ct);
@@ -53,6 +57,8 @@ public sealed record FrozenStatementDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null, long? CourierCommission = null,
     bool RequiresSecondApproval = false, Guid? FirstApprovedBy = null, DateTimeOffset? FirstApprovedAt = null, long? CourierRescueDiff = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? DebtPayments { get; init; }
     public string HolderName { get; init; } = string.Empty;
     public string Bank { get; init; } = string.Empty;
     public string? ShebaMasked { get; init; }
@@ -166,14 +172,26 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
                 amount.LoghmechiCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate, amount.CourierCommission, amount.CourierRescueDiff));
         }
 
-        if (rows.Count == 0)
+        var payments = await store.PendingDebtPaymentsAsync(command.RestaurantId, command.CityId, cancellationToken);
+        if (rows.Count == 0 && payments.Count == 0)
         {
             return NoOrders;
         }
 
+        // A payment can close the carry even if there are no newly delivered orders.
+        if (rows.Count == 0)
+        {
+            var snapshot = await store.ReadDebtSnapshotAsync(command.RestaurantId, command.CityId, cancellationToken);
+            name = snapshot.Accounts.Count > 0 ? snapshot.Accounts[0].Name : "Restaurant";
+        }
+
         var previousDebt = await store.OutstandingDebtAsync(command.RestaurantId, command.CityId, cancellationToken);
         var statement = FrozenRestaurantStatement.Freeze(command.RestaurantId, command.CityId, name,
-            command.ActorUserId, now, command.Reason!.Trim(), rows, previousDebt);
+            command.ActorUserId, now, command.Reason!.Trim(), rows, previousDebt, payments.Sum(payment => payment.Amount));
+        foreach (var payment in payments)
+        {
+            payment.IncludeIn(statement.Id);
+        }
         statement.UsePayoutAccount(await accounts.CurrentAsync(
             new PayoutBeneficiary(PayoutBeneficiaryKind.Restaurant, command.RestaurantId), cancellationToken));
         store.Add(statement, rows.Select(order => order.OrderId).ToArray());
@@ -303,5 +321,6 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
             FirstApprovedBy: statement.FirstApprovedBy, FirstApprovedAt: statement.FirstApprovedAt)
         {
             PayoutAccountId = statement.PayoutAccountId,
+            DebtPayments = statement.DebtPayments,
         };
 }

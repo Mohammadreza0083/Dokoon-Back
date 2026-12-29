@@ -28,7 +28,12 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 {
     public void Configure(EntityTypeBuilder<Payment> builder)
     {
-        builder.ToTable("payments");
+        builder.ToTable("payments", table => table.HasCheckConstraint("ck_payment_purpose",
+            "(purpose = 'order' AND order_id IS NOT NULL AND restaurant_id IS NULL AND return_app IS NULL) OR " +
+            "(purpose = 'restaurant_debt' AND order_id IS NULL AND restaurant_id IS NOT NULL AND return_app IN ('restaurant-web', 'restaurant-android') AND return_app IS NOT NULL)"));
+        builder.Property(payment => payment.Purpose).HasMaxLength(32);
+        builder.Property(payment => payment.ReturnApp).HasMaxLength(32);
+        builder.HasIndex(payment => new { payment.RestaurantId, payment.CreatedAt });
         builder.HasKey(payment => payment.Id);
         builder.Property(payment => payment.Id).ValueGeneratedNever();
         builder.Property(payment => payment.Kind).HasMaxLength(32);

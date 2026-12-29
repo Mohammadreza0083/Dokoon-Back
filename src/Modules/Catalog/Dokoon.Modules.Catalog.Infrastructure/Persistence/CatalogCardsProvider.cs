@@ -42,7 +42,7 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
             restaurant.Id, restaurant.CityId, restaurant.Location, restaurant.IsOpenAt(now),
             restaurant.AllowCash, restaurant.AllowExtras, fee, restaurant.MinOrder, restaurant.EtaMin,
             restaurant.EtaMax, restaurant.CommissionRateFor(platform.DefaultCommissionRate), restaurant.DefaultCourier, restaurant.DebtCapOverride,
-            effectiveCourier is not null, effectiveCourier, radius, platform.CourierFeeTiers, platform.CourierCommissionRate);
+            effectiveCourier is not null, effectiveCourier, radius, platform.CourierFeeTiers, platform.CourierCommissionRate, delivery.FeeFor(restaurant));
     }
 
     public async Task<IReadOnlyList<FoodCheckoutSnapshot>> FoodsForCheckoutAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)

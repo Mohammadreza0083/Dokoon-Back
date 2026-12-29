@@ -24,6 +24,55 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Dokoon.Modules.Finance.Domain.DebtPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("CityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("city_id");
+
+                    b.Property<DateTimeOffset>("PaidAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("restaurant_id");
+
+                    b.Property<Guid?>("StatementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("statement_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_debt_payments");
+
+                    b.HasIndex("RestaurantId")
+                        .HasDatabaseName("ix_debt_payments_restaurant_id");
+
+                    b.HasIndex("StatementId")
+                        .HasDatabaseName("ix_debt_payments_statement_id");
+
+                    b.HasIndex("PaymentId", "CityId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_debt_payments_payment_id_city_id");
+
+                    b.ToTable("debt_payments", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_debt_payments_amount", "amount > 0");
+                        });
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Finance.Domain.FrozenRestaurantStatement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -62,6 +111,10 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
                     b.Property<long>("DebtCarriedIn")
                         .HasColumnType("bigint")
                         .HasColumnName("debt_carried_in");
+
+                    b.Property<long>("DebtPayments")
+                        .HasColumnType("bigint")
+                        .HasColumnName("debt_payments");
 
                     b.Property<string>("FirstApprovalReason")
                         .HasMaxLength(500)
@@ -219,6 +272,15 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
                         .HasDatabaseName("ix_statement_orders_statement_id");
 
                     b.ToTable("statement_orders", "finance");
+                });
+
+            modelBuilder.Entity("Dokoon.Modules.Finance.Domain.DebtPayment", b =>
+                {
+                    b.HasOne("Dokoon.Modules.Finance.Domain.FrozenRestaurantStatement", null)
+                        .WithMany()
+                        .HasForeignKey("StatementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_debt_payments_restaurant_statements_statement_id");
                 });
 
             modelBuilder.Entity("Dokoon.Modules.Finance.Infrastructure.StatementOrder", b =>

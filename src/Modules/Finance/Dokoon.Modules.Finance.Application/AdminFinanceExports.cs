@@ -69,7 +69,8 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
         new("bank", "\u0628\u0627\u0646\u06A9", "text"),
         new("shebaMasked", "\u0634\u0628\u0627 (\u067E\u0648\u0634\u0627\u0646\u062F\u0647)", "text"),
         new("courierCommission", "\u06A9\u0645\u06CC\u0633\u06CC\u0648\u0646 \u067E\u06CC\u06A9", "money"),
-        new("courierRescueDiff", "Courier rescue difference", "money"),
+        new("debtPayments", "\u067E\u0631\u062F\u0627\u062E\u062A \u0622\u0646\u0644\u0627\u06CC\u0646 \u0628\u062F\u0647\u06CC", "money"),
+        new("courierRescueDiff", FinanceLabels.CourierRescueDiff, "money"),
     ];
 
     private static readonly FinanceExportColumn[] CourierColumns =
@@ -117,7 +118,7 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
             : await CourierStatementsAsync(cityId, query.Status, search, cancellationToken);
         var described = await accounts.DescribeAsync(statements, cancellationToken);
         var rows = described.Select(row => query.Restaurant
-            ? SpreadsheetCells.Row(row.Name, row.Status, row.Commission, row.CashHeld, row.Net, row.HolderName, row.Bank, row.ShebaMasked, row.CourierCommission, row.CourierRescueDiff)
+            ? SpreadsheetCells.Row(row.Name, row.Status, row.Commission, row.CashHeld, row.Net, row.HolderName, row.Bank, row.ShebaMasked, row.CourierCommission, row.DebtPayments, row.CourierRescueDiff)
             : SpreadsheetCells.Row(row.Name, row.Status, row.Earned, row.CashInHand, row.Net, row.HolderName, row.Bank, row.ShebaMasked)).ToArray();
 
         var list = query.Restaurant ? "settlements-restaurant" : "settlements-courier";

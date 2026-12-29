@@ -29,7 +29,7 @@ public sealed class AdminPaymentReadTests(ApiStackFixture fx) : IClassFixture<Ap
         payment.Attach(Ids.New().ToString("N"));
         payment.Succeed(new GatewayVerification(true, 1_000_000L, "FIXTURE-REF", card), now).IsSuccess.ShouldBeTrue();
         payment.ClearDomainEvents();
-        var refund = Refund.Request(payment.Id, payment.OrderId, 25_000, "pickup_fee", now);
+        var refund = Refund.Request(payment.Id, payment.OrderId!.Value, 25_000, "pickup_fee", now);
         refund.RequireManual(now);
         await using (var db = PaymentsDbContext.Create(fx.AppConnection))
         {
@@ -88,6 +88,39 @@ public sealed class AdminPaymentReadTests(ApiStackFixture fx) : IClassFixture<Ap
         row.GetProperty("amount").GetInt64().ShouldBe(order.Total);
         var detail = await client.GetFromJsonAsync<JsonElement>($"{Path}/{order.Id}", ct);
         detail.GetProperty("gatewayRef").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Debt_payment_does_not_look_like_orphan_or_offer_refunds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = TimeProvider.System.GetUtcNow();
+        var restaurant = Ids.New();
+        var payment = Payment.InitiateDebt(restaurant, Ids.New(), 100_000, "zibal", "restaurant-web", now.AddMinutes(15), now);
+        payment.Attach(Ids.New().ToString("N"));
+        payment.Succeed(new GatewayVerification(true, 1_000_000L, "DEBT-FIXTURE-REF", null), now).IsSuccess.ShouldBeTrue();
+        payment.ClearDomainEvents();
+        await using (var db = PaymentsDbContext.Create(fx.AppConnection))
+        {
+            db.Payments.Add(payment);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var (admin, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
+        using var original = admin;
+        await using var globalApp = WithScope(null);
+        using var global = AdminClient(globalApp, original);
+        var detail = await global.GetFromJsonAsync<JsonElement>($"{Path}/{payment.Id}", ct);
+        detail.GetProperty("purpose").GetString().ShouldBe("restaurant_debt");
+        detail.GetProperty("restaurantId").GetGuid().ShouldBe(restaurant);
+        detail.GetProperty("orderId").ValueKind.ShouldBe(JsonValueKind.Null);
+        detail.GetProperty("mismatch").ValueKind.ShouldBe(JsonValueKind.Null);
+        detail.GetProperty("refundableAmount").GetInt64().ShouldBe(0);
+        detail.GetProperty("actions").EnumerateArray().Any(action => action.GetString() == "REFUND").ShouldBeFalse();
+        await using var cityApp = WithScope(Ids.New());
+        using var city = AdminClient(cityApp, original);
+        using var denied = await city.GetAsync($"{Path}/{payment.Id}", ct);
+        denied.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     private WebApplicationFactory<Program> WithScope(Guid? cityId)

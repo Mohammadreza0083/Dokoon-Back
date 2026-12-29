@@ -53,7 +53,7 @@ public sealed record AdminPaymentRow(Guid Id, Guid? OrderId, string? OrderNumber
     string? Bank, string? CardMasked, long Amount, long RefundedAmount, long RefundableAmount, string? GatewayName,
     string? GatewayRef, string? GatewayStatusText, DateTimeOffset CreatedAt, IReadOnlyList<string> Actions, bool CanPartialRefund,
     DateTimeOffset? VerifiedAt = null, DateTimeOffset? OrderSentAt = null, IReadOnlyList<AdminPaymentTrail>? Trail = null,
-    IReadOnlyList<AdminPaymentRefund>? Refunds = null);
+    IReadOnlyList<AdminPaymentRefund>? Refunds = null, string Purpose = "order", Guid? RestaurantId = null);
 public sealed record AdminPaymentCandidate(Payment Payment, long Refunded, long Pending);
 public sealed record AdminPaymentPosition(DateTimeOffset CreatedAt, Guid Id);
 
@@ -113,7 +113,7 @@ public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymen
                 ? AdminPaymentPresenter.Cash(cashOrder) with { Trail = [], Refunds = [] } : CommonErrors.NotFound;
         }
 
-        var order = (await orders.GetAsync([found.Payment.OrderId], cancellationToken)).SingleOrDefault();
+        var order = found.Payment.OrderId is { } id ? (await orders.GetAsync([id], cancellationToken)).SingleOrDefault() : null;
         return scope.Allows(order?.CityId)
             ? await presenter.DetailAsync(found, order, cancellationToken)
             : CommonErrors.NotFound;
@@ -128,11 +128,11 @@ public sealed class AdminPaymentReadHandler(IAdminCityScope scopes, IAdminPaymen
         {
             var batch = await payments.ListAsync(cursor, BatchSize, ct);
             if (batch.Count == 0) yield break;
-            var context = (await orders.GetAsync(batch.Select(row => row.Payment.OrderId).Distinct().ToArray(), ct))
+            var context = (await orders.GetAsync(batch.Select(row => row.Payment.OrderId).OfType<Guid>().Distinct().ToArray(), ct))
                 .ToDictionary(order => order.OrderId);
             foreach (var item in batch)
             {
-                var order = context.GetValueOrDefault(item.Payment.OrderId);
+                var order = item.Payment.OrderId is { } id ? context.GetValueOrDefault(id) : null;
                 if (city is not null && order?.CityId != city) continue;
                 var row = presenter.Online(item, order);
                 if (!Matches(query, row)) continue;

@@ -75,7 +75,10 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
-        var rejected = owned.Value.Reject(reasonId, label, at);
+        // The restaurant contract has one route: reject a new order, or cancel one that is being prepared.
+        var rejected = owned.Value.Status == OrderStatus.Preparing
+            ? owned.Value.CancelByRestaurant(reasonId, label, at)
+            : owned.Value.Reject(reasonId, label, at);
         return rejected.IsFailure ? rejected.Error : owned.Value;
     }
 
@@ -132,7 +135,9 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
-        var delivered = owned.Value.DeliverByRestaurant(cashCollected, at);
+        var delivered = owned.Value.Fulfillment == Order.Pickup
+            ? owned.Value.HandOver(at)
+            : owned.Value.DeliverByRestaurant(cashCollected, at);
         return delivered.IsFailure ? delivered.Error : owned.Value;
     }
 

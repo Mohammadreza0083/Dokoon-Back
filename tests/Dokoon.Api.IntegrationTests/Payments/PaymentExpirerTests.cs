@@ -166,7 +166,7 @@ public sealed class PaymentExpirerRetryWindowTests(ApiStackFixture fx) : IClassF
         await expirer.RunOnceAsync(Ct);
 
         (await ReadStatusAsync(scopes, payment.Id)).ShouldBe(PaymentStatus.Initiated);
-        (await _data.PaymentFailuresAsync(payment.OrderId, Ct)).ShouldBeEmpty();
+        (await _data.PaymentFailuresAsync(payment.OrderId!.Value, Ct)).ShouldBeEmpty();
 
         if (exhausts)
         {
@@ -182,7 +182,7 @@ public sealed class PaymentExpirerRetryWindowTests(ApiStackFixture fx) : IClassF
         await expirer.RunOnceAsync(Ct);
 
         (await ReadStatusAsync(scopes, payment.Id)).ShouldBe(exhausts ? PaymentStatus.Expired : PaymentStatus.Succeeded);
-        (await _data.PaymentFailuresAsync(payment.OrderId, Ct)).ShouldBeEmpty();
+        (await _data.PaymentFailuresAsync(payment.OrderId!.Value, Ct)).ShouldBeEmpty();
     }
 
     private static async Task<PaymentStatus> ReadStatusAsync(IServiceScopeFactory scopes, Guid paymentId)
