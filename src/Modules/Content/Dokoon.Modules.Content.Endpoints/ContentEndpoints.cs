@@ -51,7 +51,7 @@ internal static class ContentEndpoints
     {
         r.MapGet("/reject-reasons", async (ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetRejectReasonsQuery(), ct))
-                    .ToHttpResult(list => TypedResults.Ok(list.Select(x => new RejectReasonResponse(x.Id.ToString(), x.Label)).ToList())))
+                    .ToHttpResult(list => TypedResults.Ok(list.Select(x => new RejectReasonResponse(x.Id, x.Label, x.Fault, x.AppliesTo)).ToList())))
             .WithTags("orders")
             .Partner("Reasons to reject an order", "Managed from the admin panel. Active reasons only, in display order.")
             .ExemptFromPaging("Admin-curated order rejection menu.")

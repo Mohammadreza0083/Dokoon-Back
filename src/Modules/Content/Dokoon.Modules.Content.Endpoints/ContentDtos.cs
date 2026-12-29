@@ -100,4 +100,6 @@ public sealed record CourierDocTypeResponse(
 /// <summary>Restaurant contract: a reason to reject an order.</summary>
 /// <param name="Id">Reason id.</param>
 /// <param name="Label">Text shown to the restaurant.</param>
-public sealed record RejectReasonResponse(string Id, string Label);
+/// <param name="Fault">Who is at fault: RESTAURANT, LOGHMECHI, CUSTOMER or NONE.</param>
+/// <param name="AppliesTo">Fulfillment types the reason can be used for: DELIVERY and/or PICKUP.</param>
+public sealed record RejectReasonResponse(string Id, string Label, string Fault, IReadOnlyList<string> AppliesTo);

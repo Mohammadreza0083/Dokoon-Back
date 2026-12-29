@@ -108,18 +108,4 @@ public sealed class ContentPersistenceTests(PostgresFixture db) : IAsyncLifetime
         info.Contacts.ShouldContain(c => c.Title == "c-" + tag && c.Kind == "phone");
         info.Socials.ShouldContain(s => s.Title == "s-" + tag && s.Url == "https://instagram.com/dokoon");
     }
-
-    [Fact]
-    public async Task Reject_reasons_are_active_only_and_sorted()
-    {
-        var tag = Tag();
-        var gone = RejectReason.Create("gone-" + tag, -999);
-        gone.Deactivate();
-        await SaveAsync(RejectReason.Create("b-" + tag, -700), RejectReason.Create("a-" + tag, -800), gone);
-
-        await using var context = ContentDbContext.Create(db.App);
-        (await new ContentReadStore(context).ListRejectReasonsAsync(Ct))
-            .Where(r => r.Label.EndsWith(tag, StringComparison.Ordinal)).Select(r => r.Label)
-            .ShouldBe(["a-" + tag, "b-" + tag]);
-    }
 }

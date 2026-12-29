@@ -70,7 +70,6 @@ public static class DependencyInjection
         services.AddScoped<IContentReadStore>(sp => sp.GetRequiredService<ContentReadStore>());
         services.AddScoped<IPartnerTerms>(sp => sp.GetRequiredService<ContentReadStore>());
         services.AddScoped<Dokoon.Modules.Content.Contracts.IPartnerDocTypes, PartnerDocTypes>();
-        services.AddScoped<IRejectReasons>(sp => (IRejectReasons)sp.GetRequiredService<IContentReadStore>());
 
         // Fail closed: invalid defaults stop the start-up instead of reaching clients.
         services.AddOptions<AppConfigDefaultsOptions>()

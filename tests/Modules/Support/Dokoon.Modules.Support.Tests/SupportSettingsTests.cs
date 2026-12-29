@@ -1,6 +1,7 @@
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Support.Application;
+using Dokoon.Modules.Support.Infrastructure;
 using Dokoon.SharedKernel;
 using NSubstitute;
 
@@ -66,6 +67,42 @@ public sealed class SupportSettingsTests
 
         store.ReadAsync(ct).Returns(SupportOptions.Defaults());
         (await faq.Handle(new FaqQuery("COURIER"), ct)).Value.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Restaurants_always_have_reject_reasons_and_an_old_panel_does_not_erase_them()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var actor = Ids.New();
+        var store = Substitute.For<ISupportSettings>();
+        var own = SupportOptions.Defaults() with { RejectReasons = [new("busy", "Busy", ["PICKUP"], null)] };
+        store.ReadAsync(ct).Returns(own);
+        var listed = (await new RejectReasonReader(store).ListAsync(ct)).ShouldHaveSingleItem();
+        listed.Fault.ShouldBe("NONE");
+        listed.Applies("pickup").ShouldBeTrue();
+        listed.Applies("delivery").ShouldBeFalse();
+
+        var scope = Substitute.For<IAdminCityScope>();
+        scope.GetAsync(actor, ct).Returns(new AdminCityScope(null));
+        var risk = Substitute.For<IAdminRiskConfirmation>();
+        risk.VerifyAsync(actor, "test", ct).Returns(Result.Success());
+        var handler = new SaveSettingsHandler(scope, risk, store);
+        var omitted = await handler.Handle(new(actor, own with { RejectReasons = null }, "Update the settings", "test"), ct);
+        omitted.Value.RejectReasons.ShouldNotBeNull().ShouldHaveSingleItem().Id.ShouldBe("busy");
+        var cleared = await handler.Handle(new(actor, own with { RejectReasons = [] }, "Update the settings", "test"), ct);
+        cleared.Value.RejectReasons.ShouldBe(SupportOptions.DefaultRejectReasons);
+    }
+
+    [Fact]
+    public void Reject_reasons_need_unique_ids_and_labels_an_order_can_store()
+    {
+        Valid(new Rejection("a", new string('x', 120), ["DELIVERY"], null)).ShouldBeTrue();
+        Valid(new Rejection("a", new string('x', 121), ["DELIVERY"], null)).ShouldBeFalse();
+        Valid(new Rejection("a", "One", ["DELIVERY"], null), new Rejection("a", "Two", ["PICKUP"], null)).ShouldBeFalse();
+        Valid([.. SupportOptions.DefaultRejectReasons]).ShouldBeTrue();
+
+        static bool Valid(params Rejection[] reasons) => new SaveSettingsValidator().Validate(new SaveSettingsCommand(
+            Ids.New(), SupportOptions.Defaults() with { RejectReasons = reasons }, "Update the settings", "test")).IsValid;
     }
 
     [Fact]

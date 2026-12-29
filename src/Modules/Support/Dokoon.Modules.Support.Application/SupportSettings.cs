@@ -17,8 +17,26 @@ public sealed record SupportOptions(string? Phone, string? RestaurantPriorityPho
 {
     private static readonly string[] Roles = ["CUSTOMER", "RESTAURANT", "COURIER"];
 
+    /// <summary>Out of ingredients, busy, closing soon, address out of range. In use until the admin saves a list.</summary>
+    public static readonly IReadOnlyList<Rejection> DefaultRejectReasons =
+    [
+        new("ingredients_out", "\u0645\u0648\u0627\u062F \u0627\u0648\u0644\u06CC\u0647 \u062A\u0645\u0627\u0645 \u0634\u062F\u0647",
+            ["DELIVERY", "PICKUP"], "RESTAURANT"),
+        new("busy", "\u0631\u0633\u062A\u0648\u0631\u0627\u0646 \u0634\u0644\u0648\u063A \u0627\u0633\u062A",
+            ["DELIVERY", "PICKUP"], "RESTAURANT"),
+        new("closing_soon", "\u0646\u0632\u062F\u06CC\u06A9 \u0633\u0627\u0639\u062A \u0628\u0633\u062A\u0647 \u0634\u062F\u0646",
+            ["DELIVERY", "PICKUP"], "RESTAURANT"),
+        new("out_of_range", "\u0622\u062F\u0631\u0633 \u062E\u0627\u0631\u062C \u0627\u0632 \u0645\u062D\u062F\u0648\u062F\u0647 \u0627\u0633\u062A",
+            ["DELIVERY"], "NONE"),
+    ];
+
     public static SupportOptions Defaults() => new(null, null, null, 15, new(3, 5242880, ["image/jpeg", "image/png", "image/webp"]),
-        Roles.ToDictionary(r => r, r => global::Dokoon.Modules.Support.Application.Reasons.For(r), StringComparer.Ordinal));
+        Roles.ToDictionary(r => r, r => global::Dokoon.Modules.Support.Application.Reasons.For(r), StringComparer.Ordinal),
+        RejectReasons: [.. DefaultRejectReasons]);
+
+    /// <summary>Without any reason a restaurant could not reject an order, so an empty list means the defaults.</summary>
+    public SupportOptions WithUsableRejectReasons()
+        => RejectReasons is { Length: > 0 } ? this : this with { RejectReasons = [.. DefaultRejectReasons] };
 }
 
 public interface ISupportSettings
@@ -47,6 +65,9 @@ public sealed class AdminSettingsValidator : AbstractValidator<AdminSettingsQuer
 
 public sealed class SaveSettingsValidator : AbstractValidator<SaveSettingsCommand>
 {
+    /// <summary>An order keeps a copy of the label; this is the length of that column.</summary>
+    public const int MaxRejectLabelLength = 120;
+
     public SaveSettingsValidator()
     {
         RuleFor(x => x.ActorUserId).NotEmpty();
@@ -64,8 +85,9 @@ public sealed class SaveSettingsValidator : AbstractValidator<SaveSettingsComman
             RuleFor(x => x.Settings.RestaurantFaq).Must(ValidFaq);
             RuleFor(x => x.Settings.CourierFaq).Must(ValidFaq);
             RuleFor(x => x.Settings.RejectReasons).Must(list => list is null || (list.Length <= 100 &&
-                list.All(x => x is { Id.Length: > 0 and <= 64, Label.Length: > 0 and <= 200, AppliesTo.Length: > 0 and <= 2 }
-                    && x.AppliesTo.All(v => v is "DELIVERY" or "PICKUP") && x.Fault is null or "CUSTOMER" or "RESTAURANT" or "LOGHMECHI" or "NONE")));
+                list.All(x => x is { Id.Length: > 0 and <= 64, Label.Length: > 0 and <= MaxRejectLabelLength, AppliesTo.Length: > 0 and <= 2 }
+                    && x.AppliesTo.All(v => v is "DELIVERY" or "PICKUP") && x.Fault is null or "CUSTOMER" or "RESTAURANT" or "LOGHMECHI" or "NONE")
+                && list.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == list.Length));
             RuleFor(x => x.Settings.WorkingHours).Must(h => h is null || (h is { Days.Length: <= 7, Timezone.Length: > 0 and <= 80, Holidays.Length: <= 366 }
                 && h.Days.All(d => d is { Day: >= 0 and <= 6, Ranges.Length: <= 24 } &&
                     d.Ranges.All(s => s is not null && ValidTime(s.From) && ValidTime(s.To)))
@@ -116,8 +138,12 @@ public sealed class SaveSettingsHandler(IAdminCityScope scope, IAdminRiskConfirm
         {
             if (pair.Value.Any(r => !request.Settings.Reasons[pair.Key].Any(item => item.Code == r.Code))) return CommonErrors.Conflict;
         }
-        // A panel that does not know the courier list yet must not erase it.
-        var saved = request.Settings with { CourierFaq = request.Settings.CourierFaq ?? old.CourierFaq };
+        // A panel that does not know a list yet must not erase it.
+        var saved = (request.Settings with
+        {
+            CourierFaq = request.Settings.CourierFaq ?? old.CourierFaq,
+            RejectReasons = request.Settings.RejectReasons ?? old.RejectReasons,
+        }).WithUsableRejectReasons();
         await settings.SaveAsync(request.ActorUserId, request.Reason.Trim(), saved, cancellationToken);
         return saved;
     }

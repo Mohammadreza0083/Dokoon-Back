@@ -131,7 +131,10 @@ public sealed partial class DocType : AggregateRoot<Guid>
     public void Deactivate() => IsActive = false;
 }
 
-/// <summary>Why a restaurant rejects an order.</summary>
+/// <summary>
+/// Legacy table, no longer read: the reasons live in the admin's support settings
+/// (<c>IRejectReasons</c>). Kept so that dropping the table is a separate, deliberate migration.
+/// </summary>
 public sealed class RejectReason : AggregateRoot<Guid>
 {
     public const int MaxLabelLength = 100;

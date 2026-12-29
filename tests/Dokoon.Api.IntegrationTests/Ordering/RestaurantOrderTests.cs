@@ -1,10 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Dokoon.Modules.Content.Domain;
-using Dokoon.Modules.Content.Infrastructure.Persistence;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure;
+using Dokoon.Modules.Support.Application;
 using Dokoon.SharedKernel;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -95,7 +94,7 @@ public sealed class RestaurantOrderTests(ApiStackFixture fx) : IClassFixture<Api
     {
         var data = await _data.CheckoutAsync(Ct);
         var order = await PersistedOrderTestData.SeedAsync(fx, data, OrderStatus.Preparing, Now, Ct);
-        var reason = action == "accept" ? null : await RejectReasonAsync();
+        var reason = action == "accept" ? null : SupportOptions.DefaultRejectReasons[0].Id;
         var payload = action == "accept" ? (object)new { prepMinutes = 20 } : new { reasonId = reason };
         using var response = await data.Manager.PostAsJsonAsync($"{Path}/{order.Id}/{action}", payload, Ct);
         if (action is "reject" or "cancel")
@@ -134,7 +133,7 @@ public sealed class RestaurantOrderTests(ApiStackFixture fx) : IClassFixture<Api
         {
             "/accept" => (object)new { prepMinutes = 20 },
             "/extend" => new { addMinutes = 10 },
-            "/reject" or "/cancel" => new { reasonId = await RejectReasonAsync() },
+            "/reject" or "/cancel" => new { reasonId = SupportOptions.DefaultRejectReasons[0].Id },
             _ => new { },
         };
         using var owner = await data.Manager.GetAsync($"{Path}/{order.Id}", Ct);
@@ -189,22 +188,16 @@ public sealed class RestaurantOrderTests(ApiStackFixture fx) : IClassFixture<Api
     }
 
     [Fact]
-    public async Task A_placed_order_can_be_rejected_and_keeps_the_content_label_snapshot()
+    public async Task A_placed_order_can_be_rejected_and_keeps_the_label_snapshot()
     {
         var data = await _data.CheckoutAsync(Ct);
         var order = await PersistedOrderTestData.SeedAsync(fx, data, OrderStatus.Placed, Now, Ct);
-        var reason = await CreateRejectReasonAsync();
+        var reason = SupportOptions.DefaultRejectReasons[0];
 
         var rejected = await ActionAsync(data.Manager, order.Id, "reject", new { reasonId = reason.Id });
 
         rejected.GetProperty("status").GetString().ShouldBe("rejected");
         rejected.GetProperty("rejectReason").GetString().ShouldBe(reason.Label);
-        await using (var content = ContentDbContext.Create(fx.AppConnection))
-        {
-            var original = await content.RejectReasons.SingleAsync(item => item.Id == reason.Id, Ct);
-            original.Deactivate();
-            await content.SaveChangesAsync(Ct);
-        }
 
         using var detail = await data.Manager.GetAsync($"{Path}/{order.Id}", Ct);
         detail.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -305,18 +298,6 @@ public sealed class RestaurantOrderTests(ApiStackFixture fx) : IClassFixture<Api
         using var response = await manager.PostAsJsonAsync($"{Path}/{order.Id}/accept", new { prepMinutes = 20 }, Ct);
 
         await OrderingTestData.ErrorAsync(response, HttpStatusCode.Conflict, "ORDER_EXPIRED", Ct);
-    }
-
-    private async Task<string> RejectReasonAsync()
-        => (await CreateRejectReasonAsync()).Id.ToString();
-
-    private async Task<RejectReason> CreateRejectReasonAsync()
-    {
-        await using var db = ContentDbContext.Create(fx.AppConnection);
-        var reason = RejectReason.Create("Busy kitchen " + Ids.New().ToString("N")[..8], 1);
-        db.RejectReasons.Add(reason);
-        await db.SaveChangesAsync(Ct);
-        return reason;
     }
 
     private static async Task<JsonElement> ActionAsync(HttpClient client, Guid id, string action, object body)
