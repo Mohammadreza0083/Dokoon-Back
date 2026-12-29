@@ -26,8 +26,8 @@ public sealed class CatalogSeedTests
             Guid.TryParse(r.GetProperty("id").GetString(), out _).ShouldBeTrue();
             r.GetProperty("cityId").GetString().ShouldBe(cityId);
             r.GetProperty("managerPhone").GetString()!.ShouldMatch(@"^0912000000\d$");
-            r.GetProperty("location").GetProperty("lat").GetDouble().ShouldBeInRange(35.6, 35.8);
-            r.GetProperty("location").GetProperty("lng").GetDouble().ShouldBeInRange(51.3, 51.5);
+            r.GetProperty("location").GetProperty("lat").GetDouble().ShouldBeInRange(32.8, 32.9);
+            r.GetProperty("location").GetProperty("lng").GetDouble().ShouldBeInRange(53.0, 53.2);
             r.GetProperty("categories").GetArrayLength().ShouldBeGreaterThan(0);
             r.GetProperty("categories")[0].GetProperty("foods").GetArrayLength().ShouldBeGreaterThan(0);
         }
