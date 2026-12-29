@@ -17,8 +17,12 @@ public sealed class DebtPayment
     public static DebtPayment Record(Guid paymentId, Guid restaurantId, Guid cityId, long amount, DateTimeOffset paidAt)
         => new()
         {
-            Id = Ids.New(), PaymentId = paymentId, RestaurantId = restaurantId,
-            CityId = cityId, Amount = amount, PaidAt = paidAt,
+            Id = Ids.New(),
+            PaymentId = paymentId,
+            RestaurantId = restaurantId,
+            CityId = cityId,
+            Amount = amount,
+            PaidAt = paidAt,
         };
 
     public void IncludeIn(Guid statementId) => StatementId ??= statementId;
