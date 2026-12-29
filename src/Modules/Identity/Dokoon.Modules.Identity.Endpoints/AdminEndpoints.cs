@@ -50,11 +50,13 @@ internal static class AdminEndpoints
             .AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth)
             .WithSummary("Sign an admin in with the SMS code and the password");
 
-        auth.MapPost("/password", async (AdminSetPasswordBody body, ISender sender, CancellationToken ct)
-                => (await sender.Send(new SetAdminPasswordCommand(body.SetupToken ?? string.Empty, body.NewPassword ?? string.Empty, body.DeviceId), ct))
-                    .ToHttpResult(r => TypedResults.Ok(AdminSignInResponse.From(r))))
+        auth.MapPost("/password", async (AdminSetPasswordBody body, HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(SetAdminPasswordCommand.ForClient(body.SetupToken ?? string.Empty, body.NewPassword ?? string.Empty,
+                        body.DeviceId, SessionCookie.IsSiteClient(http.Request, http.Request.Headers[SessionCookie.ClientHeader].ToString())), ct))
+                    .ToHttpResult(FirstPasswordResponse))
             .AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth)
-            .WithSummary("Set the first password with the one-time setup token");
+            .WithSummary("Set the first password with the one-time setup token; admin-web receives secure cookies")
+            .Produces<AdminSignInResponse>().Produces<AdminWebProfile>().ProducesProblem(401).ProducesProblem(422).ProducesProblem(429);
 
         auth.MapPost("/password/change", async (AdminChangePasswordBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ChangeAdminPasswordCommand(
@@ -64,4 +66,9 @@ internal static class AdminEndpoints
             .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.ActiveAdmin).RequireRateLimiting(RateLimitPolicies.Auth)
             .WithSummary("Change the password; other sessions are signed out");
     }
+
+    private static IResult FirstPasswordResponse(AdminSignInResult result)
+        => result.BrowserProfile is { } profile
+            ? SessionCookie.StartBrowserSession(result.Tokens!.AccessToken, result.Tokens.RefreshToken, TypedResults.Ok(profile))
+            : TypedResults.Ok(AdminSignInResponse.From(result));
 }

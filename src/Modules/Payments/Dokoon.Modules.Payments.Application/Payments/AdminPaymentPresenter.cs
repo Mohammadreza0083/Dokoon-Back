@@ -76,9 +76,9 @@ public sealed class AdminPaymentPresenter(IAdminPaymentReads payments, IPaymentG
             actions.Add(InquiryAction);
         }
 
-        // The panel refunds a row with an order through that order, which would hit the applied payment
-        // instead of a duplicate one. A duplicate is refunded automatically or by its own payment id.
-        if (refundable > 0 && order?.Status != UnpaidOrder && mismatchType != "DUPLICATE")
+        // Duplicate attempts are refundable by their own payment id, never by order id.
+        // A mismatched amount is not refundable until its actual received amount is stored.
+        if (refundable > 0 && order?.Status != UnpaidOrder)
         {
             actions.Add("REFUND");
         }
