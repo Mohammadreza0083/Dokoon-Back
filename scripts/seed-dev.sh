@@ -31,19 +31,22 @@ BEGIN;
 CREATE TEMP TABLE geo_seed (content jsonb) ON COMMIT DROP;
 COPY geo_seed FROM STDIN;
 SQL
-    tr -d '\r\n' < deploy/db/seed/geo-dev.geojson
+    # Names carry \u escapes; COPY needs every backslash doubled.
+    tr -d '\r\n' < deploy/db/seed/geo-dev.geojson | sed 's/\\/\\\\/g'
     printf '\n\\.\n'
     cat <<'SQL'
 WITH features AS (
     SELECT jsonb_array_elements(content->'features') AS feature FROM geo_seed
 )
-INSERT INTO geo.cities (id, name, center, sort_order, is_active)
+INSERT INTO geo.cities (id, name, center, sort_order, is_active, delivery_radius_km)
 SELECT (feature->'properties'->>'cityId')::uuid,
        feature->'properties'->>'city',
        ST_SetSRID(ST_MakePoint(
            (feature->'properties'->'center'->>0)::double precision,
            (feature->'properties'->'center'->>1)::double precision), 4326),
-       0, true
+       (feature->'properties'->>'sortOrder')::int,
+       (feature->'properties'->>'active')::boolean,
+       (feature->'properties'->>'radiusKm')::double precision
 FROM features
 ON CONFLICT (id) DO NOTHING;
 
@@ -58,6 +61,42 @@ SELECT (feature->'properties'->>'zoneId')::uuid,
        true
 FROM features
 ON CONFLICT (id) DO NOTHING;
+
+-- Databases seeded before the owner's cities still have a test city in Tehran. The same row becomes Nain and its
+-- test places move with it, so partners, addresses and orders stay consistent. Runs once: the old name is gone after.
+CREATE TEMP TABLE old_test_city ON COMMIT DROP AS
+SELECT id, 32.8611 - 35.7 AS north, 53.0860 - 51.4 AS east FROM geo.cities
+WHERE id = '019b0000-0000-7000-8000-000000000001' AND name = 'Tehran (development)';
+
+UPDATE catalog.restaurants r SET lat = r.lat + c.north, lng = r.lng + c.east,
+       address_text = replace(r.address_text, ', Tehran', ', Nain')
+FROM old_test_city c WHERE r.city_id = c.id AND r.lat BETWEEN 35.66 AND 35.76 AND r.lng BETWEEN 51.36 AND 51.46;
+
+UPDATE onboarding.restaurant_applications a SET lat = a.lat + c.north, lng = a.lng + c.east
+FROM old_test_city c WHERE a.city_id = c.id AND a.lat BETWEEN 35.66 AND 35.76 AND a.lng BETWEEN 51.36 AND 51.46;
+
+UPDATE customers.addresses a SET lat = a.lat + c.north, lng = a.lng + c.east,
+       full_text = replace(a.full_text, ', Tehran', ', Nain')
+FROM old_test_city c WHERE a.city_id = c.id AND a.lat BETWEEN 35.66 AND 35.76 AND a.lng BETWEEN 51.36 AND 51.46;
+
+UPDATE ordering.orders o SET restaurant_lat = o.restaurant_lat + c.north, restaurant_lng = o.restaurant_lng + c.east,
+       address_location = ST_Translate(o.address_location, c.east, c.north),
+       address_full_text = replace(o.address_full_text, ', Tehran', ', Nain')
+FROM old_test_city c WHERE o.address_city_id = c.id
+    AND o.restaurant_lat BETWEEN 35.66 AND 35.76 AND o.restaurant_lng BETWEEN 51.36 AND 51.46;
+
+UPDATE geo.service_zones z SET name = f.feature->'properties'->>'zone',
+       area = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(f.feature->'geometry'), 4326))
+FROM old_test_city c, (SELECT jsonb_array_elements(content->'features') AS feature FROM geo_seed) f
+WHERE z.city_id = c.id AND z.id = (f.feature->'properties'->>'zoneId')::uuid;
+
+UPDATE geo.cities city SET name = f.feature->'properties'->>'city',
+       center = ST_SetSRID(ST_MakePoint(
+           (f.feature->'properties'->'center'->>0)::double precision,
+           (f.feature->'properties'->'center'->>1)::double precision), 4326),
+       delivery_radius_km = (f.feature->'properties'->>'radiusKm')::double precision, is_active = true
+FROM old_test_city c, (SELECT jsonb_array_elements(content->'features') AS feature FROM geo_seed) f
+WHERE city.id = c.id AND c.id = (f.feature->'properties'->>'cityId')::uuid;
 SQL
     cat <<'SQL'
 CREATE TEMP TABLE catalog_seed (content jsonb) ON COMMIT DROP;
