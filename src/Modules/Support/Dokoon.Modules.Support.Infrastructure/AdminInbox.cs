@@ -34,7 +34,10 @@ public sealed class AdminInbox(SupportDbContext db) : IAdminInbox
             Ticket = t,
             UpdatedAt = t.Messages.Max(m => (DateTimeOffset?)m.CreatedAt) ?? t.CreatedAt,
         })
-            .OrderByDescending(row => row.Ticket.ActiveOrder)
+            // A cancel request is urgent until support answers it; a follow-up makes it urgent again.
+            .OrderByDescending(row => row.Ticket.Role == "CUSTOMER" && row.Ticket.ReasonCode == Ticket.CancelRequest
+                && row.Ticket.Status != TicketStatus.Answered)
+            .ThenByDescending(row => row.Ticket.ActiveOrder)
             .ThenByDescending(row => row.UpdatedAt).ThenByDescending(row => row.Ticket.Id)
             .Skip((request.Page - 1) * request.PageSize).Take(request.PageSize)
             .Select(row => new TicketActivity(row.Ticket, row.UpdatedAt)).ToListAsync(ct);

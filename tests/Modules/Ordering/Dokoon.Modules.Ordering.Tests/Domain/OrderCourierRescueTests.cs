@@ -71,6 +71,32 @@ public sealed class OrderCourierRescueTests
     }
 
     [Theory]
+    [InlineData("customer")]
+    [InlineData("admin")]
+    [InlineData("restaurant")]
+    public void Canceling_a_rescued_order_leaves_no_cost_on_the_restaurant(string by)
+    {
+        var order = Placed(Order.Delivery, Order.CourierOwn);
+        order.Accept(10, 10, Now).IsSuccess.ShouldBeTrue();
+        order.RequestLoghmechiCourier(15_000, Now).IsSuccess.ShouldBeTrue();
+
+        var canceled = by switch
+        {
+            "customer" => order.ApplyNoCourierChoice(Dokoon.SharedKernel.Ids.New(), "CANCEL", Now),
+            "admin" => order.CancelByAdmin(Dokoon.SharedKernel.Ids.New(), "No courier was found", Now),
+            _ => order.CancelByRestaurant("busy", "Busy", Now),
+        };
+
+        canceled.IsSuccess.ShouldBeTrue();
+        order.CourierRescueDiff.ShouldBe(0);
+        order.CourierChangedAt.ShouldBe(Now);
+        order.Total.ShouldBe(115_000);
+        var money = AdminOrderPresentation.Money(order);
+        money.CourierRescueDiff.ShouldBe(0);
+        money.RestaurantDue.ShouldBe(money.RestaurantShare);
+    }
+
+    [Theory]
     [InlineData(null, 45_000)]
     [InlineData(30_000, 30_000)]
     public void Rescue_price_never_falls_back_to_the_restaurants_own_courier_fee(int? tierFee, long expected)
