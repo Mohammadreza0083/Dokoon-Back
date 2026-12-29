@@ -2,238 +2,201 @@
 
 # 🛵 Dokoon Backend
 
-**سرور واحدِ اپ‌های دکون — مشتری · رستوران · پیک · ادمین**
+**One server for the Loghme Chi (Dokoon) apps: customer · restaurant · courier · fleet · admin**
 
 [![.NET 10](https://img.shields.io/badge/.NET-10_LTS-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17_+_PostGIS-4169E1?logo=postgresql&logoColor=white)](https://postgis.net/)
 [![Redis](https://img.shields.io/badge/Redis-7.4-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 [![Docker](https://img.shields.io/badge/Docker-chiseled_non--root-2496ED?logo=docker&logoColor=white)](deploy/docker-compose.yml)
-[![Grafana](https://img.shields.io/badge/Logs-Serilog_→_Loki_→_Grafana-F46800?logo=grafana&logoColor=white)](deploy/grafana)
-[![k6](https://img.shields.io/badge/Perf-k6-7D64FF?logo=k6&logoColor=white)](perf/k6)
-<br/>
-[![Architecture](https://img.shields.io/badge/architecture-Modular_Monolith_+_DDD-0E8A16)](#-معماری)
-[![CQRS](https://img.shields.io/badge/CQRS-Mediator_(MIT)-0E8A16)](#-معماری)
-[![TDD](https://img.shields.io/badge/workflow-TDD-0E8A16)](#-تستها)
-[![Tests](https://img.shields.io/badge/tests-275_passing-brightgreen)](#-تستها)
+[![Architecture](https://img.shields.io/badge/architecture-Modular_Monolith-0E8A16)](#architecture)
 [![Warnings](https://img.shields.io/badge/build_warnings-0-brightgreen)](Directory.Build.props)
 
-[شروع سریع](#-شروع-سریع) •
-[معماری](#-معماری) •
-[ساختار](#-ساختار-مخزن) •
-[تست‌ها](#-تستها) •
-[Docker](#-اجرا-با-docker) •
-[امنیت](#-امنیت) •
-[نقشه‌ی راه](#-نقشهی-راه)
+[Quick start](#quick-start) • [Architecture](#architecture) • [Modules](#modules) • [Configuration](#configuration) •
+[Tests](#tests) • [Docker](#run-with-docker) • [Security](#security) • [CI/CD](#git-and-cicd) • [Status](#status)
 
 </div>
 
 ---
 
 > [!NOTE]
-> فرانتند هر سه اپ از قبل روی **قرارداد OpenAPI** ساخته شده. این سرور همان قرارداد را دقیق پیاده می‌کند تا فرانت بدون تغییر از mock به سرور واقعی برود.
-> قوانین کدنویسی (برای انسان و مدل): **[`CLAUDE.md`](CLAUDE.md)** · طراحی: **[spec](docs/superpowers/specs/2026-11-27-dokoon-backend-design.md)** · تسک‌ها: **[TASKS-BACKEND](docs/TASKS-BACKEND.md)**
+> The frontends are built against **OpenAPI contracts**, and this server implements them.
+> Coding rules (for people and models): [`CLAUDE.md`](CLAUDE.md) · Design: [spec](docs/superpowers/specs/2026-11-27-dokoon-backend-design.md) ·
+> Tasks: [TASKS-BACKEND](docs/TASKS-BACKEND.md) · Owner decisions: [decisions](docs/decisions.md). Except for this file, most documents are in Persian.
 
-## ⚡ شروع سریع
+## Quick start
 
-> [!IMPORTANT]
-> پیش‌نیاز: **.NET SDK 10.0.403** (قفل در `global.json`) · **Docker** · روی ویندوز **Git Bash** برای اسکریپت‌ها.
+Requirements: **.NET SDK 10.0.403** (pinned in `global.json`), **Docker**, and **Git Bash** on Windows for the scripts.
 
 ```bash
-bash scripts/setup-dev.sh        # یک بار: hook پیش از push (gitleaks، با fallback داکر)
-bash scripts/fetch-contracts.sh  # دریافت قراردادهای OpenAPI از commit قفل‌شده‌ی فرانت
-dotnet build Dokoon.slnx         # هر هشدار = خطا
+bash scripts/setup-dev.sh        # once: installs the pre-push hook (gitleaks)
+bash scripts/fetch-contracts.sh  # downloads the OpenAPI contracts from the pinned frontend commit
+dotnet build Dokoon.slnx         # every warning is an error
 dotnet test --solution Dokoon.slnx
-bash scripts/verify-repo.sh      # بهداشت مخزن: ignoreها، تنظیمات، نبودِ حرف فارسی در کد
+bash scripts/verify-repo.sh      # repository hygiene
 ```
 
-| آدرس | چیست |
+To run the API outside Docker, set the variables of [`.env.example`](.env.example) in your shell or IDE and run
+`dotnet run --project src/Bootstrapper/Dokoon.Api`. Settings are validated at startup: the app does not start
+when a required value is missing or invalid.
+
+| Address | Purpose |
 |---|---|
-| `/v1/...` | همه‌ی مسیرهای قرارداد (مثلاً `POST /v1/auth/otp/request`) |
-| `/health/live` · `/health/ready` | پروب‌های سلامت (ready، DB/Redis/Storage را می‌سنجد) |
-| `/scalar` | مستندات تعاملی — در Development باز، در بقیه فقط برای ادمین |
+| `/v1/...` | All contract routes, for example `POST /v1/auth/otp/request` |
+| `/health/live` · `/health/ready` | Health probes; ready also checks the dependencies |
+| `/scalar` | Interactive API docs: open in Development, admin only elsewhere |
 
-<details>
-<summary><b>اجرای API بدون Docker برای خودِ اپ</b></summary>
-
-```bash
-cp .env.example .env     # همه‌ی CHANGE_MEها را پر کنید — این فایل هرگز کامیت نمی‌شود
-dotnet run --project src/Bootstrapper/Dokoon.Api
-```
-
-تنظیمات در شروع اعتبارسنجی می‌شوند؛ اگر چیزی کم یا نامعتبر باشد اپ **بالا نمی‌آید** (fail-closed).
-</details>
-
-## 🧭 معماری
+## Architecture
 
 ```mermaid
 flowchart LR
-    C([اپ مشتری / رستوران / پیک / ادمین]) -->|HTTPS| E
-
-    subgraph Module [هر ماژول]
+    C([Customer / restaurant / courier / fleet / admin]) -->|HTTPS| E
+    subgraph Module [Every module]
         direction LR
-        E[Endpoint<br/><i>لاغر</i>] -->|ISender.Send| P
+        E[Thin endpoint] -->|ISender.Send| P
         subgraph P [Mediator pipeline]
             direction LR
             L[Logging] --> V[Validation] --> T[Transaction] --> H[Handler]
         end
-        H --> D[(Domain<br/>aggregate · invariant · event)]
-        H --> I[Infrastructure<br/>EF Core · Redis · Providers]
+        H --> D[Domain]
+        H --> I[Infrastructure]
     end
-
-    I --> PG[(PostgreSQL<br/>schema per module)]
+    I --> PG[(PostgreSQL<br/>one schema per module)]
     I --> R[(Redis)]
-    I -.Outbox.-> OM[ماژول‌های دیگر<br/>via Contracts]
+    I -.Outbox.-> OM[Other modules<br/>via Contracts]
 ```
 
-<table>
-<tr><th>اصل</th><th>معنی</th><th>چه کسی اجبار می‌کند</th></tr>
-<tr><td>🪶 <b>Endpoint لاغر</b></td><td>bind کردن DTO ← یک command/query ← نگاشت <code>Result</code> به HTTP. بدون منطق، DB یا validator.</td><td>تست معماری</td></tr>
-<tr><td>📨 <b>CQRS</b></td><td>هر use case = <code>Command/Query</code> + <code>Handler</code> + <code>Validator</code> با کتابخانه‌ی <code>Mediator</code> (MIT؛ MediatR پولی است)</td><td>تست guard-rail</td></tr>
-<tr><td>🧱 <b>مرز ماژول</b></td><td>ارجاع فقط به <code>*.Contracts</code>؛ schema و DbContext جدا؛ بدون FK بین schemaها</td><td>تست معماری</td></tr>
-<tr><td>🧅 <b>لایه‌ها</b></td><td>Domain بدون فریم‌ورک؛ Application بدون Infrastructure/Web</td><td>تست معماری</td></tr>
-<tr><td>🚦 <b>خطا</b></td><td><code>Result&lt;T&gt;</code> نه exception؛ پاسخ: ProblemDetails با <code>code</code>، <code>message</code>، <code>details</code>، <code>traceId</code></td><td>تست HTTP + قرارداد</td></tr>
-</table>
+| Rule | Meaning |
+|---|---|
+| **Thin endpoints** | Bind the DTO, send one command or query, map the `Result` to HTTP. No logic, data access or validation. |
+| **CQRS** | Each use case is a command or query with a handler and a validator, using the MIT-licensed `Mediator` package. |
+| **Module boundaries** | Modules reference only each other's `*.Contracts`. Separate schema and `DbContext`; no foreign keys across schemas. |
+| **Layers** | Domain has no framework dependency; Application does not depend on Infrastructure, Web or EF Core. |
+| **Errors** | Business errors are `Result`/`Error`, returned as ProblemDetails with `code`, `message`, `details` and `traceId`. |
 
-<details>
-<summary><b>چرخه‌ی یک درخواست، قدم به قدم</b></summary>
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant App as کلاینت
-    participant MW as Middlewareها
-    participant EP as Endpoint
-    participant M as Mediator
-    participant H as Handler
-    participant DB as Postgres
-    App->>MW: POST /v1/...
-    MW->>MW: ForwardedHeaders · CorrelationId · SecurityHeaders · RateLimit · Auth
-    MW->>EP: درخواست مجاز
-    EP->>M: Send(command)
-    M->>M: Logging → Validation (422)
-    M->>H: Transaction
-    H->>DB: تغییرات + Outbox (یک تراکنش)
-    H-->>EP: Result<T>
-    EP-->>App: 200 یا ProblemDetails {code, message}
-```
-</details>
-
-## 🗂 ساختار مخزن
+Architecture tests enforce these rules.
 
 ```text
-backend/
-├─ src/
-│  ├─ Bootstrapper/Dokoon.Api/            host، ترتیب امنیتی middlewareها، health
-│  ├─ BuildingBlocks/
-│  │  ├─ Dokoon.SharedKernel/             Entity · AggregateRoot · Result/Error · Money · PhoneNumber
-│  │  ├─ ….Application/                   رفتارهای pipeline · cursor paging
-│  │  ├─ ….Infrastructure/                قراردادهای EF · Outbox/Inbox · Idempotency · UnitOfWork
-│  │  └─ ….Web/                           IModule · نگاشت خطا · امنیت · OpenAPI · لاگ
-│  └─ Modules/<Name>/                     Domain · Application · Infrastructure · Endpoints · Contracts
-├─ tests/                                 واحد · معماری · HTTP · یکپارچه · قرارداد · مخزن
-├─ templates/dokoon-module/               قالب dotnet new برای ماژول جدید
-├─ contracts/contracts.lock               commit قفل‌شده‌ی قراردادهای فرانت
-├─ deploy/                                compose · roleهای DB · Loki · داشبورد Grafana
-├─ perf/k6/                               تست کارایی هر endpoint
-└─ docs/                                  طراحی · تسک‌ها · طرح اجرایی هر Epic
+src/
+  Bootstrapper/Dokoon.Api/   host, middleware order, health checks
+  BuildingBlocks/            shared kernel, pipeline, outbox/inbox, idempotency, web security
+  Modules/<Name>/            Domain · Application · Infrastructure · Endpoints · Contracts
+tests/                       unit · architecture · HTTP · integration · contract · repository
+tools/Dokoon.FieldCrypto/    encrypts and decrypts protected fields outside the database
+templates/dokoon-module/     dotnet new template for a module
+contracts/contracts.lock     pinned frontend contracts
+deploy/                      compose files, database roles, Loki, Grafana
+perf/k6/                     performance scripts
+docs/                        design, tasks, plans, runbooks, contract notes
 ```
 
-<details>
-<summary><b>➕ افزودن ماژول یا use case جدید</b></summary>
+## Modules
+
+| Module | Responsibility |
+|---|---|
+| Identity | OTP and admin sign-in, sessions, admin accounts and roles, audit log |
+| Geo · Content · Media | Cities and maps, app pages and configuration, file uploads |
+| Customers · Catalog | Profiles and addresses; restaurants, menus, search and home |
+| Onboarding | Restaurant, courier and fleet registration, documents and bank accounts |
+| Ordering · Dispatch · Payments | Checkout and order lifecycle; courier offers and delivery; gateways and refunds |
+| Promotions · Reviews · Notifications | Discounts and invites; ratings; SMS and push |
+| Finance · Support | Commission, settlements, payouts and debt; tickets and FAQ |
+
+To add a module:
 
 ```bash
 dotnet new install ./templates/dokoon-module
-dotnet new dokoon-module -n Identity -o src/Modules/Identity
+dotnet new dokoon-module -n Example -o src/Modules/Example
 ```
 
-1. پروژه‌ها را به `Dokoon.slnx` و ماژول را به آرایه‌ی `modules` در `Program.cs` اضافه کنید.
-2. پروژه‌های ماژول را به `tests/Dokoon.ArchitectureTests` ارجاع دهید تا قواعد روی آن هم اجرا شود.
-3. هر use case یک پوشه: `XCommand` · `XCommandHandler` · `XCommandValidator`.
-4. endpoint فقط `sender.Send(...)` و `ToHttpResult(...)`؛ با policy، rate-limit، `Produces` و XML summary صریح.
-5. **اول تست قرمز**، بعد کد؛ اسکریپت k6 در `perf/k6/<module>/<endpoint>.js`.
-</details>
+Add its projects to `Dokoon.slnx`, register the module in `Program.cs`, and reference it from `tests/Dokoon.ArchitectureTests`.
 
-## 🧪 تست‌ها
+## Configuration
 
-| پروژه | پوشش | 🐳 |
-|---|---|:-:|
-| `SharedKernel.Tests` | value objectها، Result | |
-| `BuildingBlocks.Application.Tests` | رفتارهای pipeline، cursor | |
-| `BuildingBlocks.Web.Tests` | نگاشت خطا، ماسک داده‌ی حساس | |
-| `Api.Tests` | HTTP واقعی: امنیت، health، خطا، OpenAPI | |
-| `ArchitectureTests` | مرز ماژول، endpoint لاغر، validator | |
-| `BuildingBlocks.Infrastructure.IntegrationTests` | Postgres واقعی: Outbox، Idempotency، roleها | ✅ |
-| `ContractTests` | پاسخ‌ها در برابر YAMLهای قرارداد | |
-| `RepoTests` | Dockerfile، compose، workflowها | |
+All secrets come from environment variables. `.env.example` lists the names; copy it to `.env`, which is never committed.
+
+| Variables | Notes |
+|---|---|
+| `Database__*`, `Redis__*`, `Storage__*` | Data stores. The app uses a limited database role; migrations use the owner role. |
+| `Identity__*` | SMS provider, OTP and token hash key. |
+| `Admin__BootstrapPhone`, `Admin__BootstrapPassword` | Creates the first admin while no admin exists. It becomes a super admin and can open the panel without `AdminPanel__Assignments`. `Admin__BootstrapName` and `Admin__BootstrapEmail` are optional. |
+| `Onboarding__FieldEncryption__*` | Keys for bank account numbers and national IDs. **Production does not start without them, and losing a key loses the data it protects.** See the [runbook](docs/runbooks/field-encryption.md). |
+| `Payments__*` | Gateway merchant IDs and allowed return URLs. |
+| `Finance__*` | Initial finance values and the two-person payout approval threshold. |
+| `Notifications__*`, `Maps__*` | Push and map providers. |
+
+Until an admin saves other rates in the panel, the restaurant commission is 12% of the items and the courier
+commission is 12% of the delivery fee. A fleet can have its own rate.
+
+### Courier sessions
+
+Browsers send `X-Dokoon-Client: courier-web` and receive HttpOnly cookies. The Android app sends
+`X-Dokoon-Client: courier-android` and receives `accessToken`, `refreshToken` and `expiresInSec` in the body, without
+cookies. It sends the access token as `Authorization: Bearer ...` and renews it with `POST /v1/c/auth/refresh`.
+
+## Tests
 
 ```bash
-dotnet test --solution Dokoon.slnx                     # همه
-dotnet test --project tests/Dokoon.ArchitectureTests   # یکی
+dotnet test --solution Dokoon.slnx                     # everything; integration tests need Docker
+dotnet test --project tests/Dokoon.ArchitectureTests   # one project
+bash scripts/pre-pr.sh                                 # the CI checks, before opening or updating a PR
 ```
 
-> [!TIP]
-> **Definition of Done** هر تسک: تست قبل از کد · تست دامنه + handler + یکپارچه · تست قرارداد · اسکریپت k6 با آستانه‌ی p95 · مستند Scalar کامل · build بدون هشدار · CI سبز.
+Work is test-first. Integration tests use real PostgreSQL through Testcontainers, and contract tests check responses
+against the pinned OpenAPI files. A task is done when its domain, handler, integration and contract tests pass, the
+build has no warnings and CI is green.
 
-## 📜 قرارداد API
+The frontend repository owns the contracts. `contracts/contracts.lock` pins the exact commits; to change a contract,
+change it there and then raise the `ref` here. Backend additions and notes for the frontend are in [`docs/contracts`](docs/contracts).
 
-مخزن فرانت **منبع حقیقت** است. `contracts/contracts.lock` مخزن و commit دقیق را نگه می‌دارد؛ `fetch-contracts.sh` فایل‌های `customer` / `restaurant` / `courier` را می‌گیرد و CI خروجی OpenAPI کد را با **oasdiff** در برابرشان می‌سنجد. تغییر رفتار = PR روی قرارداد در مخزن فرانت + بالا بردن `ref`.
-
-## 🐳 اجرا با Docker
+## Run with Docker
 
 ```bash
-cp .env.example .env
-docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+cp .env.example .env    # replace every CHANGE_ME
+docker compose --env-file .env -f deploy/docker-compose.yml up -d --build --wait
 ```
 
-| سرویس | نقش | پورت میزبان |
+| Service | Role | Host address |
 |---|---|---|
-| `api` | ایمیج chiseled، کاربر غیر root | `127.0.0.1:8080` |
-| `postgis` | PostgreSQL 17 + PostGIS، roleهای مالک و اپ | — |
-| `redis` | کش نشست، backplane | — |
-| `storage` | SeaweedFS (S3-سازگار) | — |
-| `loki` · `grafana` | لاگ و داشبورد | `127.0.0.1:3000` |
+| `api` | Chiseled, non-root image | `127.0.0.1:8080` |
+| `postgis` · `redis` · `storage` | Database, cache, S3-compatible files | not published |
+| `loki` · `grafana` | Logs and dashboards | `127.0.0.1:3000` |
 
 > [!WARNING]
-> migration هنگام بالا آمدن اپ اجرا **نمی‌شود**. مرحله‌ای جداست با role مالک: `docker build --target migrations` و اجرا با `Database__MigrationConnectionString`. خود اپ با role محدود (فقط DML) وصل می‌شود.
+> The app does **not** run migrations at startup. Run them as a separate step with the owner role:
 
-## 🔐 امنیت
-
-- 🔑 هیچ راز در کد، ایمیج یا لاگ — فقط env؛ `.env*` و کلیدها (`*.pem`، `*.key`، `*.pfx`) در هر دو ignore.
-- 🕵️ gitleaks در pre-push و روی کل تاریخچه در CI؛ اسکن پکیج‌های آسیب‌پذیر.
-- 🚪 deny-by-default: هر endpoint بدون `AllowAnonymous` احراز هویت می‌خواهد.
-- 🛡 HTTPS + HSTS · CSP و هدرهای امنیتی · CORS با allow-list · rate-limit سراسری و نام‌دار · CSRF برای کوکی.
-- 🎭 ماسک موبایل و داده‌ی حساس در لاگ؛ `X-Correlation-Id` روی هر درخواست.
-- 🎟 توکن **مات** (نه JWT) برای ابطال فوری نشست‌ها.
-
-## 🔀 Git و CI/CD
-
-```mermaid
-gitGraph
-    commit id: "spec + tasks"
-    branch feature/KAN-17
-    commit id: "B-01 hygiene"
-    branch feature/KAN-18
-    commit id: "B-02 skeleton"
-    commit id: "B-03 … B-10"
-    branch feature/KAN-27-otp
-    commit id: "E1: B-11 OTP"
+```bash
+docker build --target migrations -t dokoon-migrations .
+docker run --rm --network dokoon_default -e Database__MigrationConnectionString dokoon-migrations
 ```
 
-- هر تسک: برانچ `feature/KAN-<n>-<short-name>` در worktree جدا زیر `.worktrees/` + یک PR.
-- Conventional Commits با کلید Jira: `feat(identity): add otp challenge (KAN-27)`.
-- `ci.yml` بهداشت · build · تست · قرارداد · gitleaks · اسکن پکیج · ایمیج — `deploy.yml` staging خودکار، production با تأیید ([runner داخل ایران](docs/ci-self-hosted-runner.md)) — `perf.yml` smoke در PR و اجرای شبانه.
+After the migrations, `bash scripts/seed-dev.sh` loads sample data into a local Development stack.
 
-## 🗺 نقشه‌ی راه
+## Security
 
-| | Epic | وضعیت |
+- Deny by default: every endpoint needs authorization unless it is on the reviewed anonymous list.
+- Opaque tokens, stored as hashes, so sessions can be revoked at once. CSRF protection for cookie sessions.
+- Bank account numbers and national IDs are encrypted with AES-256-GCM.
+- Rate limits, security headers, a CORS allow-list and idempotency keys on sensitive writes.
+- No secrets in code, images or logs. Phone numbers and other sensitive data are masked in logs.
+- CI runs gitleaks and a scan for vulnerable packages.
+
+## Git and CI/CD
+
+- One task = one `feature/KAN-<n>-<short-name>` branch in a worktree under `.worktrees/`, and one PR.
+- Conventional Commits with the Jira key: `feat(identity): add otp challenge (KAN-27)`.
+- `ci.yml` builds, tests and scans. `deploy.yml` deploys staging after a green `main`, and production with manual
+  approval; both need a [self-hosted runner](docs/ci-self-hosted-runner.md). `perf.yml` runs the k6 scripts.
+
+## Status
+
+| Epic | Scope | State |
 |:-:|---|---|
-| ✅ | **E0** پایه (KAN-4 · B-01..B-10) | کامل و تست‌شده — در برانچ‌ها، منتظر مرج به `main` |
-| 🟡 | **E1** هویت و دسترسی (KAN-5 · B-11..B-15) | B-11 (OTP) و B-12 (نشست مات) پیاده‌سازی شد؛ B-13 تا B-15 طبق [طرح اجرایی](docs/superpowers/plans/2026-12-01-e1-identity.md) |
-| ⏳ | E2 جغرافیا/محتوا/رسانه · E3 مشتری | پس از B-13 |
-| ⏳ | E4 کاتالوگ · E5 ثبت‌نام و ناوگان | پس از E2 |
-| ⏳ | E6 سفارش · E7 پیک · E8 پرداخت | |
-| ⏳ | E9 تخفیف/نظر/اعلان · E10 مالی · E11 ادمین · E12 انتشار | |
+| E0–E2 | Foundation, identity, geo, content and media | Implemented |
+| E3–E5 | Customers, catalog, onboarding | Implemented |
+| E6–E8 | Ordering, dispatch, payments | Implemented |
+| E9–E10 | Promotions, reviews, notifications, finance, support | Implemented |
+| E11 | Admin API | Implemented; frontend integration in progress |
+| E12 | Release preparation | Not finished |
 
-<div align="center">
-<sub>کد، کامنت و پیام کامیت انگلیسی · سندها فارسی · ساخته‌شده با TDD</sub>
-</div>
+Not available yet: online payment of a restaurant's debt (`POST /r/debt/payment`) and handing an order from the
+restaurant's courier to a Dokoon courier (`/r/orders/{id}/dokoon-courier`).

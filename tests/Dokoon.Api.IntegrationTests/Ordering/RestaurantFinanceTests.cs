@@ -34,18 +34,28 @@ public sealed class RestaurantFinanceTests(ApiStackFixture fx) : IClassFixture<A
         // The delivery fee (20,000 toman) is outside the restaurant commission since KAN-74.
         var commission = (long)decimal.Floor((gross - 20_000) * 0.12m);
         settlements[0].GetProperty("commissionAmount").GetInt64().ShouldBe(commission);
-        settlements[0].GetProperty("net").GetInt64().ShouldBe(gross - commission - 150_000);
+        settlements[0].GetProperty("net").GetInt64().ShouldBe(gross - commission - 2_400 - 150_000); // 12% courier commission on the 20,000 fee
         var id = settlements[0].GetProperty("id").GetString();
         var path = $"/v1/r/settlements/{id}";
         var detail = await manager.GetFromJsonAsync<JsonElement>(path, ct);
         detail.GetProperty("id").GetString().ShouldBe(id);
         detail.GetProperty("net").GetInt64().ShouldBe(settlements[0].GetProperty("net").GetInt64());
 
+        var debt = await manager.GetFromJsonAsync<JsonElement>("/v1/r/debt", ct);
+        debt.GetProperty("outstanding").GetInt64().ShouldBe(Math.Max(0, -settlements[0].GetProperty("net").GetInt64()));
+        debt.GetProperty("level").GetString().ShouldBe("ok");
+        debt.GetProperty("cashDisabled").GetBoolean().ShouldBeFalse();
+        debt.GetProperty("lastOffsets").GetArrayLength().ShouldBe(0);
+        using var privateDebt = await customer.GetAsync("/v1/r/debt", ct);
+        privateDebt.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
         using var invoice = await manager.GetAsync($"{path}/invoice", ct);
         invoice.StatusCode.ShouldBe(HttpStatusCode.OK);
         invoice.Content.Headers.ContentType?.MediaType.ShouldBe("application/pdf");
+        invoice.Content.Headers.ContentDisposition?.FileName.ShouldBe($"loghmechi-settlement-{id}.pdf");
         var pdf = await invoice.Content.ReadAsStringAsync(ct);
         pdf.ShouldStartWith("%PDF-1.4");
+        pdf.ShouldContain("Loghme Chi courier fees");
         pdf.ShouldContain("Cash received by restaurant: 150,000 toman");
 
         using var forbidden = await customer.GetAsync(path, ct);

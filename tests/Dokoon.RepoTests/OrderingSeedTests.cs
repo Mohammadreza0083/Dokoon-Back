@@ -37,7 +37,8 @@ public sealed class OrderingSeedTests
         var script = RepoFiles.Read("scripts/seed-dev.sh");
         script.ShouldContain("ordering-dev.json");
         script.ShouldContain("ordering.orders");
-        script.ShouldContain("ordering.order_events");
+        // FROM and TO are reserved words in PostgreSQL.
+        script.ShouldContain("ordering.order_events (id, order_id, \"from\", \"to\", actor");
         script.ShouldContain("acceptDeadlineOffsetMinutes");
         script.ShouldContain("ON CONFLICT");
     }

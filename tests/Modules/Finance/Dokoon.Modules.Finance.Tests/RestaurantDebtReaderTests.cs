@@ -45,6 +45,42 @@ public sealed class RestaurantDebtReaderTests
         await orders.Received(1).AggregateDebtAccrualsAsync(restaurant, null, now, finalized, ct);
     }
 
+    [Theory]
+    [InlineData(79, "ok", false)]
+    [InlineData(80, "warn", false)]
+    [InlineData(100, "capped", true)]
+    public async Task Restaurant_reads_its_own_debt_with_the_checkout_cap(long owed, string level, bool disabled)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var manager = Ids.New();
+        var restaurant = Ids.New();
+        var now = new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        var catalog = Substitute.For<IRestaurantCatalog>();
+        catalog.RestaurantOfManagerAsync(manager, ct).Returns(restaurant);
+        var snapshots = Substitute.For<IFrozenStatementStore>();
+        snapshots.ReadDebtSnapshotAsync(restaurant, null, ct).Returns(new DebtSnapshot(new HashSet<Guid>(),
+            [new DebtAccount(restaurant, Ids.New(), "Kitchen", owed, now, null)]));
+        snapshots.ListForRestaurantAsync(restaurant, 25, ct).Returns([]);
+        var orders = Substitute.For<IRestaurantFinanceOrders>();
+        orders.AggregateDebtAccrualsAsync(restaurant, null, now, Arg.Any<IReadOnlySet<Guid>>(), ct).Returns(Array.Empty<FinanceDebtAccrual>());
+        var policy = Substitute.For<IGlobalFinancePolicy>();
+        policy.ReadAsync(ct).Returns(new GlobalFinancePolicy(12, 5_000, 80, null, []));
+        var restaurants = Substitute.For<IRestaurantFinanceScope>();
+        restaurants.DebtCapOverridesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), ct).Returns(new Dictionary<Guid, long> { [restaurant] = 100 });
+        var handler = new GetRestaurantDebtHandler(catalog, restaurants,
+            new RestaurantDebtReader(snapshots, orders, new FakeTimeProvider(now)), snapshots, policy);
+
+        var debt = (await handler.Handle(new GetRestaurantDebtQuery(manager), ct)).Value;
+
+        debt.Outstanding.ShouldBe(owed);
+        debt.Cap.ShouldBe(100);
+        debt.WarnAt.ShouldBe(80);
+        debt.Level.ShouldBe(level);
+        debt.CashDisabled.ShouldBe(disabled);
+        debt.CashDisabledReason.ShouldBe(disabled ? "DEBT_CAP" : null);
+        (await handler.Handle(new GetRestaurantDebtQuery(Ids.New()), ct)).Error.ShouldBe(CommonErrors.Forbidden);
+    }
+
     [Fact]
     public async Task Global_filtered_rows_include_restaurant_totals_but_city_admins_only_read_their_city()
     {

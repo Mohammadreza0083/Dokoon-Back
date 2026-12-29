@@ -30,7 +30,7 @@ internal static class AdminInboxEndpoints
         settings.MapPut("/settings", async (SettingsBody body, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new SaveSettingsCommand(AccessClaims.UserIdOf(user),
                     new(body.Phone, body.RestaurantPriorityPhone, body.WorkingHours, body.ActiveOrderGraceMinutes,
-                        body.Attachments, body.Reasons, body.RestaurantFaq, body.RejectReasons), body.Reason, body.Password), ct))
+                        body.Attachments, body.Reasons, body.RestaurantFaq, body.RejectReasons, body.CourierFaq), body.Reason, body.Password), ct))
                     .ToHttpResult(TypedResults.Ok, AdminValidationStatus))
             .RequireIdempotencyKey();
         var group = v1.MapGroup("/admin/support/tickets")
@@ -56,7 +56,7 @@ internal static class AdminInboxEndpoints
 
     private sealed record SettingsBody(string? Phone, string? RestaurantPriorityPhone, Hours? WorkingHours,
         int ActiveOrderGraceMinutes, FileRules Attachments, Dictionary<string, ReasonDto[]> Reasons,
-        Faq[]? RestaurantFaq, Rejection[]? RejectReasons, string Reason, string Password);
+        Faq[]? RestaurantFaq, Rejection[]? RejectReasons, string Reason, string Password, Faq[]? CourierFaq = null);
     private sealed record Reply(string Text, Guid[]? AttachmentIds);
     private sealed record Note(string Text);
     private sealed record Archive(bool? Archived);

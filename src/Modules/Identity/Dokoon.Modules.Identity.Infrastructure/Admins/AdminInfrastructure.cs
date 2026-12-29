@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Mail;
 using System.Security.Cryptography;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Identity.Application.Abstractions;
@@ -15,7 +16,7 @@ using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Identity.Infrastructure.Admins;
 
-/// <summary>Section "Admin". Both values come only from the environment (Admin__BootstrapPhone, Admin__BootstrapPassword).</summary>
+/// <summary>Section "Admin". The values come only from the environment (Admin__BootstrapPhone, Admin__BootstrapPassword, ...).</summary>
 public sealed class AdminOptions
 {
     public const string Section = "Admin";
@@ -25,6 +26,12 @@ public sealed class AdminOptions
 
     /// <summary>Password of the first admin; must meet <see cref="AdminPasswordPolicy"/>. Never logged.</summary>
     public string? BootstrapPassword { get; set; }
+
+    /// <summary>Optional name of the first admin in the panel.</summary>
+    public string? BootstrapName { get; set; }
+
+    /// <summary>Optional sign-in email of the first admin; the phone always works.</summary>
+    public string? BootstrapEmail { get; set; }
 }
 
 /// <summary>
@@ -210,13 +217,24 @@ public sealed partial class AdminBootstrapper(IServiceScopeFactory scopes, IOpti
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(172834, 1)", ct);
         var admins = scope.ServiceProvider.GetRequiredService<IAdminUserRepository>();
+        var parsedPhone = PhoneNumber.Create(phone);
         if (await admins.AnyAsync(ct))
         {
-            LogBootstrapIgnored(logger);
+            // An installation bootstrapped before the panel had roles: its first admin could not open the panel.
+            if (parsedPhone.IsSuccess && await admins.GetByPhoneAsync(parsedPhone.Value, ct) is { } first
+                && await AssignSuperAsync(scope.ServiceProvider, first, ct))
+            {
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            else
+            {
+                LogBootstrapIgnored(logger);
+            }
+
             return false;
         }
 
-        var parsedPhone = PhoneNumber.Create(phone);
         if (parsedPhone.IsFailure || password is null || password.Length is < AdminPasswordPolicy.MinLength or > AdminPasswordPolicy.MaxLength)
         {
             throw new InvalidOperationException("The admin bootstrap phone or password is invalid.");
@@ -227,12 +245,40 @@ public sealed partial class AdminBootstrapper(IServiceScopeFactory scopes, IOpti
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
         admin.SetPasswordHash(hasher.Hash(password), now);
         admins.Add(admin);
-        scope.ServiceProvider.GetRequiredService<IAuditLog>()
-            .Record(AuditEntry.Record(null, AuditActions.AdminBootstrapped, "admin", admin.Id.ToString(), null, now));
+        await AssignSuperAsync(scope.ServiceProvider, admin, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return true;
     }
+
+    private async Task<bool> AssignSuperAsync(IServiceProvider services, AdminUser admin, CancellationToken ct)
+    {
+        var name = Setting(options.Value.BootstrapName);
+        var email = Setting(options.Value.BootstrapEmail);
+        if (name is { Length: > 60 } || email is not null && (email.Length > 254 || !MailAddress.TryCreate(email, out var address)
+            || !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("The admin bootstrap name or email is invalid.");
+        }
+
+        if (email is not null && await services.GetRequiredService<IAdminUserRepository>().GetByEmailAsync(email, ct) is { } owner
+            && owner.Id != admin.Id)
+        {
+            throw new InvalidOperationException("The admin bootstrap email belongs to another admin.");
+        }
+
+        if (!admin.AssignBootstrapSuper(name, email))
+        {
+            return false;
+        }
+
+        services.GetRequiredService<IAuditLog>()
+            .Record(AuditEntry.Record(null, AuditActions.AdminBootstrapped, "admin", admin.Id.ToString(), null, clock.GetUtcNow()));
+        return true;
+    }
+
+    private static string? Setting(string? value)
+        => string.IsNullOrWhiteSpace(value) || value == "CHANGE_ME" ? null : value.Trim();
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Admin bootstrap settings were ignored because an admin already exists")]
     private static partial void LogBootstrapIgnored(ILogger logger);

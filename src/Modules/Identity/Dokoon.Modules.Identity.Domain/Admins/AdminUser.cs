@@ -153,6 +153,23 @@ public sealed class AdminUser : AggregateRoot<Guid>
         return admin;
     }
 
+    /// <summary>
+    /// Gives the first admin, created from the deployment settings, the super role of the panel. An admin that
+    /// already has a role, or that does not hold every permission, is left alone.
+    /// </summary>
+    public bool AssignBootstrapSuper(string? name, string? email)
+    {
+        if (PanelRole is not null || CreatedBy is not null || AdminPermissions.All.Any(permission => !Has(permission)))
+        {
+            return false;
+        }
+
+        PanelRole = AdminRoles.Super;
+        DisplayName = string.IsNullOrWhiteSpace(name) ? "Super admin" : name.Trim();
+        Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant();
+        return true;
+    }
+
     /// <summary>The hash comes from the password hasher; the plain password never reaches the domain.</summary>
     public void SetPasswordHash(string passwordHash, DateTimeOffset now)
     {

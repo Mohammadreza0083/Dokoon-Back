@@ -104,22 +104,32 @@ internal static class AuthEndpoints
                 => (await sender.Send(RequestCode(body, http), ct)).ToHttpResult(_ => TypedResults.NoContent()))
             .AsOtpRequest("Send a sign-in code to a courier", StatusCodes.Status204NoContent, null);
 
-        g.MapPost("/verify", async (OtpVerifyBody body, ISender sender, CancellationToken ct)
+        g.MapPost("/verify", async (OtpVerifyBody body, [FromHeader(Name = SessionCookie.ClientHeader)] string? client,
+                ISender sender, CancellationToken ct)
                 => (await sender.Send(SignIn(body, ClientApp.Courier), ct))
-                    .ToHttpResult(r => BrowserSession(r.Tokens, TypedResults.Ok(CourierMeResponse.From(r))), UnauthorizedOtp))
+                    .ToHttpResult(r => SessionCookie.IsCourierApp(client)
+                        ? TypedResults.Ok(CourierMeResponse.WithTokens(r))
+                        : BrowserSession(r.Tokens, TypedResults.Ok(CourierMeResponse.From(r))), UnauthorizedOtp))
             .AsOtpVerify(
-                "Sign a courier in with the code; the session goes into HttpOnly cookies",
+                "Sign a courier in with the code; HttpOnly cookies, or tokens in the body for courier-android",
                 typeof(CourierMeResponse), StatusCodes.Status401Unauthorized);
 
-        g.MapPost("/refresh", async (HttpContext http, ISender sender, CancellationToken ct)
-                => (await sender.Send(new RefreshSessionCommand(SessionCookie.ReadRefresh(http.Request) ?? string.Empty, ClientApp.Courier), ct))
-                    .ToHttpResult(r => BrowserSession(r, TypedResults.NoContent()), MissingCookie))
+        g.MapPost("/refresh", async (RefreshBody? body, [FromHeader(Name = SessionCookie.ClientHeader)] string? client,
+                HttpContext http, ISender sender, CancellationToken ct)
+                => (await sender.Send(new RefreshSessionCommand(
+                        (SessionCookie.IsCourierApp(client) ? body?.RefreshToken : SessionCookie.ReadRefresh(http.Request)) ?? string.Empty,
+                        ClientApp.Courier), ct))
+                    .ToHttpResult(r => SessionCookie.IsCourierApp(client)
+                        ? TypedResults.Ok(new CourierRefreshResponse(r.AccessToken, r.RefreshToken, r.ExpiresInSec))
+                        : BrowserSession(r, TypedResults.NoContent()), MissingCookie))
             .AllowAnonymous()
             .RequireRateLimiting(RateLimitPolicies.Auth)
-            .WithSummary("Renew the courier session from the refresh cookie")
+            .WithSummary("Renew the courier session from the refresh cookie, or from the body for courier-android")
             .WithDescription(
                 "Reads the __Host-dokoon_refresh cookie, rotates the pair and issues fresh cookies. "
-                + "Needs an allow-listed Origin and a JSON content type (CSRF). A reused refresh token signs the whole login out.")
+                + "Needs an allow-listed Origin and a JSON content type (CSRF). A reused refresh token signs the whole login out. "
+                + "With X-Dokoon-Client: courier-android the token comes from the body and the new pair is returned in it.")
+            .Produces<CourierRefreshResponse>()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)

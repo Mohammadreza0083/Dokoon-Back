@@ -106,12 +106,27 @@ public sealed record RestaurantAuthResponse(
 /// <param name="Status">ok, wait or bad.</param>
 public sealed record CourierDocResponse(string Type, string Status);
 
-/// <summary>Courier contract: Me. The tokens travel in HttpOnly cookies, never in the body.</summary>
+/// <summary>Courier contract: Me. Browsers get the tokens in HttpOnly cookies only; the Android app gets them in the body.</summary>
 /// <param name="Phone">The verified mobile number.</param>
 /// <param name="Status">Onboarding status: pending, approved or suspended.</param>
 /// <param name="Docs">Documents and their state; empty until onboarding (B-29).</param>
-public sealed record CourierMeResponse(string Phone, string Status, IReadOnlyList<CourierDocResponse> Docs)
+/// <param name="AccessToken">Android app only: opaque bearer token, valid 15 minutes.</param>
+/// <param name="RefreshToken">Android app only: opaque single-use refresh token.</param>
+/// <param name="ExpiresInSec">Android app only: lifetime of the access token in seconds.</param>
+public sealed record CourierMeResponse(string Phone, string Status, IReadOnlyList<CourierDocResponse> Docs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AccessToken = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RefreshToken = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ExpiresInSec = null)
 {
+    /// <summary>Maps a sign-in of the Android app.</summary>
+    public static CourierMeResponse WithTokens(SignedIn signedIn)
+        => From(signedIn) with
+        {
+            AccessToken = signedIn.Tokens.AccessToken,
+            RefreshToken = signedIn.Tokens.RefreshToken,
+            ExpiresInSec = signedIn.Tokens.ExpiresInSec,
+        };
+
     /// <summary>Maps a sign-in.</summary>
     public static CourierMeResponse From(SignedIn signedIn)
     {
@@ -119,6 +134,12 @@ public sealed record CourierMeResponse(string Phone, string Status, IReadOnlyLis
         return new(signedIn.Phone, signedIn.PartnerStatus ?? string.Empty, []);
     }
 }
+
+/// <summary>The rotated pair of the courier Android app.</summary>
+/// <param name="AccessToken">Opaque bearer token, valid 15 minutes.</param>
+/// <param name="RefreshToken">Opaque single-use refresh token.</param>
+/// <param name="ExpiresInSec">Lifetime of the access token in seconds.</param>
+public sealed record CourierRefreshResponse(string AccessToken, string RefreshToken, int ExpiresInSec);
 
 /// <summary>Fleet draft contract: the fleet the manager belongs to.</summary>
 /// <param name="Id">Fleet id.</param>

@@ -97,6 +97,12 @@ public sealed class FinanceModule : IModule
             .Produces<RestaurantReportDto>()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        restaurant.MapGet("/debt", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new GetRestaurantDebtQuery(AccessClaims.UserIdOf(user)), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .WithSummary("Read the restaurant's debt, its cap and whether cash is disabled")
+            .Produces<DebtBalanceDto>();
+
         restaurant.MapGet("/settlements", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ListRestaurantSettlementsQuery(AccessClaims.UserIdOf(user)), ct))
                     .ToHttpResult(TypedResults.Ok))

@@ -43,6 +43,32 @@ public sealed class SupportSettingsTests
     }
 
     [Fact]
+    public async Task Each_partner_app_reads_its_own_questions_and_an_old_panel_does_not_erase_them()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var actor = Ids.New();
+        var store = Substitute.For<ISupportSettings>();
+        var current = SupportOptions.Defaults() with { RestaurantFaq = [new("r?", "r")], CourierFaq = [new("c?", "c")] };
+        store.ReadAsync(ct).Returns(current);
+        var faq = new FaqHandler(store);
+
+        (await faq.Handle(new FaqQuery("RESTAURANT"), ct)).Value.ShouldHaveSingleItem().A.ShouldBe("r");
+        (await faq.Handle(new FaqQuery("COURIER"), ct)).Value.ShouldHaveSingleItem().A.ShouldBe("c");
+        new FaqQueryValidator().Validate(new FaqQuery("CUSTOMER")).IsValid.ShouldBeFalse();
+
+        var scope = Substitute.For<IAdminCityScope>();
+        scope.GetAsync(actor, ct).Returns(new AdminCityScope(null));
+        var risk = Substitute.For<IAdminRiskConfirmation>();
+        risk.VerifyAsync(actor, "test", ct).Returns(Result.Success());
+        var saved = await new SaveSettingsHandler(scope, risk, store)
+            .Handle(new(actor, current with { CourierFaq = null }, "Update the settings", "test"), ct);
+        saved.Value.CourierFaq.ShouldHaveSingleItem().Q.ShouldBe("c?");
+
+        store.ReadAsync(ct).Returns(SupportOptions.Defaults());
+        (await faq.Handle(new FaqQuery("COURIER"), ct)).Value.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task City_assignment_cannot_write_global_support_settings()
     {
         var actor = Ids.New();

@@ -127,10 +127,17 @@ public static class SessionCookie
                 ? string.Equals(client, "fleet-web", StringComparison.Ordinal)
                 : request.Path.StartsWithSegments("/v1/auth") && string.Equals(client, "customer-web", StringComparison.Ordinal);
 
+    /// <summary>
+    /// True for the courier Android app, which keeps its tokens in the Keystore and gets them in the body.
+    /// Every other courier client gets HttpOnly cookies only.
+    /// </summary>
+    public static bool IsCourierApp(string? client) => string.Equals(client, "courier-android", StringComparison.Ordinal);
+
     internal static bool IsCookieRefresh(HttpRequest request)
     {
         var path = request.Path.Value?.TrimEnd('/');
-        return string.Equals(path, "/v1/c/auth/refresh", StringComparison.OrdinalIgnoreCase)
+        return (string.Equals(path, "/v1/c/auth/refresh", StringComparison.OrdinalIgnoreCase)
+                && !IsCourierApp(request.Headers[ClientHeader].ToString()))
             || ((string.Equals(path, "/v1/auth/refresh", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(path, "/v1/r/auth/refresh", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(path, "/v1/f/auth/refresh", StringComparison.OrdinalIgnoreCase))

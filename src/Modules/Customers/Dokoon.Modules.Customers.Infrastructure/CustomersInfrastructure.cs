@@ -175,7 +175,7 @@ public sealed class CustomersOptions
     public string InviteLinkTemplate { get; set; } = "https://loghmechiapp.ir/i/{code}";
 
     /// <summary>The share text; {code} and {link} are replaced. ASCII here; the real text comes from settings.</summary>
-    public string InviteTextTemplate { get; set; } = "Join Dokoon with my code {code}: {link}";
+    public string InviteTextTemplate { get; set; } = "Join Loghme Chi with my code {code}: {link}";
 }
 
 public sealed class OptionsInviteTemplate(CustomersOptions options) : IInviteTemplate

@@ -17,6 +17,7 @@ public static class DokoonOpenApi
     public static IServiceCollection AddDokoonOpenApi(this IServiceCollection services)
         => services.AddOpenApi(Document, options => options.AddDocumentTransformer((document, _, _) =>
         {
+            document.Info.Title = "Loghme Chi API";
             // Matches the contracts: the version lives in the server URL, not in each path.
             document.Servers = [new OpenApiServer { Url = BasePath }];
             var paths = new OpenApiPaths();
