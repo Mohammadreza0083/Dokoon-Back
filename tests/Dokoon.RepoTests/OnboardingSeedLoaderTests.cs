@@ -50,4 +50,20 @@ public sealed class OnboardingSeedLoaderTests
 
         return output.ToString();
     }
+
+    [Theory]
+    [InlineData("onboarding.fleets")]
+    [InlineData("onboarding.couriers")]
+    public void Seeded_partners_get_a_city_because_the_admin_lists_hide_rows_without_one(string table)
+    {
+        var statements = RepoFiles.Read("scripts/seed-dev.sh").Split(';');
+
+        var inserts = statements.Where(sql => sql.Contains($"INSERT INTO {table}", StringComparison.Ordinal)).ToArray();
+        inserts.ShouldNotBeEmpty();
+        inserts.ShouldAllBe(sql => sql.Contains("city_id", StringComparison.Ordinal)
+            && sql.Contains("city_row.id", StringComparison.Ordinal));
+        // Databases seeded before this fix are repaired by running the seed again.
+        statements.ShouldContain(sql => sql.Contains($"UPDATE {table}", StringComparison.Ordinal)
+            && sql.Contains("city_id IS NULL", StringComparison.Ordinal));
+    }
 }
