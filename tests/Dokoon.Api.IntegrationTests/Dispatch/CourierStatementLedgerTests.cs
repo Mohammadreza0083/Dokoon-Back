@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Payments;
@@ -16,7 +17,7 @@ public sealed class CourierStatementLedgerTests(ApiStackFixture fixture) : IClas
 {
     private static readonly DateOnly PeriodStart = new(2026, 12, 12);
     private static readonly DateTimeOffset Completed = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
-    private static readonly DateTimeOffset Frozen = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Frozen = new(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -34,7 +35,7 @@ public sealed class CourierStatementLedgerTests(ApiStackFixture fixture) : IClas
         await ordering.SaveChangesAsync(Ct);
         dispatch.DeliveryJobs.Add(Delivered(order.Id, courier, null, 12_000, 4_000));
         await dispatch.SaveChangesAsync(Ct);
-        var frozen = await ledger.FreezeAsync(new CourierStatementFreeze(courier, false, city, PeriodStart, actor, Frozen, "Closed weekly period"), Ct);
+        var frozen = await ledger.FreezeAsync(new CourierStatementFreeze(courier, false, city, PeriodStart, actor, Frozen, "Closed settlement period"), Ct);
         frozen.IsSuccess.ShouldBeTrue();
 
         var (signedIn, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fixture, Ct, "payments.manage");
@@ -77,7 +78,7 @@ public sealed class CourierStatementLedgerTests(ApiStackFixture fixture) : IClas
             Delivered(outsideOrder.Id, courier, null, 50_000, 0));
         await dispatch.SaveChangesAsync(Ct);
 
-        var request = new CourierStatementFreeze(courier, false, city, PeriodStart, actor, Frozen, "Closed weekly period");
+        var request = new CourierStatementFreeze(courier, false, city, PeriodStart, actor, Frozen, "Closed settlement period");
         await using var competing = fixture.Api.Services.CreateAsyncScope();
         var competitor = competing.ServiceProvider.GetRequiredService<ICourierStatementLedger>();
         var results = await Task.WhenAll(ledger.FreezeAsync(request, Ct), competitor.FreezeAsync(request, Ct));
@@ -113,6 +114,22 @@ public sealed class CourierStatementLedgerTests(ApiStackFixture fixture) : IClas
         late.DeliveryCount.ShouldBe(1);
         (await ledger.FindAsync(own.Id, city, Ct))!.Amount.ShouldBe(8_000);
         (await ledger.FreezeAsync(request, Ct)).Error.Code.ShouldBe("STATEMENT_ALREADY_FROZEN");
+    }
+
+    [Theory]
+    [InlineData("2026-12-13", "2026-12-25T12:00:00Z")] // Not the first day of a period.
+    [InlineData("2026-12-19", "2026-12-28T12:00:00Z")] // A Saturday: the former weekly period.
+    [InlineData("2026-12-12", "2026-12-21T20:29:59Z")] // One second before the period closes in Tehran.
+    public async Task Only_a_closed_period_that_starts_after_day_10_20_or_30_can_be_frozen(string start, string now)
+    {
+        await using var scope = fixture.Api.Services.CreateAsyncScope();
+        var ledger = scope.ServiceProvider.GetRequiredService<ICourierStatementLedger>();
+
+        var result = await ledger.FreezeAsync(new CourierStatementFreeze(Ids.New(), false, Ids.New(),
+            DateOnly.Parse(start, CultureInfo.InvariantCulture), Ids.New(), DateTimeOffset.Parse(now, CultureInfo.InvariantCulture),
+            "Closed settlement period"), Ct);
+
+        result.Error.Code.ShouldBe("STATEMENT_INVALID");
     }
 
     private static Order OrderInCity(string number, Guid city)

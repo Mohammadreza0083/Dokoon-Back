@@ -29,8 +29,8 @@ internal static class CourierFinanceEndpoints
 
         group.MapGet("/settlements", async (ISender sender, CancellationToken ct)
                 => (await sender.Send(new CourierSettlementsQuery(), ct)).ToHttpResult(TypedResults.Ok))
-            .WithSummary("The signed-in courier's latest weekly payouts")
-            .ExemptFromPaging("The latest 52 recorded weekly settlements are returned.")
+            .WithSummary("The signed-in courier's latest payouts, one per settlement period")
+            .ExemptFromPaging("The latest 52 recorded settlements are returned.")
             .Produces<IReadOnlyList<CourierSettlementDto>>();
     }
 }

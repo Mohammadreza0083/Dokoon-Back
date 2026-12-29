@@ -14,6 +14,7 @@ using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Onboarding.Domain;
 using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
+using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.Modules.Payments.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         var data = await new OrderingTestData(fx).CheckoutAsync(ct);
         using var customer = data.Customer;
         using var manager = data.Manager;
-        await CompleteCashOrderAsync(data, ct);
+        await MoveToClosedPeriodAsync(await CompleteCashOrderAsync(data, ct), ct);
         var (signedIn, adminId) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
         using var identity = signedIn;
         using var host = fx.CreatePaymentApi(configureServices: services =>
@@ -60,7 +61,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         restaurant.GetProperty("truncated").GetBoolean().ShouldBeFalse();
 
         var now = DateTime.UtcNow;
-        var from = now.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var from = now.AddDays(-13).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var to = now.AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var report = await admin.GetFromJsonAsync<JsonElement>(
             $"/v1/admin/reports/commission?from={from}&to={to}&restaurantId={data.Restaurant.Id}", ct);
@@ -94,7 +95,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         var data = await new OrderingTestData(fx).CheckoutAsync(ct);
         using var customer = data.Customer;
         using var manager = data.Manager;
-        await CompleteCashOrderAsync(data, ct);
+        await MoveToClosedPeriodAsync(await CompleteCashOrderAsync(data, ct), ct);
         var (signedIn, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
         using var identity = signedIn;
         using var host = fx.CreatePaymentApi(configureServices: services =>
@@ -171,7 +172,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         {
             await using var scope = fx.Api.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<DispatchDbContext>();
-            var statement = CourierSettlement.Freeze(Ids.New(), kind == "fleet", city, DateOnly.FromDateTime(now.UtcDateTime),
+            var statement = CourierSettlement.Freeze(Ids.New(), kind == "fleet", city, SettlementPeriod.At(now),
                 frozenBy, now, "Period approved", [new CourierStatementLine(Ids.New(), 50_000_000, 0)]).Value;
             statement.UsePayoutAccount(await VerifyAccountAsync(kind == "fleet" ? PayoutBeneficiaryKind.Fleet : PayoutBeneficiaryKind.Courier,
                 statement.BeneficiaryId, ct));
@@ -328,7 +329,8 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         var data = await new OrderingTestData(fx).CheckoutAsync(ct);
         using var customer = data.Customer;
         using var manager = data.Manager;
-        await CompleteCashOrderAsync(data, ct, collectFullAmount: true);
+        var delivered = await CompleteCashOrderAsync(data, ct, collectFullAmount: true);
+        await MoveToClosedPeriodAsync(delivered, ct);
 
         var now = fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow();
         var payment = new RestaurantDebtPaid(Ids.New(), now, Ids.New(), data.Restaurant.Id, 10_000, "test");
@@ -372,7 +374,17 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         return account.Id;
     }
 
-    private static async Task CompleteCashOrderAsync(CheckoutFixture data, CancellationToken ct, bool collectFullAmount = false)
+    /// <summary>A restaurant statement only takes orders of closed periods, so the delivery moves to the last one.</summary>
+    private async Task MoveToClosedPeriodAsync(Guid orderId, CancellationToken ct)
+    {
+        var delivered = SettlementPeriod.At(fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow()).From.AddHours(-1);
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        (await db.Orders.Where(order => order.Id == orderId)
+            .ExecuteUpdateAsync(set => set.SetProperty(order => order.DeliveredAt, delivered), ct)).ShouldBe(1);
+    }
+
+    private static async Task<Guid> CompleteCashOrderAsync(CheckoutFixture data, CancellationToken ct, bool collectFullAmount = false)
     {
         await FulfillmentOrderTestData.UseOwnCourierAsync(data.Manager, ct);
         using var placed = await OrderingTestData.PlaceAsync(data.Customer, data.Draft(), ct);
@@ -385,6 +397,7 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
         await FulfillmentOrderTestData.ActionAsync(data.Manager, id, "handover", new { }, ct);
         using var delivered = await FulfillmentOrderTestData.DeliverAsync(data.Manager, id, new { cashCollected }, ct);
         delivered.EnsureSuccessStatusCode();
+        return id;
     }
 
     private sealed class Scope(Guid? cityId) : IAdminCityScope

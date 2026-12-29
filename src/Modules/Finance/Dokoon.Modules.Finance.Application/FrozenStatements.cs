@@ -134,7 +134,7 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
       IQueryHandler<ListFrozenStatementsQuery, Result<FrozenStatementPage>>
 {
     private static readonly Error NoOrders = new("NO_ELIGIBLE_ORDERS",
-        "There are no previously unfinalized eligible orders for this city and restaurant.", ErrorKind.Conflict);
+        "There are no previously unfinalized eligible orders of a closed settlement period for this city and restaurant.", ErrorKind.Conflict);
 
     public async ValueTask<Result<FrozenStatementDto>> Handle(FreezeRestaurantStatementCommand command, CancellationToken cancellationToken)
     {
@@ -154,9 +154,10 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         await store.LockAsync(command.RestaurantId, cancellationToken);
         var usedOrders = await store.FinalizedOrdersAsync(command.RestaurantId, cancellationToken);
         var now = clock.GetUtcNow();
+        var closedUntil = SettlementPeriod.At(now).From;
         var rows = new List<FrozenOrder>();
         string name = "";
-        await foreach (var order in orders.StreamAsync(command.RestaurantId, null, now, includeLines: false, cancellationToken)
+        await foreach (var order in orders.StreamAsync(command.RestaurantId, null, closedUntil, includeLines: false, cancellationToken)
             .WithCancellation(cancellationToken))
         {
             if (order.CityId != command.CityId || order.OrderId == Guid.Empty || usedOrders.Contains(order.OrderId))

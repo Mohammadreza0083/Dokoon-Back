@@ -5,6 +5,7 @@ namespace Dokoon.Modules.Dispatch.Tests;
 public sealed class CourierStatementTests
 {
     private static readonly DateOnly Start = new(2026, 12, 12);
+    private static readonly SettlementPeriod Period = SettlementPeriod.Containing(Start);
     private static readonly DateTimeOffset Now = new(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -13,11 +14,13 @@ public sealed class CourierStatementTests
         var city = Ids.New();
         var fleet = Ids.New();
         var actor = Ids.New();
-        var statement = CourierSettlement.Freeze(fleet, true, city, Start, actor, Now, "Period closed",
+        var statement = CourierSettlement.Freeze(fleet, true, city, Period, actor, Now, "Period closed",
             [new(Ids.New(), 100, 40), new(Ids.New(), 80, 0)]).Value;
 
         statement.Id.ShouldNotBe(Guid.Empty);
         statement.CityId.ShouldBe(city);
+        statement.PeriodStart.ShouldBe(Start);
+        statement.PeriodEnd.ShouldBe(new DateOnly(2026, 12, 21));
         statement.BeneficiaryId.ShouldBe(fleet);
         statement.Earnings.ShouldBe(180L);
         statement.CashCollected.ShouldBe(40L);
@@ -38,7 +41,7 @@ public sealed class CourierStatementTests
         var legacy = CourierSettlement.Pending(Ids.New(), false, Start, 50, "0000");
         legacy.ConfirmPaid(actor, Now, "Attempted confirmation").Error.Code.ShouldBe("STATEMENT_NOT_PAYABLE");
 
-        var statement = CourierSettlement.Freeze(Ids.New(), false, Ids.New(), Start, actor, Now, "Period closed",
+        var statement = CourierSettlement.Freeze(Ids.New(), false, Ids.New(), Period, actor, Now, "Period closed",
             [new(Ids.New(), 40, 50)]).Value;
         statement.ConfirmPaid(actor, Now, "Attempted confirmation").Error.Code.ShouldBe("STATEMENT_NOT_PAYABLE");
         statement.PaidAt.ShouldBeNull();
@@ -53,7 +56,7 @@ public sealed class CourierStatementTests
     public void Payout_threshold_is_inclusive_for_both_beneficiaries(bool fleet, long amount, bool paid)
     {
         var actor = Ids.New();
-        var statement = CourierSettlement.Freeze(Ids.New(), fleet, Ids.New(), Start, actor, Now, "Period closed",
+        var statement = CourierSettlement.Freeze(Ids.New(), fleet, Ids.New(), Period, actor, Now, "Period closed",
             [new(Ids.New(), amount, 0)]).Value;
         statement.ConfirmPaid(actor, Now, "Confirmed bank transfer").IsSuccess.ShouldBeTrue();
         (statement.PaidAt is not null).ShouldBe(paid);
@@ -66,7 +69,7 @@ public sealed class CourierStatementTests
         var first = Ids.New();
         var second = Ids.New();
         var third = Ids.New();
-        var statement = CourierSettlement.Freeze(Ids.New(), fleet, Ids.New(), Start, first, Now,
+        var statement = CourierSettlement.Freeze(Ids.New(), fleet, Ids.New(), Period, first, Now,
             "Period closed", [new(Ids.New(), 50_000_001, 1)]).Value;
         statement.ConfirmPaid(first, Now, "First approval").IsSuccess.ShouldBeTrue();
         statement.ConfirmPaid(first, Now.AddMinutes(1), "Same actor", validFirstApprover: first)

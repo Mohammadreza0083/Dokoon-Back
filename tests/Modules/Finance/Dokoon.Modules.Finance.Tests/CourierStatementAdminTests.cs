@@ -180,4 +180,30 @@ public sealed class CourierStatementAdminTests
         await audit.Received(1).WriteAsync(actor, "settlement.payout.requested", statement.Id.ToString("D"), ct);
         await audit.DidNotReceive().WriteAsync(actor, "settlement.payout.confirmed", statement.Id.ToString("D"), ct);
     }
+
+    [Fact]
+    public async Task A_restaurant_statement_takes_only_orders_of_closed_periods()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (actor, city, restaurant) = (Ids.New(), Ids.New(), Ids.New());
+        var scope = Substitute.For<IAdminCityScope>();
+        scope.GetAsync(actor, ct).Returns(new AdminCityScope(city));
+        var confirmation = Substitute.For<IAdminRiskConfirmation>();
+        confirmation.VerifyAsync(actor, "fixture confirmation", ct).Returns(Result.Success());
+        var store = Substitute.For<IFrozenStatementStore>();
+        store.FinalizedOrdersAsync(restaurant, ct).Returns(new HashSet<Guid>());
+        store.PendingDebtPaymentsAsync(restaurant, city, ct).Returns(Array.Empty<DebtPayment>());
+        var orders = Substitute.For<IRestaurantFinanceOrders>();
+        orders.StreamAsync(default, default, default, default, ct).ReturnsForAnyArgs(AsyncEnumerable.Empty<FinanceOrder>());
+        var handler = new FrozenStatementHandler(scope, confirmation, store, orders, new FakeTimeProvider(Now),
+            Substitute.For<ICourierStatementLedger>(), Substitute.For<ICourierStatementBeneficiaries>(),
+            new PayoutApprovalPolicy(PayoutApproval.DefaultThreshold), Substitute.For<IAdminAuditLog>(), Accounts());
+
+        var result = await handler.Handle(new FreezeRestaurantStatementCommand(actor, restaurant, city,
+            "Freeze approved period", "fixture confirmation"), ct);
+
+        result.Error.Code.ShouldBe("NO_ELIGIBLE_ORDERS");
+        // Now is day 2 of the Persian month Dey, so the last period closed at the midnight that ended Azar.
+        _ = orders.Received(1).StreamAsync(restaurant, null, new DateTimeOffset(2026, 12, 21, 20, 30, 0, TimeSpan.Zero), false, ct);
+    }
 }

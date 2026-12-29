@@ -13,9 +13,6 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
     // List requests are validated at 100 rows; the spreadsheet export reads its whole bounded set at once.
     private const int MaximumPageSize = 1_000;
 
-    private static readonly TimeZoneInfo Tehran = TimeZoneInfo.FindSystemTimeZoneById(
-        OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
-
     private static readonly Error AlreadyFrozen = new("STATEMENT_ALREADY_FROZEN",
         "The eligible deliveries were already frozen or claimed by another statement.", ErrorKind.Conflict);
 
@@ -23,17 +20,16 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
     {
         ArgumentNullException.ThrowIfNull(request);
         var now = request.Now.ToUniversalTime();
-        var localToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Tehran).DateTime);
         if (request.BeneficiaryId == Guid.Empty || request.CityId == Guid.Empty || request.ActorUserId == Guid.Empty
-            || request.PeriodStart.DayOfWeek != DayOfWeek.Saturday || localToday.DayNumber - request.PeriodStart.DayNumber < 7
+            || SettlementPeriod.StartingOn(request.PeriodStart) is not { } period || !period.IsClosedAt(now)
             || string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500)
         {
-            return new Error("STATEMENT_INVALID", "A completed Tehran week, beneficiary, city and reason are required.",
+            return new Error("STATEMENT_INVALID", "A closed settlement period, beneficiary, city and reason are required.",
                 ErrorKind.Validation);
         }
 
-        var from = AtStartOfDay(request.PeriodStart);
-        var through = AtStartOfDay(request.PeriodStart.AddDays(7));
+        var from = period.From;
+        var through = period.Until;
         var candidates = db.DeliveryJobs.AsNoTracking()
             .Where(job => job.Status == JobStatus.Delivered && job.DeliveredAt >= from && job.DeliveredAt < through
                 && job.DeliveredAt <= now && !db.CourierSettlementDeliveries.Any(line => line.DeliveryJobId == job.Id));
@@ -53,7 +49,7 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
             return AlreadyFrozen;
         }
 
-        var frozen = CourierSettlement.Freeze(request.BeneficiaryId, request.IsFleet, request.CityId, request.PeriodStart,
+        var frozen = CourierSettlement.Freeze(request.BeneficiaryId, request.IsFleet, request.CityId, period,
             request.ActorUserId, now, request.Reason.Trim(), lines);
         if (frozen.IsFailure)
         {
@@ -154,13 +150,6 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
     private IQueryable<CourierSettlement> Scoped(Guid? cityId)
         => db.CourierSettlements.Where(row => row.FrozenAt != null && row.CityId != null
             && (cityId == null || row.CityId == cityId));
-
-    private static DateTimeOffset AtStartOfDay(DateOnly date)
-    {
-        var midnight = date.ToDateTime(TimeOnly.MinValue);
-        var boundary = Tehran.IsInvalidTime(midnight) ? midnight.AddHours(1) : midnight;
-        return TimeZoneInfo.ConvertTimeToUtc(boundary, Tehran);
-    }
 
     private static CourierStatementSnapshot ToSnapshot(CourierSettlement row)
         => new(row.Id, row.BeneficiaryId, row.IsFleet, row.CityId!.Value, row.PeriodStart, row.PeriodEnd,
