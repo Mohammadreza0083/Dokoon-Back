@@ -16,6 +16,7 @@ internal sealed record ExtendOrderInput(int AddMinutes);
 internal sealed record RejectOrderInput(string ReasonId);
 internal sealed record ReadyOrderInput(string? Courier);
 internal sealed record DeliverRestaurantOrderInput(long? CashCollected);
+internal sealed record RequestLoghmechiCourierInput(string? QuoteId, bool Acknowledged);
 
 /// <summary>
 /// B-35. The restaurant id always comes from the signed-in manager, never from the client; every
@@ -147,6 +148,42 @@ internal static class RestaurantOrderEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        orders.MapPost("/{id:guid}/loghmechi-courier/quote", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new QuoteLoghmechiCourierQuery(id, AccessClaims.UserIdOf(user)), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .WithSummary("Quote the cost of changing to a Loghmechi courier")
+            .Produces<CourierRescueQuoteDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        orders.MapPost("/{id:guid}/loghmechi-courier", async (Guid id, RequestLoghmechiCourierInput body,
+                    ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new RequestLoghmechiCourierCommand(id, AccessClaims.UserIdOf(user), body.QuoteId, body.Acknowledged), ct))
+                    .ToHttpResult(TypedResults.Ok, new Dictionary<string, int> { ["VALIDATION_FAILED"] = StatusCodes.Status400BadRequest }))
+            .RequireIdempotencyKey()
+            .WithSummary("Confirm a Loghmechi courier rescue")
+            .Produces<RestaurantOrderDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        orders.MapPost("/{id:guid}/ship", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new ShipOwnCourierCommand(id, AccessClaims.UserIdOf(user)), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .RequireIdempotencyKey()
+            .WithSummary("Ship an order with the restaurant's own courier")
+            .Produces<RestaurantOrderDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         orders.MapPost("/{id:guid}/handover", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new HandOverOrderCommand(id, AccessClaims.UserIdOf(user)), ct))

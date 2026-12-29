@@ -18,6 +18,6 @@ public sealed class DefaultEarningPolicy(IGlobalFinancePolicy finance, ICourierD
     public long EarnFor(OrderDispatchInfo order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return order.DeliveryFeeToman;
+        return order.DeliveryFeeToman + order.CourierRescueDiff;
     }
 }

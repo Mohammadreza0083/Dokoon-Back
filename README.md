@@ -198,5 +198,4 @@ After the migrations, `bash scripts/seed-dev.sh` loads sample data into a local 
 | E11 | Admin API | Implemented; frontend integration in progress |
 | E12 | Release preparation | Not finished |
 
-Not available yet: online payment of a restaurant's debt (`POST /r/debt/payment`) and handing an order from the
-restaurant's courier to a Dokoon courier (`/r/orders/{id}/loghmechi-courier`).
+Courier rescue: POST /v1/r/orders/{id}/loghmechi-courier/quote and POST /v1/r/orders/{id}/loghmechi-courier. Not available yet: online payment of a restaurant's debt (POST /r/debt/payment).

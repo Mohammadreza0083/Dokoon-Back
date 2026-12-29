@@ -45,9 +45,11 @@
 
 بعد از انتشار، همهٔ کاربرها یک بار باید دوباره وارد شوند، چون نام کوکی نشست عوض شده است. مقدارهای ذخیره‌شده در دیتابیس با migration تبدیل می‌شوند.
 
-مسیر پیک کمکی هم وقتی ساخته شود `/r/orders/{id}/loghmechi-courier` و اکشن آن `request_loghmechi_courier` است.
+مسیر پیک کمکی هم `/r/orders/{id}/loghmechi-courier` و اکشن آن `request_loghmechi_courier` است.
 
 ## هنوز ساخته نشده
 
 - `POST /r/debt/payment`
-- `POST /r/orders/{id}/loghmechi-courier/quote` و `POST /r/orders/{id}/loghmechi-courier`
+## درخواست پیک کمکی لقمه‌چی
+
+مسیرهای POST /v1/r/orders/{id}/loghmechi-courier/quote و POST /v1/r/orders/{id}/loghmechi-courier برای پیک کمکی هستند. quote پنج دقیقه معتبر است؛ تأیید با quoteId و acknowledged=true و هدر Idempotency-Key انجام می‌شود. مبلغ مشتری تغییر نمی‌کند.

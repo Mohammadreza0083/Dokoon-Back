@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Ordering.Infrastructure;
 
-public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalog catalog) : IRestaurantOrderStore
+public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalog catalog) : IRestaurantOrderStore, ICourierRescueOrderStore
 {
     private static readonly OrderStatus[] ReadyOrWay = [OrderStatus.Ready, OrderStatus.OnTheWay];
     private static readonly OrderStatus[] History =
@@ -183,8 +183,18 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return CommonErrors.Forbidden;
         }
 
-        var order = await RestaurantOrders(restaurantId).SingleOrDefaultAsync(value => value.Id == orderId, ct);
+        var order = await LockOwnedAsync(orderId, restaurantId, ct);
         return order is null ? CommonErrors.NotFound : order;
+    }
+
+    public async Task<Order?> LockOwnedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
+    {
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM ordering.orders
+            WHERE id = {orderId} AND restaurant_id = {restaurantId}
+            FOR UPDATE
+            """).ToArrayAsync(ct);
+        return ids.Length == 0 ? null : await RestaurantOrders(restaurantId).AsSplitQuery().SingleOrDefaultAsync(order => order.Id == orderId, ct);
     }
 
     /// <summary>A suspended or deleted restaurant can no longer act, whatever the orders say.</summary>

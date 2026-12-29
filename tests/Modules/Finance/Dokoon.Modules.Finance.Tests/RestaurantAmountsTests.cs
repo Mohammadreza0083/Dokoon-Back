@@ -38,4 +38,15 @@ public sealed class RestaurantAmountsTests
         result.Net.ShouldBe(-65000);
         result.CashReceivedByRestaurant.ShouldBe(550000);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rescue_difference_reduces_restaurant_net_without_changing_customer_total_or_commission(bool cash)
+    {
+        var result = RestaurantAmounts.Calculate(500000, 50000, 550000, 12m, cash, 0, true, 10m, 20000);
+        result.CustomerPays.ShouldBe(550000);
+        result.Commission.ShouldBe(60000);
+        result.CourierRescueDiff.ShouldBe(20000);
+        result.Net.ShouldBe(420000);
+    }
 }

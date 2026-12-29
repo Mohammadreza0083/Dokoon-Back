@@ -12,3 +12,5 @@ public sealed record OrderStatusChanged(Guid EventId, DateTimeOffset OccurredAt,
 
 public sealed record OrderCanceled(Guid EventId, DateTimeOffset OccurredAt, Guid OrderId, Guid RestaurantId, Guid CustomerUserId, string By, string ReasonId) : IDomainEvent;
 public sealed record OrderExpired(Guid EventId, DateTimeOffset OccurredAt, Guid OrderId, Guid RestaurantId, Guid CustomerUserId) : IDomainEvent;
+
+public sealed record OrderCourierRequested(Guid EventId, DateTimeOffset OccurredAt, Guid OrderId, Guid RestaurantId, Guid CustomerUserId) : IDomainEvent;

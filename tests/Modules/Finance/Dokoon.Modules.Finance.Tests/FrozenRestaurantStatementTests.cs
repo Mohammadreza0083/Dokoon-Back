@@ -72,4 +72,12 @@ public sealed class FrozenRestaurantStatementTests
         statement.PayoutReason.ShouldBe("Second approval");
         statement.PaidAt.ShouldBe(FrozenAt.AddMinutes(2));
     }
+    [Fact]
+    public void Frozen_rescue_difference_is_deducted_once()
+    {
+        var statement = FrozenRestaurantStatement.Freeze(Ids.New(), Ids.New(), "Restaurant", Ids.New(), FrozenAt,
+            "Period approved", [new FrozenOrder(Ids.New(), 550000, 60000, 550000, 0, 50000, 0, 12m, 0, 20000)], 4000);
+        statement.CourierRescueDiff.ShouldBe(20000);
+        statement.Net.ShouldBe(416000);
+    }
 }

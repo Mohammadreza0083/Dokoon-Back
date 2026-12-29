@@ -7,10 +7,16 @@ namespace Dokoon.Modules.Notifications.Infrastructure;
 
 public sealed class OrderNotificationConsumers(NotificationConsumption notifications) :
     IIntegrationEventConsumer<OrderPlaced>,
+    IIntegrationEventConsumer<OrderCourierRequested>,
     IIntegrationEventConsumer<OrderStatusChanged>,
     IIntegrationEventConsumer<OrderCanceled>,
     IIntegrationEventConsumer<OrderExpired>
 {
+    public Task HandleAsync(OrderCourierRequested message, CancellationToken ct)
+        => notifications.ForOrderAsync(message.EventId, message.OrderId, nameof(OrderNotificationConsumers),
+            order => notifications.CreateForOrderAsync(order, message.EventId, NotificationKinds.OrderCourierChanged,
+                NotificationAudience.Customer, ct), ct);
+
     public Task HandleAsync(OrderPlaced message, CancellationToken ct)
         => notifications.ForOrderAsync(message.EventId, message.OrderId, nameof(OrderNotificationConsumers),
             order => notifications.CreateForOrderAsync(order, message.EventId, NotificationKinds.RestaurantNewOrder,

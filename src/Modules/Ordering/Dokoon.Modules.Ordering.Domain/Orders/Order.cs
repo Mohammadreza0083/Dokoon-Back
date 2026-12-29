@@ -69,6 +69,55 @@ public sealed class Order : AggregateRoot<Guid>
 
     public string Fulfillment { get; private set; } = Delivery;
     public string? CourierMode { get; private set; }
+    public long CourierRescueDiff { get; private set; }
+    public DateTimeOffset? CourierChangedAt { get; private set; }
+    public Guid? CourierRescueQuoteId { get; private set; }
+    public const string CourierRescueReason = "RESTAURANT_COURIER_UNAVAILABLE";
+
+    public bool CanRequestLoghmechiCourier()
+        => Fulfillment == Delivery && CourierMode == CourierOwn
+            && Status is OrderStatus.Accepted or OrderStatus.Preparing or OrderStatus.Ready;
+
+    public bool CanShipOwnCourier()
+        => Fulfillment == Delivery && CourierMode == CourierOwn
+            && Status is OrderStatus.Preparing or OrderStatus.Ready;
+
+    public Result RequestLoghmechiCourier(long difference, DateTimeOffset now, Guid? quoteId = null, string? termsVersion = null)
+    {
+        if (!CanRequestLoghmechiCourier())
+        {
+            return OrderingErrors.InvalidTransition;
+        }
+
+        if (difference < 0)
+        {
+            return CommonErrors.BadRequest;
+        }
+
+        CourierMode = CourierLoghmechi;
+        CourierRescueDiff = difference;
+        CourierChangedAt = now;
+        CourierRescueQuoteId = quoteId;
+        Record(Status, Status, ActorRestaurant, now,
+            JsonSerializer.Serialize(new { from = "RESTAURANT", to = "LOGHMECHI", reason = CourierRescueReason, difference, quoteId, termsVersion }));
+        Raise(new OrderCourierRequested(Ids.New(), now, Id, RestaurantId, CustomerUserId));
+        return Result.Success();
+    }
+
+    public Result ShipOwnCourier(DateTimeOffset now)
+    {
+        if (!CanShipOwnCourier())
+        {
+            return OrderingErrors.InvalidTransition;
+        }
+
+        Record(Status, OrderStatus.OnTheWay, ActorRestaurant, now);
+        Status = OrderStatus.OnTheWay;
+        HandedOverAt = now;
+        Step = 3;
+        RaiseStatus(now);
+        return Result.Success();
+    }
 
     /// <summary>Who keeps the delivery fee (E10): the restaurant for its own courier, Dokoon for its courier, nobody for pickup.</summary>
     public string? DeliveryFeeTo => Fulfillment == Pickup
@@ -350,6 +399,7 @@ public sealed class Order : AggregateRoot<Guid>
 
         var fee = DeliveryFee;
         DeliveryFee = 0;
+        CourierRescueDiff = 0;
         Fulfillment = Pickup;
         CourierMode = null;
         if (PayMethod == Cash)

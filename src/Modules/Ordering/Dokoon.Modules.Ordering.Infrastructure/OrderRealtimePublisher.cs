@@ -20,6 +20,7 @@ namespace Dokoon.Modules.Ordering.Infrastructure;
 /// </summary>
 public sealed partial class OrderRealtimePublisher(OrderingDbContext db, IRealtimeBus bus, ILogger<OrderRealtimePublisher> logger) :
     IIntegrationEventConsumer<OrderPlaced>,
+    IIntegrationEventConsumer<OrderCourierRequested>,
     IIntegrationEventConsumer<OrderStatusChanged>,
     IIntegrationEventConsumer<OrderCanceled>,
     IIntegrationEventConsumer<OrderExpired>
@@ -28,6 +29,9 @@ public sealed partial class OrderRealtimePublisher(OrderingDbContext db, IRealti
 
     public Task HandleAsync(OrderPlaced integrationEvent, CancellationToken ct)
         => PublishAsync(integrationEvent.OrderId, "order.created", order => order.ToDto(), ct);
+
+    public Task HandleAsync(OrderCourierRequested integrationEvent, CancellationToken ct)
+        => PublishAsync(integrationEvent.OrderId, "order.updated", order => order.ToDto(), ct, "order.updated");
 
     public Task HandleAsync(OrderStatusChanged integrationEvent, CancellationToken ct)
         => PublishAsync(integrationEvent.OrderId, "order.updated", order => order.ToDto(), ct);
@@ -56,7 +60,7 @@ public sealed partial class OrderRealtimePublisher(OrderingDbContext db, IRealti
             new RealtimeEvent(eventName, JsonSerializer.SerializeToElement(data, Web)), ct);
 
     private async Task PublishAsync(Guid orderId, string restaurantEvent, Func<DomainOrder, object> restaurantData,
-        CancellationToken ct)
+        CancellationToken ct, string customerEvent = "status")
     {
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(value => value.Id == orderId, ct);
         if (order is null)
@@ -71,7 +75,7 @@ public sealed partial class OrderRealtimePublisher(OrderingDbContext db, IRealti
                 await PublishRestaurantAsync(order.RestaurantId, restaurantEvent, restaurantData(order), ct);
             }
 
-            await bus.PublishAsync(RealtimeChannels.Order(order.Id), new RealtimeEvent("status",
+            await bus.PublishAsync(RealtimeChannels.Order(order.Id), new RealtimeEvent(customerEvent,
                 JsonSerializer.SerializeToElement(new
                 {
                     status = order.Status.ToContract(),

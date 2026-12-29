@@ -35,8 +35,10 @@ public sealed record RestaurantCheckoutSnapshot(Guid Id, Guid CityId, GeoPoint L
 
     /// <summary>Applies the distance tiers to the fee. They cover the Dokoon courier only; without tiers the restaurant fee stays.</summary>
     public RestaurantCheckoutSnapshot DeliveringTo(GeoPoint destination)
-        => CourierForDelivery == "loghmechi" && CourierFeeTier.FeeAt(CourierFeeTiers, Location.DistanceKmTo(destination)) is { } fee
-            ? this with { DeliveryFee = fee } : this;
+        => CourierForDelivery == "loghmechi" ? this with { DeliveryFee = LoghmechiFeeAt(destination) } : this;
+
+    public long LoghmechiFeeAt(GeoPoint destination, GeoPoint? origin = null)
+        => CourierFeeTier.FeeAt(CourierFeeTiers, (origin ?? Location).DistanceKmTo(destination)) ?? DeliveryFee;
 }
 
 public sealed record FoodCheckoutSnapshot(Guid Id, Guid RestaurantId, string Name, long BasePrice, long Price, bool Available,

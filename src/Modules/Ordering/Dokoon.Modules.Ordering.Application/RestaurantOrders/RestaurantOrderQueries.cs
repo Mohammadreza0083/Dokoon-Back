@@ -9,6 +9,13 @@ using Mediator;
 
 namespace Dokoon.Modules.Ordering.Application.RestaurantOrders;
 
+public sealed record CourierRescueAdjustmentDto(string Kind, string Label, long Amount, string Payer, DateTimeOffset At)
+{
+    public string Type => Kind;
+}
+
+public sealed record RestaurantRecipientDto(string Name, string Phone, bool PhoneFull, string? Address);
+
 public sealed record RestaurantOrderItemDto(int Qty, string Name, string OptionsText, long Price);
 
 /// <summary>The restaurant contract's Order: no customer address, only the area and a masked phone.</summary>
@@ -33,6 +40,12 @@ public sealed record RestaurantOrderDto
     public string? FulfillmentType => Fulfillment?.ToUpperInvariant();
     public string? DeliveryProvider => OrderFulfillmentText.Provider(CourierMode);
     public RestaurantOrderCourierDto? Courier { get; init; }
+    public ProviderChangeDto? ProviderChange { get; init; }
+    public IReadOnlyList<CourierRescueAdjustmentDto> Adjustments { get; init; } = [];
+    public IReadOnlyList<string> AllowedActions { get; init; } = [];
+    public RestaurantRecipientDto Recipient { get; init; } = new("", "", false, null);
+    public long DeliveryFee { get; init; }
+    public long GrossTotal { get; init; }
 }
 
 /// <summary>The restaurant contract types nextCursor as a plain string, so it is omitted at the end.</summary>
@@ -103,6 +116,67 @@ public static class RestaurantOrderText
 
 public static class RestaurantOrderMapping
 {
+    private static bool CanSeeFullRecipient(Order order)
+        => order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierOwn
+            && order.Status is OrderStatus.Accepted or OrderStatus.Preparing or OrderStatus.Ready or OrderStatus.OnTheWay;
+
+    private static List<string> AllowedActions(Order order)
+    {
+        var actions = new List<string>();
+        if (order.Status == OrderStatus.Placed)
+        {
+            actions.AddRange(["accept", "reject"]);
+        }
+
+        if (order.Status == OrderStatus.Preparing)
+        {
+            actions.AddRange(["extend", "reject"]);
+            if (order.CourierMode != Order.CourierOwn)
+            {
+                actions.Add("ready");
+            }
+        }
+
+        if (order.CanShipOwnCourier())
+        {
+            actions.Add("ship");
+        }
+
+        if (order.Status == OrderStatus.Ready)
+        {
+            if (order.Fulfillment == Order.Pickup)
+            {
+                actions.Add("deliver");
+            }
+            else if (order.CourierMode == Order.CourierLoghmechi && order.CourierUserId is not null)
+            {
+                actions.Add("handover");
+            }
+        }
+
+        if (order.Status == OrderStatus.OnTheWay && order.CourierMode == Order.CourierOwn)
+        {
+            actions.Add("deliver");
+        }
+
+        if (!order.Status.IsTerminal() && order.CourierUserId is not null && order.CourierMode == Order.CourierLoghmechi)
+        {
+            actions.Add("call_courier");
+        }
+
+        if (CanSeeFullRecipient(order))
+        {
+            actions.Add("call_customer");
+        }
+
+        if (order.CanRequestLoghmechiCourier())
+        {
+            actions.Add("request_loghmechi_courier");
+        }
+
+        return actions;
+    }
+
     public static RestaurantOrderDto ToDto(this Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
@@ -125,6 +199,17 @@ public static class RestaurantOrderMapping
             RejectReason = order.RejectReasonLabel,
             Fulfillment = order.Fulfillment,
             CourierMode = order.CourierMode,
+            ProviderChange = ProviderChangeDto.FromOrder(order),
+            Adjustments = order.Status == OrderStatus.Delivered && order.CourierRescueDiff > 0 && order.CourierChangedAt is { } changedAt
+                ? [new CourierRescueAdjustmentDto("COURIER_RESCUE_DIFF", "Courier rescue difference", -order.CourierRescueDiff, "RESTAURANT", changedAt)] : [],
+            AllowedActions = AllowedActions(order),
+            DeliveryFee = order.DeliveryFee,
+            GrossTotal = order.ItemsTotal + order.DeliveryFee,
+            Recipient = new RestaurantRecipientDto(order.RecipientName,
+                CanSeeFullRecipient(order) ? order.RecipientPhone : RestaurantOrderText.MaskPhone(order.RecipientPhone),
+                CanSeeFullRecipient(order),
+                order.Fulfillment == Order.Pickup ? null : CanSeeFullRecipient(order)
+                    ? order.Address?.FullText : RestaurantOrderText.Area(order.Address?.FullText ?? string.Empty)),
             Courier = order.CourierMode == Order.CourierOwn
                 ? new RestaurantOrderCourierDto(null, Order.CourierOwn, false)
                 : order.CourierUserId is null
