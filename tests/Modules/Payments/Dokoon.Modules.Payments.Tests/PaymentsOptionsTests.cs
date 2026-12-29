@@ -59,6 +59,21 @@ public sealed class PaymentsOptionsTests
         ProductionValidator().Validate(null, options).Succeeded.ShouldBe(valid);
     }
 
+    [Fact]
+    public void The_empty_values_compose_passes_for_unset_settings_keep_a_cash_only_host_valid()
+    {
+        var options = new PaymentsOptions
+        {
+            CallbackBaseUrl = "",
+            ReturnUrl = "",
+            DebtWebReturnUrl = "",
+            DebtAndroidReturnUrl = "",
+            AllowedReturnUrls = ["", "", ""],
+        };
+
+        ProductionValidator().Validate(null, options).Succeeded.ShouldBeTrue();
+    }
+
     private static PaymentsOptions ValidOptions() => new()
     {
         CallbackBaseUrl = "https://api.example.test",

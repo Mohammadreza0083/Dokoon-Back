@@ -42,6 +42,21 @@ services:
       Notifications__Sms__Templates__order_canceled_by_restaurant: ${Notifications__Sms__Templates__order_canceled_by_restaurant:-}
       Notifications__Sms__Templates__order_expired: ${Notifications__Sms__Templates__order_expired:-}
       Notifications__Sms__Templates__payment_refunded: ${Notifications__Sms__Templates__payment_refunded:-}
+      # Empty values keep the feature off: no online payment, no push.
+      Notifications__Fcm__ProjectId: ${Notifications__Fcm__ProjectId:-}
+      Notifications__Fcm__ServiceAccountJson: ${Notifications__Fcm__ServiceAccountJson:-}
+      Notifications__WebPush__Subject: ${Notifications__WebPush__Subject:-}
+      Notifications__WebPush__PublicKey: ${Notifications__WebPush__PublicKey:-}
+      Notifications__WebPush__PrivateKey: ${Notifications__WebPush__PrivateKey:-}
+      Payments__CallbackBaseUrl: ${Payments__CallbackBaseUrl:-}
+      Payments__ReturnUrl: ${Payments__ReturnUrl:-}
+      Payments__DebtWebReturnUrl: ${Payments__DebtWebReturnUrl:-}
+      Payments__DebtAndroidReturnUrl: ${Payments__DebtAndroidReturnUrl:-}
+      Payments__AllowedReturnUrls__0: ${Payments__AllowedReturnUrls__0:-}
+      Payments__AllowedReturnUrls__1: ${Payments__AllowedReturnUrls__1:-}
+      Payments__AllowedReturnUrls__2: ${Payments__AllowedReturnUrls__2:-}
+      Payments__Gateways__Zibal__Merchant: ${Payments__Gateways__Zibal__Merchant:-}
+      Payments__Gateways__Zarinpal__MerchantId: ${Payments__Gateways__Zarinpal__MerchantId:-}
       DataProtection__KeyRingPath: /var/lib/dokoon/keys
       Customers__PushTokenHashKey: ${Customers__PushTokenHashKey:-}
       Identity__TokenHashKey: ${Identity__TokenHashKey:?}

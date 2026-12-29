@@ -95,6 +95,29 @@ public sealed class DockerTests
         RepoFiles.Read("scripts/ci-env.sh").ShouldContain($@"v[""{key}""] = """"");
     }
 
+    [Theory]
+    [InlineData("Payments__CallbackBaseUrl")]
+    [InlineData("Payments__ReturnUrl")]
+    [InlineData("Payments__DebtWebReturnUrl")]
+    [InlineData("Payments__DebtAndroidReturnUrl")]
+    [InlineData("Payments__AllowedReturnUrls__0")]
+    [InlineData("Payments__AllowedReturnUrls__1")]
+    [InlineData("Payments__AllowedReturnUrls__2")]
+    [InlineData("Payments__Gateways__Zibal__Merchant")]
+    [InlineData("Payments__Gateways__Zarinpal__MerchantId")]
+    [InlineData("Notifications__Fcm__ProjectId")]
+    [InlineData("Notifications__Fcm__ServiceAccountJson")]
+    [InlineData("Notifications__WebPush__Subject")]
+    [InlineData("Notifications__WebPush__PublicKey")]
+    [InlineData("Notifications__WebPush__PrivateKey")]
+    public void Payment_and_push_settings_reach_the_api_and_stay_optional(string key)
+    {
+        RepoFiles.Read(".env.example").ShouldMatch($@"(?m)^(# )?{Regex.Escape(key)}=");
+        var environment = (YamlMappingNode)Services["api"]["environment"];
+        environment.Children.TryGetValue(key, out var value).ShouldBeTrue($"{key} never reaches the api container");
+        value!.ToString().ShouldBe($"${{{key}:-}}");
+    }
+
     [Fact]
     public void The_image_build_runs_the_media_self_test_inside_the_runtime_image()
     {
