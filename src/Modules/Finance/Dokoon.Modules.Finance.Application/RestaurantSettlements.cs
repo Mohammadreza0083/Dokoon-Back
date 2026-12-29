@@ -10,7 +10,7 @@ using Mediator;
 namespace Dokoon.Modules.Finance.Application;
 
 public sealed record RestaurantSettlementDto(string Id, string Title, string Status, long OnlineSales, long CashSales,
-    decimal CommissionPercent, long CommissionAmount, long GrossTotal, long DokoonCourierFees,
+    decimal CommissionPercent, long CommissionAmount, long GrossTotal, long LoghmechiCourierFees,
     long CashReceivedByRestaurant, long Adjustments, long DebtCarriedIn, long DebtCarriedOut, long Net, string NetKind,
     long NetPayable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShebaMasked,
@@ -166,7 +166,7 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
 
             hasOrders = true;
             var amounts = RestaurantAmounts.Calculate(order.ItemsTotal, order.DeliveryFee, order.CustomerPays,
-                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.DokoonCourier, order.CourierCommissionRate);
+                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.LoghmechiCourier, order.CourierCommissionRate);
             if (order.IsCash)
             {
                 cash += amounts.CustomerPays;
@@ -179,7 +179,7 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
             commission += amounts.Commission;
             gross += amounts.GrossTotal;
             weightedRate += amounts.GrossTotal * order.CommissionRate;
-            courierFees += amounts.DokoonCourierFee;
+            courierFees += amounts.LoghmechiCourierFee;
             courierCommission += amounts.CourierCommission;
             cashHeld += amounts.CashReceivedByRestaurant;
         }

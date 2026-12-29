@@ -41,7 +41,7 @@ public sealed class CheckoutQuoteTests(ApiStackFixture fx) : IClassFixture<ApiSt
     {
         var fixture = await _data.CheckoutAsync(Ct);
         await _data.Catalog.UpdateAsync(fixture.Restaurant.Id, restaurant =>
-            restaurant.UpdateSettings(true, true, 30, 45, "own", fallbackToDokoon: true,
+            restaurant.UpdateSettings(true, true, 30, 45, "own", fallbackToLoghmechi: true,
                 ownCourierFee: 11_000, ownCourierRadiusKm: 6).IsSuccess.ShouldBeTrue(), Ct);
         using var initial = await fixture.Customer.PostAsJsonAsync(OrderingTestData.QuotePath, fixture.Draft(fulfillmentType: "DELIVERY"), Ct);
         initial.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -63,7 +63,7 @@ public sealed class CheckoutQuoteTests(ApiStackFixture fx) : IClassFixture<ApiSt
         var problem = await OrderingTestData.JsonAsync(obsolete, Ct);
         problem.GetProperty("code").GetString().ShouldBe("FULFILLMENT_CHANGED");
         var replacement = problem.GetProperty("details").GetProperty("quote");
-        replacement.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        replacement.GetProperty("deliveryProvider").GetString().ShouldBe("LOGHMECHI");
         replacement.GetProperty("deliveryFee").GetInt64().ShouldBe(20_000);
         var replacementId = replacement.GetProperty("quoteId").GetString();
         replacementId.ShouldNotBe(originalId);
@@ -71,7 +71,7 @@ public sealed class CheckoutQuoteTests(ApiStackFixture fx) : IClassFixture<ApiSt
         using var placed = await PlaceAsync(fixture, replacementId);
         placed.StatusCode.ShouldBe(HttpStatusCode.Created);
         var order = (await OrderingTestData.JsonAsync(placed, Ct)).GetProperty("order");
-        order.GetProperty("deliveryProvider").GetString().ShouldBe("DOKOON");
+        order.GetProperty("deliveryProvider").GetString().ShouldBe("LOGHMECHI");
         order.GetProperty("totals").GetProperty("fee").GetInt64().ShouldBe(20_000);
     }
 

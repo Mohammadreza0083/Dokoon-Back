@@ -3,7 +3,7 @@ using Dokoon.Api.Tests.Infrastructure;
 namespace Dokoon.Api.Tests.Security;
 
 /// <summary>
-/// B-59 (KAN-75): the site and the courier PWA send X-Dokoon-Client on every call and X-CSRF-Token on
+/// B-59 (KAN-75): the site and the courier PWA send X-Loghmechi-Client on every call and X-CSRF-Token on
 /// writes, from another origin with credentials, so the preflight must allow both headers.
 /// </summary>
 public sealed class SiteCorsTests(DokoonApiFactory f) : IClassFixture<DokoonApiFactory>
@@ -22,12 +22,12 @@ public sealed class SiteCorsTests(DokoonApiFactory f) : IClassFixture<DokoonApiF
     [InlineData("https://courier.loghmechiapp.ir")]
     public async Task The_preflight_allows_the_client_and_csrf_headers_with_credentials(string origin)
     {
-        var res = await Preflight(origin, "content-type,x-dokoon-client,x-csrf-token");
+        var res = await Preflight(origin, "content-type,x-loghmechi-client,x-csrf-token");
 
         res.Headers.GetValues("Access-Control-Allow-Origin").Single().ShouldBe(origin);
         res.Headers.GetValues("Access-Control-Allow-Credentials").Single().ShouldBe("true");
         var allowed = string.Join(',', res.Headers.GetValues("Access-Control-Allow-Headers")).ToLowerInvariant();
-        allowed.ShouldContain("x-dokoon-client");
+        allowed.ShouldContain("x-loghmechi-client");
         allowed.ShouldContain("x-csrf-token");
     }
 

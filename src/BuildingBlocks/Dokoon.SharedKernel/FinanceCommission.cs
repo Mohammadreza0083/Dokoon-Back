@@ -10,6 +10,6 @@ public static class FinanceCommission
     public static long Restaurant(long items, long fee, decimal restaurantRate, decimal? courierRate)
         => Amount(courierRate is null ? checked(items + fee) : items, restaurantRate);
 
-    public static long OwnCourier(long fee, bool dokoonCourier, decimal? courierRate)
-        => !dokoonCourier && courierRate is { } rate ? Amount(fee, rate) : 0;
+    public static long OwnCourier(long fee, bool loghmechiCourier, decimal? courierRate)
+        => !loghmechiCourier && courierRate is { } rate ? Amount(fee, rate) : 0;
 }

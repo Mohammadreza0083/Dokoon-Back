@@ -76,7 +76,7 @@ internal static class AdminOrderEndpoints
                 => (await sender.Send(new AssignAdminOrderCourier(AccessClaims.UserIdOf(user), id, input), ct)).ToHttpResult(TypedResults.Ok))
             .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminOrderPermissions.Manage))
             .RequireIdempotencyKey()
-            .WithSummary("Assign an eligible courier to a city-scoped Dokoon order")
+            .WithSummary("Assign an eligible courier to a city-scoped Loghme Chi order")
             .Produces<AdminOrderDetail>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)

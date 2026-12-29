@@ -22,7 +22,7 @@ public sealed class FleetSignInTests(IdentityApiFixture fx) : IClassFixture<Iden
         var phone = IdentityApiFixture.NewPhone();
         var fleet = await CreateManagerAsync(phone);
         using var client = fx.Api.Client();
-        if (web) client.DefaultRequestHeaders.Add("X-Dokoon-Client", "fleet-web");
+        if (web) client.DefaultRequestHeaders.Add("X-Loghmechi-Client", "fleet-web");
         using var requested = await client.RequestCode(Request, phone);
         requested.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         using var response = await client.PostAsJsonAsync(Verify, new { phone, code = IdentityApiFixture.Code }, Ct);
@@ -34,8 +34,8 @@ public sealed class FleetSignInTests(IdentityApiFixture fx) : IClassFixture<Iden
         if (web)
         {
             var cookies = response.Headers.GetValues("Set-Cookie").ToArray();
-            var session = cookies.Single(cookie => cookie.StartsWith("__Host-dokoon_fleet_session=", StringComparison.Ordinal));
-            cookies.ShouldContain(cookie => cookie.StartsWith("__Host-dokoon_fleet_refresh=", StringComparison.Ordinal));
+            var session = cookies.Single(cookie => cookie.StartsWith("__Host-loghmechi_fleet_session=", StringComparison.Ordinal));
+            cookies.ShouldContain(cookie => cookie.StartsWith("__Host-loghmechi_fleet_refresh=", StringComparison.Ordinal));
             session.ShouldContain("secure", Case.Insensitive);
             session.ShouldContain("httponly", Case.Insensitive);
             client.DefaultRequestHeaders.Add("Cookie", session.Split(';')[0]);
@@ -58,7 +58,7 @@ public sealed class FleetSignInTests(IdentityApiFixture fx) : IClassFixture<Iden
     {
         var phone = IdentityApiFixture.NewPhone();
         using var client = fx.Api.Client();
-        if (web) client.DefaultRequestHeaders.Add("X-Dokoon-Client", "fleet-web");
+        if (web) client.DefaultRequestHeaders.Add("X-Loghmechi-Client", "fleet-web");
         using var requested = await client.RequestCode(Request, phone);
         requested.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         using var response = await client.PostAsJsonAsync(Verify, new { phone, code = IdentityApiFixture.Code }, Ct);

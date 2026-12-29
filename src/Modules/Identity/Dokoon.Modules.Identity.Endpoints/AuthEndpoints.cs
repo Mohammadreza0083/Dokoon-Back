@@ -126,9 +126,9 @@ internal static class AuthEndpoints
             .RequireRateLimiting(RateLimitPolicies.Auth)
             .WithSummary("Renew the courier session from the refresh cookie, or from the body for courier-android")
             .WithDescription(
-                "Reads the __Host-dokoon_refresh cookie, rotates the pair and issues fresh cookies. "
+                "Reads the __Host-loghmechi_refresh cookie, rotates the pair and issues fresh cookies. "
                 + "Needs an allow-listed Origin and a JSON content type (CSRF). A reused refresh token signs the whole login out. "
-                + "With X-Dokoon-Client: courier-android the token comes from the body and the new pair is returned in it.")
+                + "With X-Loghmechi-Client: courier-android the token comes from the body and the new pair is returned in it.")
             .Produces<CourierRefreshResponse>()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -142,7 +142,7 @@ internal static class AuthEndpoints
         g.MapCsrfToken("/csrf", AuthorizationPolicies.Courier)
             .WithSummary("Antiforgery token for the signed-in courier")
             .WithDescription(
-                "Call after sign-in, with the session cookie. Send the token from dk_csrf in the X-CSRF-Token header "
+                "Call after sign-in, with the session cookie. Send the token from lc_csrf in the X-CSRF-Token header "
                 + "of every state-changing request that relies on the cookie.");
     }
 

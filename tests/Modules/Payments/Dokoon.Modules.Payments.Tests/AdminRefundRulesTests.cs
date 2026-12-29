@@ -128,7 +128,7 @@ public sealed class AdminRefundRulesTests
     }
 
     private static RequestAdminRefund Request(Guid id, bool byOrder, long amount)
-        => new(Ids.New(), id, byOrder, Ids.New(), new(amount, "DOKOON", "quality", null,
+        => new(Ids.New(), id, byOrder, Ids.New(), new(amount, "LOGHMECHI", "quality", null,
             "Refund requested by customer", Ids.New().ToString("N")), null);
 
     private static OrderPaymentView Order(Payment payment, string status)

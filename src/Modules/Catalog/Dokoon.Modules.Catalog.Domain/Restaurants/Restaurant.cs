@@ -60,8 +60,8 @@ public sealed class Restaurant : AggregateRoot<Guid>
     public bool AllowExtras { get; private set; }
 
     // TDD skeleton (E7)
-    public string DefaultCourier { get; private set; } = "dokoon";
-    public bool FallbackToDokoon { get; private set; } = true;
+    public string DefaultCourier { get; private set; } = "loghmechi";
+    public bool FallbackToLoghmechi { get; private set; } = true;
     public long? OwnCourierFee { get; private set; }
     public double? OwnCourierRadiusKm { get; private set; }
     public DateTimeOffset? OwnCourierUnavailableUntil { get; private set; }
@@ -188,14 +188,14 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
     /// <returns><c>ETA_INVALID</c> unless 5 &lt;= etaMin &lt;= etaMax &lt;= 120; a bad courier is a bad request.</returns>
     public Result UpdateSettings(bool allowCash, bool allowExtras, int etaMin, int etaMax, string? defaultCourier = null,
-        bool? fallbackToDokoon = null, long? ownCourierFee = null, double? ownCourierRadiusKm = null)
+        bool? fallbackToLoghmechi = null, long? ownCourierFee = null, double? ownCourierRadiusKm = null)
     {
         if (etaMin < EtaLowerBound || etaMax > EtaUpperBound || etaMin > etaMax)
         {
             return CatalogErrors.EtaInvalid;
         }
 
-        if (defaultCourier is not null && defaultCourier is not ("dokoon" or "own"))
+        if (defaultCourier is not null && defaultCourier is not ("loghmechi" or "own"))
         {
             return CommonErrors.BadRequest;
         }
@@ -213,7 +213,7 @@ public sealed class Restaurant : AggregateRoot<Guid>
 
         if (DefaultCourier == "own")
         {
-            FallbackToDokoon = fallbackToDokoon ?? FallbackToDokoon;
+            FallbackToLoghmechi = fallbackToLoghmechi ?? FallbackToLoghmechi;
             OwnCourierFee = ownCourierFee ?? OwnCourierFee;
             OwnCourierRadiusKm = ownCourierRadiusKm ?? OwnCourierRadiusKm;
         }
@@ -236,7 +236,7 @@ public sealed class Restaurant : AggregateRoot<Guid>
         if (OwnCourierUnavailableUntil != until)
         {
             OwnCourierUnavailableUntil = until;
-            Raise(new OwnCourierAvailabilityChanged(Ids.New(), now, Id, ManagerUserId, available, until, FallbackToDokoon));
+            Raise(new OwnCourierAvailabilityChanged(Ids.New(), now, Id, ManagerUserId, available, until, FallbackToLoghmechi));
         }
 
         return Result.Success();
@@ -246,7 +246,7 @@ public sealed class Restaurant : AggregateRoot<Guid>
         => DefaultCourier == "own" && OwnCourierUnavailableUntil > now ? OwnCourierUnavailableUntil : null;
 
     public string? EffectiveCourierAt(DateTimeOffset now)
-        => OwnCourierUnavailableUntilAt(now) is null ? DefaultCourier : FallbackToDokoon ? "dokoon" : null;
+        => OwnCourierUnavailableUntilAt(now) is null ? DefaultCourier : FallbackToLoghmechi ? "loghmechi" : null;
 
     public void SetCuisines(IEnumerable<Guid> cuisineIds)
     {

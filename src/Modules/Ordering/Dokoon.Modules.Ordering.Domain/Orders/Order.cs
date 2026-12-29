@@ -64,7 +64,7 @@ public sealed class Order : AggregateRoot<Guid>
     // TDD skeleton (E7)
     public const string Delivery = "delivery";
     public const string Pickup = "pickup";
-    public const string CourierDokoon = "dokoon";
+    public const string CourierLoghmechi = "loghmechi";
     public const string CourierOwn = "own";
 
     public string Fulfillment { get; private set; } = Delivery;
@@ -76,7 +76,7 @@ public sealed class Order : AggregateRoot<Guid>
         : CourierMode switch
         {
             CourierOwn => "restaurant",
-            CourierDokoon => "dokoon",
+            CourierLoghmechi => "loghmechi",
             _ => null,
         };
 
@@ -327,7 +327,7 @@ public sealed class Order : AggregateRoot<Guid>
             return Result.Success();
         }
 
-        if (decisionId == Guid.Empty || NoCourierChoiceId is not null || Fulfillment != Delivery || CourierMode != CourierDokoon
+        if (decisionId == Guid.Empty || NoCourierChoiceId is not null || Fulfillment != Delivery || CourierMode != CourierLoghmechi
             || Status is not (OrderStatus.Preparing or OrderStatus.Ready)
             || choice is not ("PICKUP" or "CANCEL"))
         {
@@ -391,12 +391,12 @@ public sealed class Order : AggregateRoot<Guid>
         }
         else
         {
-            if (courierMode is not null && courierMode is not (CourierDokoon or CourierOwn))
+            if (courierMode is not null && courierMode is not (CourierLoghmechi or CourierOwn))
             {
                 return CommonErrors.BadRequest;
             }
 
-            CourierMode ??= courierMode ?? CourierDokoon;
+            CourierMode ??= courierMode ?? CourierLoghmechi;
         }
 
         Record(OrderStatus.Preparing, OrderStatus.Ready, ActorRestaurant, now);

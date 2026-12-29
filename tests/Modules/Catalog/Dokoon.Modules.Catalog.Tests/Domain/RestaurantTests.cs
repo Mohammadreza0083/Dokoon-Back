@@ -60,7 +60,7 @@ public sealed class RestaurantTests
     }
 
     [Theory]
-    [InlineData(true, "dokoon")]
+    [InlineData(true, "loghmechi")]
     [InlineData(false, null)]
     public void Own_courier_unavailability_ends_at_Tehran_midnight(bool fallback, string? temporaryProvider)
     {

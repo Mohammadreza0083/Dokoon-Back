@@ -65,7 +65,7 @@ public sealed class SaveSettingsValidator : AbstractValidator<SaveSettingsComman
             RuleFor(x => x.Settings.CourierFaq).Must(ValidFaq);
             RuleFor(x => x.Settings.RejectReasons).Must(list => list is null || (list.Length <= 100 &&
                 list.All(x => x is { Id.Length: > 0 and <= 64, Label.Length: > 0 and <= 200, AppliesTo.Length: > 0 and <= 2 }
-                    && x.AppliesTo.All(v => v is "DELIVERY" or "PICKUP") && x.Fault is null or "CUSTOMER" or "RESTAURANT" or "DOKOON" or "NONE")));
+                    && x.AppliesTo.All(v => v is "DELIVERY" or "PICKUP") && x.Fault is null or "CUSTOMER" or "RESTAURANT" or "LOGHMECHI" or "NONE")));
             RuleFor(x => x.Settings.WorkingHours).Must(h => h is null || (h is { Days.Length: <= 7, Timezone.Length: > 0 and <= 80, Holidays.Length: <= 366 }
                 && h.Days.All(d => d is { Day: >= 0 and <= 6, Ranges.Length: <= 24 } &&
                     d.Ranges.All(s => s is not null && ValidTime(s.From) && ValidTime(s.To)))

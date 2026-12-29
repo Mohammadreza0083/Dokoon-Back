@@ -45,14 +45,14 @@ public sealed class ListCustomerOrdersHandler(ICustomerOrderStore orders, IResta
         var byRestaurant = await cards.CardsAsync(page.Select(order => order.RestaurantId).Distinct().ToArray(), null,
             query.UserId, cancellationToken);
         var last = page[^1];
-        var searches = await dispatch.GetSearchesAsync(page.Where(IsDokoonDelivery).Select(order => order.Id).ToArray(), cancellationToken);
+        var searches = await dispatch.GetSearchesAsync(page.Where(IsLoghmechiDelivery).Select(order => order.Id).ToArray(), cancellationToken);
         return new CustomerOrderPageDto(page.Select(order => order.ToDto(Card(byRestaurant, order),
             searches.GetValueOrDefault(order.Id))).ToArray(),
             rows.Count > query.Page.Limit ? CursorCodec.Encode(new CursorPosition(last.PlacedAt, last.Id)) : null);
     }
 
-    internal static bool IsDokoonDelivery(Order order)
-        => order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon;
+    internal static bool IsLoghmechiDelivery(Order order)
+        => order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierLoghmechi;
 
     internal static RestaurantCardDto Card(IReadOnlyDictionary<Guid, RestaurantCardDto> cards, Order order)
         => cards.TryGetValue(order.RestaurantId, out var card)
@@ -85,7 +85,7 @@ public sealed class GetCustomerOrderHandler(ICustomerOrderStore orders, IRestaur
         }
 
         var byRestaurant = await cards.CardsAsync([order.RestaurantId], null, query.UserId, cancellationToken);
-        var searches = ListCustomerOrdersHandler.IsDokoonDelivery(order)
+        var searches = ListCustomerOrdersHandler.IsLoghmechiDelivery(order)
             ? await dispatch.GetSearchesAsync([order.Id], cancellationToken) : null;
         return order.ToDto(ListCustomerOrdersHandler.Card(byRestaurant, order), searches?.GetValueOrDefault(order.Id),
             await CustomerOrderMapping.PickupAsync(order, catalog, cancellationToken));

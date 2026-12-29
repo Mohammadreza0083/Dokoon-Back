@@ -41,8 +41,8 @@ public sealed class MarkReadyOrderCommandValidator : AbstractValidator<MarkReady
     {
         RuleFor(command => command.OrderId).NotEmpty();
         RuleFor(command => command.ManagerId).NotEmpty();
-        RuleFor(command => command.Courier).Must(courier => courier is null or "dokoon" or "own")
-            .WithMessage("courier must be dokoon or own.");
+        RuleFor(command => command.Courier).Must(courier => courier is null or "loghmechi" or "own")
+            .WithMessage("courier must be loghmechi or own.");
     }
 }
 

@@ -19,7 +19,7 @@ public sealed class CourierEarningsQueryValidator : AbstractValidator<CourierEar
 }
 
 public sealed record CourierEarningsDto(string Period, long Total, int Trips, decimal Hours, long Avg, long Balance,
-    long CashHeld, long DokoonOwes, IReadOnlyList<EarningsChartPoint> Chart);
+    long CashHeld, long LoghmechiOwes, IReadOnlyList<EarningsChartPoint> Chart);
 
 public sealed record EarningsChartPoint(string Label, long Amount);
 public sealed record CourierDeliveryIncome(DateTimeOffset AssignedAt, DateTimeOffset DeliveredAt, long Earn);

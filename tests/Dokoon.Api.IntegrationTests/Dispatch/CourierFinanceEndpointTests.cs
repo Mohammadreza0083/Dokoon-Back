@@ -53,7 +53,7 @@ public sealed class CourierFinanceEndpointTests(ApiStackFixture fx) : IClassFixt
         earnings.GetProperty("avg").GetInt64().ShouldBe(7_000);
         earnings.GetProperty("balance").GetInt64().ShouldBe(40_000);
         earnings.GetProperty("cashHeld").GetInt64().ShouldBe(58_000);
-        earnings.GetProperty("dokoonOwes").GetInt64().ShouldBe(92_000);
+        earnings.GetProperty("loghmechiOwes").GetInt64().ShouldBe(92_000);
         earnings.GetProperty("chart").EnumerateArray().Sum(point => point.GetProperty("amount").GetInt64()).ShouldBe(14_000);
 
         var cashReader = scope.ServiceProvider.GetRequiredService<ICourierCashReader>();

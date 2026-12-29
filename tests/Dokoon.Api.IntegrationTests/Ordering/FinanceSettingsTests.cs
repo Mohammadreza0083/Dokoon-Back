@@ -175,7 +175,7 @@ public sealed class FinanceSettingsTests(ApiStackFixture fixture) : IClassFixtur
         (await QuotedFeeAsync(data, far, ct)).ShouldBe(11_000);
 
         await orders.Catalog.UpdateAsync(data.Restaurant.Id,
-            restaurant => restaurant.UpdateSettings(true, true, 30, 45, "dokoon").IsSuccess.ShouldBeTrue(), ct);
+            restaurant => restaurant.UpdateSettings(true, true, 30, 45, "loghmechi").IsSuccess.ShouldBeTrue(), ct);
         await SavedAsync(session, settings with { CourierFeeTiers = [] }, ct);
         (await QuotedFeeAsync(data, far, ct)).ShouldBe(20_000);
     }

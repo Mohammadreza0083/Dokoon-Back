@@ -77,11 +77,11 @@ public sealed class RestaurantApplicationTests
         (submitted.DeliveryProvider, submitted.OwnCourierFee, submitted.OwnCourierRadiusKm)
             .ShouldBe((registration.DeliveryProvider, registration.OwnCourierFee, registration.OwnCourierRadiusKm));
         application.Reject("Fixture", Now.AddDays(1)).IsSuccess.ShouldBeTrue();
-        application.Resubmit(Registration() with { DeliveryProvider = "DOKOON" }, Now.AddDays(2)).IsSuccess.ShouldBeTrue();
-        application.DeliveryProvider.ShouldBe("DOKOON");
+        application.Resubmit(Registration() with { DeliveryProvider = "LOGHMECHI" }, Now.AddDays(2)).IsSuccess.ShouldBeTrue();
+        application.DeliveryProvider.ShouldBe("LOGHMECHI");
         application.OwnCourierFee.ShouldBeNull();
         application.OwnCourierRadiusKm.ShouldBeNull();
-        application.DomainEvents.OfType<RestaurantApplicationSubmitted>().Last().DeliveryProvider.ShouldBe("DOKOON");
+        application.DomainEvents.OfType<RestaurantApplicationSubmitted>().Last().DeliveryProvider.ShouldBe("LOGHMECHI");
     }
 
     private static RestaurantRegistration Registration()

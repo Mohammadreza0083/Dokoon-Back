@@ -42,7 +42,7 @@ public sealed class ChooseNoCourierHandler(INoCourierChoiceOrderStore orders, IN
 
         if (order.NoCourierChoice != request.Choice)
         {
-            if (!ListCustomerOrdersHandler.IsDokoonDelivery(order) || order.Status is not (OrderStatus.Preparing or OrderStatus.Ready))
+            if (!ListCustomerOrdersHandler.IsLoghmechiDelivery(order) || order.Status is not (OrderStatus.Preparing or OrderStatus.Ready))
             {
                 return InvalidTransition;
             }
@@ -64,7 +64,7 @@ public sealed class ChooseNoCourierHandler(INoCourierChoiceOrderStore orders, IN
         }
 
         var byRestaurant = await cards.CardsAsync([order.RestaurantId], null, request.UserId, cancellationToken);
-        var state = ListCustomerOrdersHandler.IsDokoonDelivery(order)
+        var state = ListCustomerOrdersHandler.IsLoghmechiDelivery(order)
             ? (await searches.GetSearchesAsync([order.Id], cancellationToken)).GetValueOrDefault(order.Id) : null;
         return order.ToDto(ListCustomerOrdersHandler.Card(byRestaurant, order), state,
             await CustomerOrderMapping.PickupAsync(order, catalog, cancellationToken));

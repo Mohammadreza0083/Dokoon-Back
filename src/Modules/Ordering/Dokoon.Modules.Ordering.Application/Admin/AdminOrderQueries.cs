@@ -42,7 +42,7 @@ public sealed class ListAdminOrdersValidator : AbstractValidator<ListAdminOrders
         RuleFor(x => x.Filter.Search).MaximumLength(100);
         RuleFor(x => x.Filter.Status).Must(status => status is null || AdminOrderText.ValidStatus(status));
         RuleFor(x => x.Filter.FulfillmentType).Must(value => value is null or "DELIVERY" or "PICKUP");
-        RuleFor(x => x.Filter.DeliveryProvider).Must(value => value is null or "DOKOON" or "RESTAURANT");
+        RuleFor(x => x.Filter.DeliveryProvider).Must(value => value is null or "LOGHMECHI" or "RESTAURANT");
         RuleFor(x => x.Filter.From).Must(value => value is null || value >= new DateOnly(2000, 1, 1));
         RuleFor(x => x.Filter.To).Must(value => value is null || value < DateOnly.MaxValue);
         RuleFor(x => x.Filter.To).Must((request, to) => to is null || request.Filter.From is null || to >= request.Filter.From);

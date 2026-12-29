@@ -27,7 +27,7 @@ public interface IRestaurantCatalog
 public sealed record RestaurantOrderInfo(string Name, string Phone, GeoPoint Location, string Address);
 
 public sealed record RestaurantCheckoutSnapshot(Guid Id, Guid CityId, GeoPoint Location, bool Open, bool AllowCash,
-    bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent, string DefaultCourier = "dokoon", long? DebtCapOverride = null,
+    bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent, string DefaultCourier = "loghmechi", long? DebtCapOverride = null,
     bool DeliveryAvailable = true, string? EffectiveCourier = null, double? DeliveryRadiusKm = null,
     IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null, decimal CourierCommissionRate = 0)
 {
@@ -35,7 +35,7 @@ public sealed record RestaurantCheckoutSnapshot(Guid Id, Guid CityId, GeoPoint L
 
     /// <summary>Applies the distance tiers to the fee. They cover the Dokoon courier only; without tiers the restaurant fee stays.</summary>
     public RestaurantCheckoutSnapshot DeliveringTo(GeoPoint destination)
-        => CourierForDelivery == "dokoon" && CourierFeeTier.FeeAt(CourierFeeTiers, Location.DistanceKmTo(destination)) is { } fee
+        => CourierForDelivery == "loghmechi" && CourierFeeTier.FeeAt(CourierFeeTiers, Location.DistanceKmTo(destination)) is { } fee
             ? this with { DeliveryFee = fee } : this;
 }
 

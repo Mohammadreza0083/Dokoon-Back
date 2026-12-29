@@ -129,8 +129,8 @@ commission is 12% of the delivery fee. A fleet can have its own rate.
 
 ### Courier sessions
 
-Browsers send `X-Dokoon-Client: courier-web` and receive HttpOnly cookies. The Android app sends
-`X-Dokoon-Client: courier-android` and receives `accessToken`, `refreshToken` and `expiresInSec` in the body, without
+Browsers send `X-Loghmechi-Client: courier-web` and receive HttpOnly cookies. The Android app sends
+`X-Loghmechi-Client: courier-android` and receives `accessToken`, `refreshToken` and `expiresInSec` in the body, without
 cookies. It sends the access token as `Authorization: Bearer ...` and renews it with `POST /v1/c/auth/refresh`.
 
 ## Tests
@@ -199,4 +199,4 @@ After the migrations, `bash scripts/seed-dev.sh` loads sample data into a local 
 | E12 | Release preparation | Not finished |
 
 Not available yet: online payment of a restaurant's debt (`POST /r/debt/payment`) and handing an order from the
-restaurant's courier to a Dokoon courier (`/r/orders/{id}/dokoon-courier`).
+restaurant's courier to a Dokoon courier (`/r/orders/{id}/loghmechi-courier`).

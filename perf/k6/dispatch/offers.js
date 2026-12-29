@@ -8,13 +8,13 @@ export const options = { vus: 5, iterations: 200, thresholds: readThresholds('di
 
 export function setup() {
   const session = __ENV.COURIER_SESSION;
-  if (!session) throw new Error('COURIER_SESSION is required (the __Host-dokoon_session value)');
+  if (!session) throw new Error('COURIER_SESSION is required (the __Host-loghmechi_session value)');
   return { session };
 }
 
 export default function (data) {
   const response = http.get(baseUrl() + '/v1/c/offers', {
-    headers: { Cookie: `__Host-dokoon_session=${data.session}` },
+    headers: { Cookie: `__Host-loghmechi_session=${data.session}` },
     tags: { name: 'dispatchOffers' },
   });
   expectStatus(response, 200, 'courier offers');

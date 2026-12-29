@@ -4,7 +4,7 @@
 
 | فیلد | مقدار |
 |---|---|
-| `deliveryProvider` | `RESTAURANT` یا `DOKOON` |
+| `deliveryProvider` | `RESTAURANT` یا `LOGHMECHI` |
 | `ownCourierFee` | هزینهٔ ارسال پیک رستوران، تومان |
 | `ownCourierRadiusKm` | شعاع ارسال پیک رستوران، کیلومتر |
 

@@ -126,4 +126,4 @@ components:
         addedAt: { type: string, format: date-time }
   securitySchemes:
     bearer: { type: http, scheme: bearer }
-    fleetCookie: { type: apiKey, in: cookie, name: __Host-dokoon_fleet_session }
+    fleetCookie: { type: apiKey, in: cookie, name: __Host-loghmechi_fleet_session }

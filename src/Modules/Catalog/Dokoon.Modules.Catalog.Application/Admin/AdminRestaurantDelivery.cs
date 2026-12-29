@@ -10,15 +10,15 @@ using Mediator;
 namespace Dokoon.Modules.Catalog.Application.Admin;
 
 public sealed record RestaurantDeliveryValues(string? DeliveryProvider, long? OwnCourierFee, double? OwnCourierRadiusKm,
-    bool? FallbackToDokoon)
+    bool? FallbackToLoghmechi)
 {
     public static RestaurantDeliveryValues From(Restaurant restaurant)
     {
         ArgumentNullException.ThrowIfNull(restaurant);
         return restaurant.DefaultCourier switch
         {
-            "own" => new("RESTAURANT", restaurant.OwnCourierFee, restaurant.OwnCourierRadiusKm, restaurant.FallbackToDokoon),
-            "dokoon" => new("DOKOON", null, null, null),
+            "own" => new("RESTAURANT", restaurant.OwnCourierFee, restaurant.OwnCourierRadiusKm, restaurant.FallbackToLoghmechi),
+            "loghmechi" => new("LOGHMECHI", null, null, null),
             _ => new(null, null, null, null),
         };
     }
@@ -91,7 +91,7 @@ public sealed class SetAdminRestaurantDeliveryValidator : AbstractValidator<SetA
     {
         RuleFor(command => command.ActorUserId).NotEmpty();
         RuleFor(command => command.Id).NotEmpty();
-        RuleFor(command => command.Input.DeliveryProvider).Must(provider => provider is "DOKOON" or "RESTAURANT");
+        RuleFor(command => command.Input.DeliveryProvider).Must(provider => provider is "LOGHMECHI" or "RESTAURANT");
         RuleFor(command => command.Input.OwnCourierFee).GreaterThanOrEqualTo(0);
         RuleFor(command => command.Input.OwnCourierRadiusKm).Must(radius => radius is null || radius > 0 && double.IsFinite(radius.Value));
         RuleFor(command => command.Input.OwnCourierFee).NotNull().When(command => command.Input.DeliveryProvider == "RESTAURANT");
@@ -167,7 +167,7 @@ public sealed class AdminRestaurantDeliveryHandler(IAdminCityScope scopes, IAdmi
         }
 
         var updated = restaurant.UpdateSettings(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax,
-            own ? "own" : "dokoon", ownCourierFee: own ? input.OwnCourierFee : null,
+            own ? "own" : "loghmechi", ownCourierFee: own ? input.OwnCourierFee : null,
             ownCourierRadiusKm: own ? input.OwnCourierRadiusKm : null);
         if (updated.IsFailure)
         {

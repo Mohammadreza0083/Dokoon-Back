@@ -7,7 +7,7 @@ namespace Dokoon.Modules.Ordering.Application.Admin;
 
 public sealed record AdminOrderPayment(string State, Guid? PaymentId);
 public sealed record AdminOrderMoney(long ItemsTotal, long RestaurantDiscount, long DeliveryFee, long GrossTotal,
-    decimal CommissionRate, long Commission, long DokoonDiscount, long CustomerPays, long DokoonCourierFee,
+    decimal CommissionRate, long Commission, long LoghmechiDiscount, long CustomerPays, long LoghmechiCourierFee,
     long RestaurantShare, long CashHeldByRestaurant, long RestaurantDue, long CourierCommission = 0);
 public sealed record AdminOrderCourier(Guid Id, string Name, string Phone);
 public sealed record AdminTimelineActor(string Kind, string Name);
@@ -49,7 +49,7 @@ public static class AdminOrderText
 
     public static string? Provider(string? courierMode) => courierMode switch
     {
-        Order.CourierDokoon => "DOKOON",
+        Order.CourierLoghmechi => "LOGHMECHI",
         Order.CourierOwn => "RESTAURANT",
         _ => null,
     };
@@ -92,7 +92,7 @@ public sealed class AdminOrderPresentation(IAdminOrderStore store, IOrderDispatc
 
     private async Task<bool> CanAssignAsync(Order order, CancellationToken ct)
     {
-        if (order.Fulfillment != Order.Delivery || order.CourierMode != Order.CourierDokoon || !assignments.Any())
+        if (order.Fulfillment != Order.Delivery || order.CourierMode != Order.CourierLoghmechi || !assignments.Any())
         {
             return false;
         }
@@ -122,7 +122,7 @@ public sealed class AdminOrderPresentation(IAdminOrderStore store, IOrderDispatc
                 AdminOrderText.Status(order.Status), order.Fulfillment.ToUpperInvariant(), AdminOrderText.Provider(order.CourierMode),
                 stageSince, AdminOrderText.PaymentState(order), state?.Attempts ?? 0, order.Total,
                 state?.Assigned ?? order.CourierUserId.HasValue, state?.CustomerUnreachable ?? false,
-                order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon ? state?.Search : null);
+                order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierLoghmechi ? state?.Search : null);
         }).ToArray();
     }
 
@@ -132,10 +132,10 @@ public sealed class AdminOrderPresentation(IAdminOrderStore store, IOrderDispatc
         var commission = order.CourierCommissionRate is null
             ? decimal.ToInt64(decimal.Round(gross * order.CommissionPercent / 100, 0, MidpointRounding.AwayFromZero))
             : FinanceCommission.Restaurant(order.ItemsTotal, order.DeliveryFee, order.CommissionPercent, order.CourierCommissionRate);
-        var ownCourierCommission = FinanceCommission.OwnCourier(order.DeliveryFee, order.CourierMode == Order.CourierDokoon, order.CourierCommissionRate);
-        var courierFee = order.CourierMode == Order.CourierDokoon ? order.DeliveryFee : 0;
+        var ownCourierCommission = FinanceCommission.OwnCourier(order.DeliveryFee, order.CourierMode == Order.CourierLoghmechi, order.CourierCommissionRate);
+        var courierFee = order.CourierMode == Order.CourierLoghmechi ? order.DeliveryFee : 0;
         var share = checked(gross - commission - courierFee - ownCourierCommission);
-        var heldByRestaurant = order.PaymentStatus == Order.CashCollected && order.CourierMode != Order.CourierDokoon
+        var heldByRestaurant = order.PaymentStatus == Order.CashCollected && order.CourierMode != Order.CourierLoghmechi
             ? order.Total : 0;
         return new AdminOrderMoney(order.ItemsTotal, 0, order.DeliveryFee, gross, order.CommissionPercent, commission,
             order.Discount, order.Total, courierFee, share, heldByRestaurant, checked(share - heldByRestaurant), ownCourierCommission);

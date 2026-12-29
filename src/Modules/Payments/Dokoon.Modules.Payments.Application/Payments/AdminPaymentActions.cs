@@ -55,9 +55,9 @@ public sealed class RequestAdminRefundValidator : AbstractValidator<RequestAdmin
         RuleFor(request => request.RequestKey).NotEmpty();
         RuleFor(request => request.IpAddress).MaximumLength(64);
         RuleFor(request => request.Input.Amount).NotNull().GreaterThanOrEqualTo(1);
-        RuleFor(request => request.Input.Payer).Must(payer => payer is "RESTAURANT" or "DOKOON");
-        RuleFor(request => request.Input.Payer).Equal("DOKOON").When(request => !request.ByOrder)
-            .WithMessage("Dokoon pays for a refund without an order.");
+        RuleFor(request => request.Input.Payer).Must(payer => payer is "RESTAURANT" or "LOGHMECHI");
+        RuleFor(request => request.Input.Payer).Equal("LOGHMECHI").When(request => !request.ByOrder)
+            .WithMessage("Loghme Chi pays for a refund without an order.");
         RuleFor(request => request.Input.ReasonCode)
             .Must(code => code is "missing_or_wrong" or "quality" or "late" or "courier_issue" or "other");
         RuleFor(request => request.Input.TicketId).MaximumLength(64);

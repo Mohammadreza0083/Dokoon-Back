@@ -130,7 +130,7 @@ public sealed class OfferWaveTests(ApiStackFixture fx) : IClassFixture<ApiStackF
     public async Task Accepted_dokoon_order_starts_before_ready_if_its_provider_was_snapshotted()
     {
         using var order = await _data.PlaceAsync();
-        await _data.SetProviderAsync(order.Id, "dokoon");
+        await _data.SetProviderAsync(order.Id, "loghmechi");
         using var courier = await _data.OnlineCourierAsync(order);
         // The search must become due before the courier's fifteen-minute access session ends on the fake clock.
         await DispatchOfferTestData.RestaurantAcceptAsync(order, prepMinutes: 10);
@@ -266,7 +266,7 @@ internal sealed class DispatchOfferTestData(ApiStackFixture fx)
 
     internal static async Task ReadyAsync(OrderSession order)
     {
-        using var response = await order.Checkout.Manager.PostAsJsonAsync($"/v1/r/orders/{order.Id}/ready", new { courier = "dokoon" }, Ct);
+        using var response = await order.Checkout.Manager.PostAsJsonAsync($"/v1/r/orders/{order.Id}/ready", new { courier = "loghmechi" }, Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 

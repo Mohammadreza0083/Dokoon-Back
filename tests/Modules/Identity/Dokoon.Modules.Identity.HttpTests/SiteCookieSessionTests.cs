@@ -6,20 +6,20 @@ namespace Dokoon.Modules.Identity.HttpTests;
 
 /// <summary>
 /// B-59 (KAN-75, frontend D-150 / contract note 43): the public site signs customers and restaurant
-/// managers in with HttpOnly cookies and never sees a token. It says so with X-Dokoon-Client; without
+/// managers in with HttpOnly cookies and never sees a token. It says so with X-Loghmechi-Client; without
 /// that header the Android apps keep their bearer tokens. CSRF is double submit: the server writes its
-/// own user-bound antiforgery token into the readable dk_csrf cookie and checks it in X-CSRF-Token.
+/// own user-bound antiforgery token into the readable lc_csrf cookie and checks it in X-CSRF-Token.
 /// </summary>
 public sealed class SiteCookieSessionTests(IdentityApiFixture fx) : IClassFixture<IdentityApiFixture>
 {
     private const string SiteOrigin = "https://loghmechiapp.ir";
-    private const string ClientHeader = "X-Dokoon-Client";
+    private const string ClientHeader = "X-Loghmechi-Client";
     private const string CsrfHeader = "X-CSRF-Token";
-    private const string CsrfCookie = "dk_csrf";
-    private const string CustomerSession = "__Host-dokoon_customer_session";
-    private const string CustomerRefresh = "__Host-dokoon_customer_refresh";
-    private const string RestaurantSession = "__Host-dokoon_restaurant_session";
-    private const string RestaurantRefresh = "__Host-dokoon_restaurant_refresh";
+    private const string CsrfCookie = "lc_csrf";
+    private const string CustomerSession = "__Host-loghmechi_customer_session";
+    private const string CustomerRefresh = "__Host-loghmechi_customer_refresh";
+    private const string RestaurantSession = "__Host-loghmechi_restaurant_session";
+    private const string RestaurantRefresh = "__Host-loghmechi_restaurant_refresh";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -38,7 +38,7 @@ public sealed class SiteCookieSessionTests(IdentityApiFixture fx) : IClassFixtur
     private sealed record WebLogin(HttpClient Client, HttpResponseMessage Verify, string Session, string Refresh, string Csrf)
     {
         /// <summary>The Cookie header a browser would send back to the API.</summary>
-        public string Cookies => $"{Session}; {Refresh}; {Csrf}; {Pair(Verify, "__Host-dokoon_xsrf")}";
+        public string Cookies => $"{Session}; {Refresh}; {Csrf}; {Pair(Verify, "__Host-loghmechi_xsrf")}";
 
         public string CsrfValue => Uri.UnescapeDataString(Csrf[(CsrfCookie.Length + 1)..]);
     }

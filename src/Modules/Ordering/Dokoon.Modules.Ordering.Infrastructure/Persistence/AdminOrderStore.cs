@@ -36,7 +36,7 @@ public sealed class AdminOrderStore(OrderingDbContext db) : IAdminOrderStore
 
         if (filter.DeliveryProvider is { } provider)
         {
-            var value = provider == "DOKOON" ? Order.CourierDokoon : Order.CourierOwn;
+            var value = provider == "LOGHMECHI" ? Order.CourierLoghmechi : Order.CourierOwn;
             query = query.Where(order => order.CourierMode == value);
         }
 

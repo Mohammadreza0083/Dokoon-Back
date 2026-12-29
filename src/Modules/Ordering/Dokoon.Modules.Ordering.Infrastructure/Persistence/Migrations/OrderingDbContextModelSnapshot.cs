@@ -137,11 +137,6 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Dokoon.Modules.Ordering.Domain.Orders.Order", b =>
                 {
-                    b.Property<decimal?>("CourierCommissionRate")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)")
-                        .HasColumnName("courier_commission_rate");
-
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
@@ -172,6 +167,11 @@ namespace Dokoon.Modules.Ordering.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("commission_percent");
+
+                    b.Property<decimal?>("CourierCommissionRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("courier_commission_rate");
 
                     b.Property<string>("CourierMode")
                         .HasMaxLength(16)

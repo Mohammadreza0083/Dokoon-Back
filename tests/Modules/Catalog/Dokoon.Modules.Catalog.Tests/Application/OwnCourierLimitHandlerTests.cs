@@ -44,7 +44,7 @@ public sealed class OwnCourierLimitHandlerTests
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Kind.ShouldBe(ErrorKind.Validation);
-        restaurant.DefaultCourier.ShouldBe("dokoon");
+        restaurant.DefaultCourier.ShouldBe("loghmechi");
         history.DidNotReceive().Add(Arg.Any<Guid>(), Arg.Any<RestaurantDeliveryChange>());
     }
 

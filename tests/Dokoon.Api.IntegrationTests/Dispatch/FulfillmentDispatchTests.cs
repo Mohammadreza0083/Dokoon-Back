@@ -49,7 +49,7 @@ public sealed class FulfillmentDispatchTests(ApiStackFixture fx) : IClassFixture
         var data = await _data.CheckoutAsync(Ct);
         var orderId = await PlaceAndAcceptAsync(data, "delivery");
 
-        await FulfillmentOrderTestData.ActionAsync(data.Manager, orderId, "ready", new { courier = "dokoon" }, Ct);
+        await FulfillmentOrderTestData.ActionAsync(data.Manager, orderId, "ready", new { courier = "loghmechi" }, Ct);
         await WaitForReadyEventAsync(orderId);
 
         (await JobCountAsync(orderId)).ShouldBe(1L);

@@ -8,13 +8,13 @@ export function supportSession(defaultAudience = 'customer') {
   if (audience === 'courier') {
     const session = __ENV.COURIER_SESSION;
     if (!session) throw new Error('COURIER_SESSION is required');
-    const cookie = `__Host-dokoon_session=${session}`;
+    const cookie = `__Host-loghmechi_session=${session}`;
     const csrf = http.get(baseUrl() + '/v1/c/auth/csrf', { headers: { Cookie: cookie } });
     if (!expectStatus(csrf, 200, 'courier csrf')) throw new Error('Courier CSRF request failed');
     return {
       root: baseUrl() + '/v1/c/support',
       headers: {
-        Cookie: `${cookie}; dk_csrf=${csrf.cookies.dk_csrf[0].value}`,
+        Cookie: `${cookie}; lc_csrf=${csrf.cookies.lc_csrf[0].value}`,
         'X-CSRF-Token': csrf.json('token'),
         Origin: __ENV.COURIER_ORIGIN || baseUrl(),
       },

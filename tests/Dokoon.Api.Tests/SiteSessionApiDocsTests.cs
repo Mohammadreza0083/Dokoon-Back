@@ -40,7 +40,7 @@ public sealed class SiteSessionApiDocsTests(DokoonApiFactory f) : IClassFixture<
         var post = (await Doc()).GetProperty("paths").GetProperty(path).GetProperty("post");
 
         post.TryGetProperty("parameters", out var parameters).ShouldBeTrue();
-        parameters.EnumerateArray().ShouldContain(p => p.GetProperty("name").GetString() == "X-Dokoon-Client"
+        parameters.EnumerateArray().ShouldContain(p => p.GetProperty("name").GetString() == "X-Loghmechi-Client"
                                                        && p.GetProperty("in").GetString() == "header");
     }
 }

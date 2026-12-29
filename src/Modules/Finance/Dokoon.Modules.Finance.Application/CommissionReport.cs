@@ -12,7 +12,7 @@ public static class FinanceAdminPolicy
 }
 
 public sealed record CommissionRowDto(string FulfillmentType, string? DeliveryProvider, int Orders, long GrossTotal,
-    long Commission, long DokoonCourierFees, long CourierCommission = 0);
+    long Commission, long LoghmechiCourierFees, long CourierCommission = 0);
 public sealed record CommissionTotalDto(int Orders, long GrossTotal, long Commission, long CourierCommission = 0);
 public sealed record CommissionReportDto(DateOnly From, DateOnly To, IReadOnlyList<CommissionRowDto> Rows, CommissionTotalDto Total);
 
@@ -67,11 +67,11 @@ internal static class CommissionReportReader
         var rows = summaries.Select(row => new CommissionRowDto(row.Fulfillment == "pickup" ? "PICKUP" : "DELIVERY",
                 row.Fulfillment == "pickup" ? null : row.CourierMode switch
                 {
-                    "dokoon" => "DOKOON",
+                    "loghmechi" => "LOGHMECHI",
                     "own" => "RESTAURANT",
                     _ => null,
                 },
-                row.Orders, row.GrossTotal, row.Commission, row.DokoonCourierFees, row.CourierCommission))
+                row.Orders, row.GrossTotal, row.Commission, row.LoghmechiCourierFees, row.CourierCommission))
             .OrderBy(row => row.FulfillmentType, StringComparer.Ordinal)
             .ThenBy(row => row.DeliveryProvider, StringComparer.Ordinal).ToArray();
         return new CommissionReportDto(from, to, rows,
