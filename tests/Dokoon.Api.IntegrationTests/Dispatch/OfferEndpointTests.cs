@@ -25,9 +25,8 @@ public sealed class OfferEndpointTests(ApiStackFixture fx) : IClassFixture<ApiSt
         var schema = LoadSchema("Offer");
         AssertSchema(offer, schema);
         var properties = (YamlMappingNode)schema["properties"];
-        // D-245 adds the optional wave number; the pinned courier contract predates it.
         offer.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)
-            .ShouldBe(properties.Children.Keys.Select(key => key.ToString()).Union(["wave"]).Order(StringComparer.Ordinal));
+            .ShouldBe(properties.Children.Keys.Select(key => key.ToString()).Order(StringComparer.Ordinal));
         offer.GetProperty("wave").GetInt32().ShouldBe(1);
         AssertNoCustomerDetails(offer);
         offer.GetProperty("rest").GetString().ShouldBe(order.Checkout.Restaurant.Name);
