@@ -44,6 +44,25 @@ public sealed class QuoteCheckoutValidationTests
             Recipient = new RecipientDraft("other", new string('x', 61), "invalid"),
         }).ShouldBeTrue();
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Only_a_guest_may_ask_for_a_delivery_price_without_an_address(bool guest, bool valid)
+        => new QuoteCheckoutQueryValidator()
+            .Validate(new QuoteCheckoutQuery(guest ? Guid.Empty : Ids.New(), ValidDraft() with { AddressId = Guid.Empty }))
+            .IsValid.ShouldBe(valid);
+
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public void A_guest_cart_has_a_line_limit(int count, bool valid)
+    {
+        var lines = Enumerable.Range(0, count).Select(_ => new CheckoutLine(Ids.New(), 1, [])).ToArray();
+
+        new QuoteCheckoutQueryValidator().Validate(new QuoteCheckoutQuery(Guid.Empty, ValidDraft() with { Lines = lines }))
+            .IsValid.ShouldBe(valid);
+    }
+
     private static CheckoutDraft ValidDraft()
         => new(Ids.New(), Ids.New(), [new CheckoutLine(Ids.New(), 1, [])], "cash");
 

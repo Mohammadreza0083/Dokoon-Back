@@ -10,7 +10,7 @@ public sealed record QuoteLineDto(Guid FoodId, string Title, int Qty, long UnitP
 public sealed record PromoDto(string Status, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Message);
 
 public sealed record FulfillmentOptionDto(string FulfillmentType, string? DeliveryProvider, bool Available,
-    string? UnavailableCode, long DeliveryFee, long Total, int EtaMin, int EtaMax)
+    string? UnavailableCode, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? DeliveryFee, long Total, int EtaMin, int EtaMax)
 {
     public string? UnavailableMessage => UnavailableCode switch
     {
@@ -29,10 +29,11 @@ public sealed record PickupQuoteDto(string Address, PickupQuoteLocation Location
             string.IsNullOrWhiteSpace(info.Phone) ? null : info.Phone);
 }
 
-public sealed record QuoteDto(IReadOnlyList<QuoteLineDto> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
+public sealed record QuoteDto(IReadOnlyList<QuoteLineDto> Lines, long ItemsTotal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? DeliveryFee, long Discount, long Total,
     long MinOrder, long BelowMinBy, PromoDto Promo, int EtaMin, int EtaMax, IReadOnlyList<string> PayMethods,
     string FulfillmentType, string? DeliveryProvider, IReadOnlyList<FulfillmentOptionDto> FulfillmentOptions,
-    string? QuoteId, PickupQuoteDto? Pickup);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuoteId, PickupQuoteDto? Pickup);
 
 public static class CheckoutMapping
 {
@@ -42,7 +43,7 @@ public static class CheckoutMapping
         return new QuoteDto(
             quote.Cart.Lines.Select(line => new QuoteLineDto(line.FoodId, line.Title, line.Qty, line.UnitPrice, line.Total,
                 line.Available, line.OptionIds)).ToArray(),
-            quote.Cart.ItemsTotal, quote.Cart.DeliveryFee, quote.Cart.Discount, quote.Cart.Total,
+            quote.Cart.ItemsTotal, quote.DeliveryFeeKnown ? quote.Cart.DeliveryFee : null, quote.Cart.Discount, quote.Cart.Total,
             quote.MinOrder, quote.BelowMinBy, new PromoDto(quote.Promo.Status, quote.Promo.Message),
             quote.EtaMin, quote.EtaMax, quote.PayMethods, quote.FulfillmentType, quote.DeliveryProvider,
             quote.FulfillmentOptions ?? [], quote.QuoteId, quote.Pickup);

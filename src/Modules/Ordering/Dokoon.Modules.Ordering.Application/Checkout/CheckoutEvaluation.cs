@@ -21,6 +21,9 @@ public sealed record EvaluatedCart(CheckoutQuote Quote, RestaurantCheckoutSnapsh
 /// </summary>
 public static class CheckoutEvaluation
 {
+    /// <summary>A guest asks for a price before signing in: no address, no promo and nothing to place an order with.</summary>
+    public static bool IsGuest(Guid userId) => userId == Guid.Empty;
+
     public static async Task<Result<EvaluatedCart>> EvaluateAsync(Guid userId, CheckoutDraft? draft,
         IRestaurantCatalog catalog, ICustomerAddressQuery addresses, IServiceAreaQuery areas,
         IPaymentAvailability payment, IPromoEvaluator promotions, CancellationToken ct, ICustomerOrderHistory? history = null,
@@ -52,10 +55,11 @@ public static class CheckoutEvaluation
             return OrderingErrors.RestaurantClosed;
         }
 
+        var guest = IsGuest(userId);
         var pickup = draft.SelectedFulfillment == Order.Pickup;
         var contractDraft = draft.FulfillmentType is not null || draft.QuoteId is not null;
         CustomerAddressSnapshot? address = null;
-        if (!pickup || contractDraft && draft.AddressId != Guid.Empty)
+        if (!guest && (!pickup || contractDraft && draft.AddressId != Guid.Empty))
         {
             address = await addresses.GetOwnedAsync(draft.AddressId, userId, ct);
             if (!pickup && address is null)
@@ -79,16 +83,18 @@ public static class CheckoutEvaluation
                 .ToArray())).ToArray();
         var draftLines = draft.Lines ?? [];
         var lines = draftLines.Select(line => new DraftLine(line.FoodId, line.Qty, line.OptionIds ?? [])).ToArray();
+        // The platform courier's fee depends on the distance, so a guest does not see one (owner decision 19).
+        var feeKnown = !guest || unavailableCode is not null || restaurant.CourierForDelivery != "loghmechi";
+        var deliveryFee = unavailableCode is null && feeKnown ? restaurant.DeliveryFee : 0;
         // Pickup carries no delivery fee: the customer takes the order from the restaurant.
-        var cart = new CartRestaurant(restaurant.Id, restaurant.AllowExtras,
-            pickup || unavailableCode is not null ? 0 : restaurant.DeliveryFee);
+        var cart = new CartRestaurant(restaurant.Id, restaurant.AllowExtras, pickup ? 0 : deliveryFee);
         var priced = OrderPricer.Price(cart, menu, lines, discount: 0);
         if (priced.IsFailure)
         {
             return priced.Error;
         }
 
-        if (!pickup)
+        if (!guest && !pickup)
         {
             var recipient = Recipient(draft.Recipient, address!);
             if (recipient.IsFailure)
@@ -114,7 +120,12 @@ public static class CheckoutEvaluation
 
         PromoContext? context = null;
         var evaluation = new PromoEvaluation("none", null, 0, null);
-        if (!string.IsNullOrWhiteSpace(draft.PromoCode))
+        if (guest && !string.IsNullOrWhiteSpace(draft.PromoCode))
+        {
+            // Not evaluated: codes depend on the customer, and an anonymous answer would let anyone guess them.
+            evaluation = new PromoEvaluation("err", "PROMO_SIGN_IN_REQUIRED", 0, null);
+        }
+        else if (!string.IsNullOrWhiteSpace(draft.PromoCode))
         {
             var hasPriorOrder = history is not null && await history.HasPriorOrderAsync(userId, ct);
             context = new PromoContext(userId, restaurant.Id, restaurant.CityId, priced.Value.ItemsTotal, hasPriorOrder);
@@ -135,17 +146,17 @@ public static class CheckoutEvaluation
 
         var courier = OrderFulfillmentText.Provider(restaurant.CourierForDelivery);
         var pickupTotal = finalCart.ItemsTotal - finalCart.Discount;
-        var deliveryFee = unavailableCode is null ? restaurant.DeliveryFee : 0;
         FulfillmentOptionDto[] options =
         [
-            new("DELIVERY", courier, unavailableCode is null, unavailableCode, deliveryFee, pickupTotal + deliveryFee,
+            new("DELIVERY", courier, unavailableCode is null, unavailableCode, feeKnown ? deliveryFee : null, pickupTotal + deliveryFee,
                 restaurant.EtaMin, restaurant.EtaMax),
             new("PICKUP", null, true, null, 0, pickupTotal, restaurant.EtaMin, restaurant.EtaMax),
         ];
         // Owner decision: there is no minimum order, so the restaurant's value is never enforced.
         return new EvaluatedCart(
             new CheckoutQuote(finalCart, promo, restaurant.EtaMin, restaurant.EtaMax, payMethods, MinOrder: 0, BelowMinBy: 0,
-                pickup ? "PICKUP" : "DELIVERY", pickup ? null : courier, options, DeliveryRadiusKm: restaurant.DeliveryRadiusKm),
+                pickup ? "PICKUP" : "DELIVERY", pickup ? null : courier, options, DeliveryRadiusKm: restaurant.DeliveryRadiusKm,
+                DeliveryFeeKnown: pickup || feeKnown),
             restaurant, pickup ? null : address, context, cashBlockedByDebt);
     }
 

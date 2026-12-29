@@ -105,6 +105,11 @@ public static class SessionCookie
         => string.Equals(request.Path.Value?.TrimEnd('/'), "/v1/admin/auth/refresh", StringComparison.OrdinalIgnoreCase)
             && IsSiteClient(request, request.Headers[ClientHeader].ToString());
 
+    /// <summary>True when the request carries any credential, valid or not: a header, a session or a refresh cookie.</summary>
+    internal static bool HasCredential(HttpRequest request)
+        => request.Headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.Authorization)
+            || ReadAccess(request) is not null || ReadRefresh(request) is not null;
+
     internal static string? ReadAccess(HttpRequest request) => Read(request, Names(request.Path).Session);
 
     private static string? Read(HttpRequest request, string name)
