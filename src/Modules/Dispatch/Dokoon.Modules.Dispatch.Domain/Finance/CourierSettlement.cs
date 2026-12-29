@@ -42,12 +42,12 @@ public sealed class CourierSettlement
     /// <summary>The verified bank account, fixed when the statement is frozen or, if there was none, at the first payout step.</summary>
     public Guid? PayoutAccountId { get; private set; }
 
-    public static Result<CourierSettlement> Freeze(Guid beneficiaryId, bool isFleet, Guid cityId, DateOnly start,
+    public static Result<CourierSettlement> Freeze(Guid beneficiaryId, bool isFleet, Guid cityId, SettlementPeriod period,
         Guid actor, DateTimeOffset now, string reason, IReadOnlyList<CourierStatementLine> lines)
     {
+        ArgumentNullException.ThrowIfNull(period);
         ArgumentNullException.ThrowIfNull(lines);
-        if (beneficiaryId == Guid.Empty || cityId == Guid.Empty || actor == Guid.Empty || !ValidReason(reason)
-            || start.DayNumber > DateOnly.MaxValue.DayNumber - 6)
+        if (beneficiaryId == Guid.Empty || cityId == Guid.Empty || actor == Guid.Empty || !ValidReason(reason))
         {
             return CommonErrors.BadRequest;
         }
@@ -65,8 +65,8 @@ public sealed class CourierSettlement
             BeneficiaryId = beneficiaryId,
             IsFleet = isFleet,
             CityId = cityId,
-            PeriodStart = start,
-            PeriodEnd = start.AddDays(6),
+            PeriodStart = period.Start,
+            PeriodEnd = period.End,
             Earnings = earnings,
             CashCollected = cash,
             Amount = CourierBalance.Calculate(earnings, cash),
