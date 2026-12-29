@@ -5,8 +5,6 @@ using System.Text.Json;
 using Dokoon.Api.IntegrationTests.Ordering;
 using Dokoon.Api.Tests.Infrastructure;
 using Dokoon.BuildingBlocks.Infrastructure.Outbox;
-using Dokoon.Modules.Content.Domain;
-using Dokoon.Modules.Content.Infrastructure.Persistence;
 using Dokoon.Modules.Identity.Infrastructure.Admins;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.Modules.Ordering.Domain.Orders;
@@ -17,6 +15,7 @@ using Dokoon.Modules.Payments.Domain.Gateways;
 using Dokoon.Modules.Payments.Domain.Payments;
 using Dokoon.Modules.Payments.Domain.Refunds;
 using Dokoon.Modules.Payments.Infrastructure.Persistence;
+using Dokoon.Modules.Support.Application;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +38,7 @@ public sealed class RefundTriggerTests(ApiStackFixture fx) : IClassFixture<ApiSt
         using var manager = checkout.Manager;
         var (order, payment) = await _data.PaidOrderAsync(checkout, Ct);
 
-        await _data.RejectAsync(manager, order.Id, Ct);
+        await RefundTestData.RejectAsync(manager, order.Id, Ct);
 
         var refund = await _data.WaitForManualRefundAsync(order.Id, Ct);
         CheckRefund(refund, order, payment, "rejected");
@@ -55,7 +54,7 @@ public sealed class RefundTriggerTests(ApiStackFixture fx) : IClassFixture<ApiSt
         using var customer = checkout.Customer;
         using var manager = checkout.Manager;
         var (order, _) = await _data.PaidOrderAsync(checkout, Ct);
-        await _data.RejectAsync(manager, order.Id, Ct);
+        await RefundTestData.RejectAsync(manager, order.Id, Ct);
         var refund = await _data.WaitForManualRefundAsync(order.Id, Ct);
         var (admin, adminId) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, Ct, "payments.manage");
         using var signedInAdmin = admin;
@@ -136,7 +135,7 @@ public sealed class RefundTriggerTests(ApiStackFixture fx) : IClassFixture<ApiSt
         var now = fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow();
         var order = await PersistedOrderTestData.SeedAsync(fx, checkout, OrderStatus.Placed, now, Ct);
 
-        await _data.RejectAsync(manager, order.Id, Ct);
+        await RefundTestData.RejectAsync(manager, order.Id, Ct);
 
         await _data.WaitForOrderEventAsync<OrderStatusChanged>(order.Id, Ct);
         (await _data.RefundsForOrderAsync(order.Id, Ct)).ShouldBeEmpty();
@@ -149,7 +148,7 @@ public sealed class RefundTriggerTests(ApiStackFixture fx) : IClassFixture<ApiSt
         using var customer = checkout.Customer;
         using var manager = checkout.Manager;
         var (order, payment) = await _data.PaidOrderAsync(checkout, Ct);
-        await _data.RejectAsync(manager, order.Id, Ct);
+        await RefundTestData.RejectAsync(manager, order.Id, Ct);
         var rejection = await _data.WaitForOrderEventAsync<OrderStatusChanged>(order.Id, Ct, value => value.Status == "REJECTED");
         var publisher = fx.Api.Services.GetRequiredService<IOutboxPublisher>();
 
@@ -175,7 +174,7 @@ public sealed class RefundTriggerTests(ApiStackFixture fx) : IClassFixture<ApiSt
             publisher.PublishAsync(pickup with { EventId = Ids.New() }, Ct));
         (await _data.RefundsForOrderAsync(order.Id, Ct)).ShouldHaveSingleItem().AmountToman.ShouldBe(100L);
 
-        await _data.RejectAsync(manager, order.Id, Ct);
+        await RefundTestData.RejectAsync(manager, order.Id, Ct);
         await RefundTestData.EventuallyAsync(async () =>
             (await _data.RefundsForOrderAsync(order.Id, Ct)).Count == 2, Ct);
         var refunds = await _data.RefundsForOrderAsync(order.Id, Ct);
@@ -250,12 +249,9 @@ internal sealed class RefundTestData(ApiStackFixture fx)
         return await db.Set<Refund>().AsNoTracking().Where(refund => refund.OrderId == orderId).ToListAsync(ct);
     }
 
-    internal async Task RejectAsync(HttpClient manager, Guid orderId, CancellationToken ct)
+    internal static async Task RejectAsync(HttpClient manager, Guid orderId, CancellationToken ct)
     {
-        await using var db = ContentDbContext.Create(fx.AppConnection);
-        var reason = RejectReason.Create("Busy kitchen " + Ids.New().ToString("N")[..8], 1);
-        db.RejectReasons.Add(reason);
-        await db.SaveChangesAsync(ct);
+        var reason = SupportOptions.DefaultRejectReasons[0];
         using var response = await manager.PostAsJsonAsync($"/v1/r/orders/{orderId}/reject", new { reasonId = reason.Id }, ct);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }

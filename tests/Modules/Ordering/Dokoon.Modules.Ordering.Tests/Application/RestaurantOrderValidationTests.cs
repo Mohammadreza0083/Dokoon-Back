@@ -7,9 +7,10 @@ public sealed class RestaurantOrderValidationTests
     public static TheoryData<string, bool> ReasonIds => new()
     {
         { "", false },
-        { "bad-id", false },
-        { "00000000-0000-0000-0000-000000000000", false },
-        { "0192ab0c-52e2-7432-b3ba-6d3dbdf0d857", true },
+        { " ", false },
+        { new string('a', 65), false },
+        { new string('a', 64), true },
+        { "out_of_range", true },
     };
 
     [Theory]
@@ -23,13 +24,13 @@ public sealed class RestaurantOrderValidationTests
 
     [Theory]
     [MemberData(nameof(ReasonIds))]
-    public void Reject_requires_a_nonempty_guid_reason(string reasonId, bool valid)
+    public void Reject_requires_a_reason_id_that_fits_the_order(string reasonId, bool valid)
         => new RejectOrderCommandValidator().Validate(new RejectOrderCommand(Ids.New(), Ids.New(), reasonId))
             .IsValid.ShouldBe(valid);
 
     [Theory]
     [MemberData(nameof(ReasonIds))]
-    public void Cancel_preparing_requires_a_nonempty_guid_reason(string reasonId, bool valid)
+    public void Cancel_preparing_requires_a_reason_id_that_fits_the_order(string reasonId, bool valid)
         => new CancelPreparingOrderCommandValidator().Validate(new CancelPreparingOrderCommand(Ids.New(), Ids.New(), reasonId))
             .IsValid.ShouldBe(valid);
 }

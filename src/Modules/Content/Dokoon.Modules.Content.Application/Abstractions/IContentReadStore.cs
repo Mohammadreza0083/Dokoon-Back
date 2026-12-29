@@ -23,8 +23,6 @@ public sealed record SupportInfoView(IReadOnlyList<SupportContactView> Contacts,
 
 public sealed record DocTypeView(Guid Id, string Label, string? Hint, bool Required, IReadOnlyList<string> Accept, int MaxMb);
 
-public sealed record RejectReasonView(Guid Id, string Label);
-
 /// <summary>Reads only: active items, by sort order. Entities stay in Infrastructure.</summary>
 public interface IContentReadStore
 {
@@ -32,7 +30,6 @@ public interface IContentReadStore
     Task<PageView?> GetPublishedPageAsync(ContentKey key, CancellationToken ct);
     Task<SupportInfoView> GetSupportInfoAsync(CancellationToken ct);
     Task<IReadOnlyList<DocTypeView>> ListDocTypesAsync(PartnerAudience audience, CancellationToken ct);
-    Task<IReadOnlyList<RejectReasonView>> ListRejectReasonsAsync(CancellationToken ct);
 }
 
 /// <summary>What /app/config answers before the admin saves a configuration (from settings "Content:AppConfig").</summary>

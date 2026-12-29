@@ -27,6 +27,7 @@ public sealed class SupportModule : IModule
         services.AddScoped<TicketAttachments>();
         services.AddScoped<ISupportSettings, SupportSettingsStore>();
         services.AddScoped<Dokoon.Modules.Content.Contracts.IPublicSupportSettings, PublicSupportSettingsReader>();
+        services.AddScoped<Dokoon.Modules.Content.Contracts.IRejectReasons, RejectReasonReader>();
         services.AddScoped<IAdminInbox, AdminInbox>();
         services.AddScoped<AdminRequesterNames>();
         services.AddScoped<ISupportStore, SupportStore>();

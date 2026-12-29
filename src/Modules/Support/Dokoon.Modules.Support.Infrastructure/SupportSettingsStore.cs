@@ -16,7 +16,7 @@ public sealed class SupportSettingsStore(SupportDbContext db, TimeProvider clock
     {
         var payload = await db.Revisions.AsNoTracking().OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
             .Select(x => x.Payload).FirstOrDefaultAsync(ct);
-        return payload is null ? SupportOptions.Defaults() : JsonSerializer.Deserialize<SupportOptions>(payload)!;
+        return payload is null ? SupportOptions.Defaults() : JsonSerializer.Deserialize<SupportOptions>(payload)!.WithUsableRejectReasons();
     }
 
     public async Task SaveAsync(Guid actor, string reason, SupportOptions settings, CancellationToken ct)

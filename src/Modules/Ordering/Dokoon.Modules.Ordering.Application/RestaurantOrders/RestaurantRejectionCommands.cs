@@ -17,7 +17,7 @@ public sealed class RejectOrderCommandValidator : AbstractValidator<RejectOrderC
     {
         RuleFor(command => command.OrderId).NotEmpty();
         RuleFor(command => command.ManagerId).NotEmpty();
-        RuleFor(command => command.ReasonId).Must(ReasonIds.IsGuid).WithMessage("A reason id is required.");
+        RuleFor(command => command.ReasonId).NotEmpty().MaximumLength(ReasonIds.MaxLength);
     }
 }
 
@@ -27,13 +27,14 @@ public sealed class CancelPreparingOrderCommandValidator : AbstractValidator<Can
     {
         RuleFor(command => command.OrderId).NotEmpty();
         RuleFor(command => command.ManagerId).NotEmpty();
-        RuleFor(command => command.ReasonId).Must(ReasonIds.IsGuid).WithMessage("A reason id is required.");
+        RuleFor(command => command.ReasonId).NotEmpty().MaximumLength(ReasonIds.MaxLength);
     }
 }
 
 public static class ReasonIds
 {
-    public static bool IsGuid(string? value) => Guid.TryParse(value, out var id) && id != Guid.Empty;
+    /// <summary>The admin chooses the ids; the order stores them in a column of this length.</summary>
+    public const int MaxLength = 64;
 }
 
 public sealed class RestaurantRejectionHandler(IRestaurantCatalog catalog, IRestaurantOrderStore orders,
@@ -50,13 +51,13 @@ public sealed class RestaurantRejectionHandler(IRestaurantCatalog catalog, IRest
             return CommonErrors.Forbidden;
         }
 
-        var label = await reasons.LabelOfAsync(Guid.Parse(command.ReasonId), cancellationToken);
-        if (label is null)
+        var reason = await UsableReasonAsync(command.OrderId, restaurantId.Value, command.ReasonId, cancellationToken);
+        if (reason.IsFailure)
         {
-            return UnknownReason;
+            return reason.Error;
         }
 
-        var rejected = await orders.RejectAsync(command.OrderId, restaurantId.Value, command.ReasonId, label,
+        var rejected = await orders.RejectAsync(command.OrderId, restaurantId.Value, reason.Value.Id, reason.Value.Label,
             clock.GetUtcNow(), cancellationToken);
         return rejected.IsFailure ? rejected.Error : Progress(rejected.Value);
     }
@@ -70,15 +71,28 @@ public sealed class RestaurantRejectionHandler(IRestaurantCatalog catalog, IRest
             return CommonErrors.Forbidden;
         }
 
-        var label = await reasons.LabelOfAsync(Guid.Parse(command.ReasonId), cancellationToken);
-        if (label is null)
+        var reason = await UsableReasonAsync(command.OrderId, restaurantId.Value, command.ReasonId, cancellationToken);
+        if (reason.IsFailure)
+        {
+            return reason.Error;
+        }
+
+        var canceled = await orders.CancelPreparingAsync(command.OrderId, restaurantId.Value, reason.Value.Id, reason.Value.Label,
+            clock.GetUtcNow(), cancellationToken);
+        return canceled.IsFailure ? canceled.Error : Progress(canceled.Value);
+    }
+
+    private async Task<Result<RejectReasonInfo>> UsableReasonAsync(Guid orderId, Guid restaurantId, string reasonId, CancellationToken ct)
+    {
+        var reason = (await reasons.ListAsync(ct)).FirstOrDefault(item => string.Equals(item.Id, reasonId, StringComparison.Ordinal));
+        if (reason is null)
         {
             return UnknownReason;
         }
 
-        var canceled = await orders.CancelPreparingAsync(command.OrderId, restaurantId.Value, command.ReasonId, label,
-            clock.GetUtcNow(), cancellationToken);
-        return canceled.IsFailure ? canceled.Error : Progress(canceled.Value);
+        // A missing or foreign order is reported by the state change itself.
+        var order = await orders.GetOwnedAsync(orderId, restaurantId, ct);
+        return order is not null && !reason.Applies(order.Fulfillment) ? WrongFulfillment : reason;
     }
 
     internal static AcceptedOrder Progress(Domain.Orders.Order order)
@@ -89,5 +103,8 @@ public sealed class RestaurantRejectionHandler(IRestaurantCatalog catalog, IRest
     }
 
     private static readonly Error UnknownReason = CommonErrors.Validation(
-        new Dictionary<string, string[]> { ["reasonId"] = ["The reason is unknown or inactive."] });
+        new Dictionary<string, string[]> { ["reasonId"] = ["The reason is unknown."] });
+
+    private static readonly Error WrongFulfillment = CommonErrors.Validation(
+        new Dictionary<string, string[]> { ["reasonId"] = ["The reason does not apply to this kind of order."] });
 }

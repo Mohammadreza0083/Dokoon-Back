@@ -9,6 +9,7 @@
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
     <ProjectReference Include="$(DokoonRoot)src/Modules/Support/Dokoon.Modules.Support.Domain/Dokoon.Modules.Support.Domain.csproj" />
+    <ProjectReference Include="$(DokoonRoot)src/Modules/Support/Dokoon.Modules.Support.Infrastructure/Dokoon.Modules.Support.Infrastructure.csproj" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="NSubstitute" />

@@ -63,16 +63,17 @@ public sealed class ContentQueryTests
     public async Task Support_info_and_reject_reasons_pass_through()
     {
         var info = new SupportInfoView([new("phone", "Call", "021")], [new("Q", "A")], [new("Instagram", "@dokoon", "https://instagram.com/dokoon")]);
-        IReadOnlyList<RejectReasonView> reasons = [new(Guid.CreateVersion7(), "Closed")];
+        IReadOnlyList<Dokoon.Modules.Content.Contracts.RejectReasonInfo> reasons = [new("closed", "Closed", "NONE", ["DELIVERY"])];
+        var source = Substitute.For<Dokoon.Modules.Content.Contracts.IRejectReasons>();
         _store.GetSupportInfoAsync(Arg.Any<CancellationToken>()).Returns(info);
-        _store.ListRejectReasonsAsync(Arg.Any<CancellationToken>()).Returns(reasons);
+        source.ListAsync(Arg.Any<CancellationToken>()).Returns(reasons);
 
         var settings = Substitute.For<Dokoon.Modules.Content.Contracts.IPublicSupportSettings>();
         var options = new Dokoon.Modules.Content.Contracts.PublicSupportSettings(null, null, 17, new(3, 5242880, []));
         settings.GetAsync(Arg.Any<CancellationToken>()).Returns(options);
         var actual = (await new GetSupportInfoQueryHandler(_store, settings).Handle(new GetSupportInfoQuery(), CancellationToken.None)).Value;
         actual.ShouldBe(info with { Settings = options });
-        (await new GetRejectReasonsQueryHandler(_store).Handle(new GetRejectReasonsQuery(), CancellationToken.None)).Value.ShouldBe(reasons);
+        (await new GetRejectReasonsQueryHandler(source).Handle(new GetRejectReasonsQuery(), CancellationToken.None)).Value.ShouldBe(reasons);
     }
 
     [Theory]

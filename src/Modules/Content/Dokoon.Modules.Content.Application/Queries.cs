@@ -72,10 +72,11 @@ public sealed class GetDocTypesQueryHandler(IContentReadStore store) : IQueryHan
         => Result<IReadOnlyList<DocTypeView>>.Success(await store.ListDocTypesAsync(query.Audience, cancellationToken));
 }
 
-public sealed record GetRejectReasonsQuery : IQuery<Result<IReadOnlyList<RejectReasonView>>>;
+public sealed record GetRejectReasonsQuery : IQuery<Result<IReadOnlyList<Contracts.RejectReasonInfo>>>;
 
-public sealed class GetRejectReasonsQueryHandler(IContentReadStore store) : IQueryHandler<GetRejectReasonsQuery, Result<IReadOnlyList<RejectReasonView>>>
+public sealed class GetRejectReasonsQueryHandler(Contracts.IRejectReasons reasons)
+    : IQueryHandler<GetRejectReasonsQuery, Result<IReadOnlyList<Contracts.RejectReasonInfo>>>
 {
-    public async ValueTask<Result<IReadOnlyList<RejectReasonView>>> Handle(GetRejectReasonsQuery query, CancellationToken cancellationToken)
-        => Result<IReadOnlyList<RejectReasonView>>.Success(await store.ListRejectReasonsAsync(cancellationToken));
+    public async ValueTask<Result<IReadOnlyList<Contracts.RejectReasonInfo>>> Handle(GetRejectReasonsQuery query, CancellationToken cancellationToken)
+        => Result<IReadOnlyList<Contracts.RejectReasonInfo>>.Success(await reasons.ListAsync(cancellationToken));
 }
