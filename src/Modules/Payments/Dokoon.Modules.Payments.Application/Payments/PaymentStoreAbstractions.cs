@@ -11,6 +11,10 @@ public interface IPaymentSettings
     string? CallbackBaseUrl { get; }
     string? ReturnUrl { get; }
     int MaxAttemptsPerOrder { get; }
+    int MaxDebtAttempts { get; }
+    int DebtAttemptWindowMinutes { get; }
+    int DebtPendingTtlMinutes { get; }
+    string? DebtReturnUrl(string returnApp);
 }
 
 /// <summary>Payment reads and writes the handlers need; the implementation owns the Payments schema.</summary>
@@ -20,6 +24,9 @@ public interface IPaymentStore
     Task<Payment?> FindAsync(string kind, string providerRef, CancellationToken ct);
 
     Task<PaymentStatus?> StatusAsync(Guid paymentId, CancellationToken ct);
+    Task<string?> FailureReasonAsync(Guid paymentId, CancellationToken ct);
+    Task<int> CountDebtAttemptsAsync(Guid restaurantId, DateTimeOffset since, CancellationToken ct);
+    Task<T> ExecuteForRestaurantAsync<T>(Guid restaurantId, Func<CancellationToken, Task<T>> body, CancellationToken ct);
 
     /// <summary>Every attempt made for the order, successful or not.</summary>
     Task<int> CountAttemptsAsync(Guid orderId, CancellationToken ct);

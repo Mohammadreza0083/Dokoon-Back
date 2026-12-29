@@ -1,14 +1,17 @@
 using System.Security.Claims;
 using Dokoon.BuildingBlocks.Application;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Infrastructure.Persistence;
 using Dokoon.BuildingBlocks.Web;
 using Dokoon.BuildingBlocks.Web.Errors;
+using Dokoon.BuildingBlocks.Web.Idempotency;
 using Dokoon.BuildingBlocks.Web.Paging;
 using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.Modules.Finance.Application;
 using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Finance.Infrastructure;
 using Dokoon.Modules.Ordering.Contracts;
+using Dokoon.Modules.Payments.Contracts;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -46,6 +49,8 @@ public sealed class FinanceModule : IModule
         services.AddScoped<IGlobalFinancePolicy>(sp => sp.GetRequiredService<FinanceSettingsStore>());
         services.AddScoped<IFaultCostPolicy>(sp => sp.GetRequiredService<FinanceSettingsStore>());
         services.AddScoped<RestaurantDebtReader>();
+        services.AddScoped<GetRestaurantDebtHandler>();
+        services.AddScoped<IIntegrationEventConsumer<RestaurantDebtPaid>, RestaurantDebtPaymentConsumer>();
         services.AddScoped<IRestaurantCashDebtGate, RestaurantCashDebtGate>();
         services.AddScoped<RestaurantSettlementReader>();
         services.AddSingleton<IRestaurantInvoiceWriter, RestaurantInvoicePdf>();
@@ -102,6 +107,19 @@ public sealed class FinanceModule : IModule
                     .ToHttpResult(TypedResults.Ok))
             .WithSummary("Read the restaurant's debt, its cap and whether cash is disabled")
             .Produces<DebtBalanceDto>();
+
+        restaurant.MapPost("/debt/payment", async (DebtPaymentRequest request, ClaimsPrincipal user, HttpContext context,
+                ISender sender, CancellationToken ct)
+                => (await sender.Send(new StartRestaurantDebtPaymentCommand(AccessClaims.UserIdOf(user), request.Amount,
+                    SessionCookie.AuthenticatedWithCookie(context)), ct)).ToHttpResult(TypedResults.Ok))
+            .RequireRateLimiting(RateLimitPolicies.Checkout)
+            .RequireIdempotencyKey()
+            .WithSummary("Start an online payment of restaurant debt")
+            .Produces<DebtPaymentInit>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         restaurant.MapGet("/settlements", async (ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ListRestaurantSettlementsQuery(AccessClaims.UserIdOf(user)), ct))

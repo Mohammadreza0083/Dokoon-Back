@@ -33,27 +33,24 @@ public sealed class HandleCallbackCommandHandler(
     public async ValueTask<Result<Uri>> Handle(HandleCallbackCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (settings.ReturnUrl is not { Length: > 0 } returnUrl)
-        {
-            return PaymentErrors.PaymentUnavailable;
-        }
+        var returnUrl = settings.ReturnUrl;
 
         var gateway = gateways.Find(request.Provider);
         if (gateway is null)
         {
-            return Redirect(returnUrl, null, "fail");
+            return returnUrl is { Length: > 0 } ? Redirect(returnUrl, null, "fail") : PaymentErrors.PaymentUnavailable;
         }
 
         var callback = gateway.ParseCallback(request.Query);
         if (callback is null)
         {
-            return Redirect(returnUrl, null, "fail");
+            return returnUrl is { Length: > 0 } ? Redirect(returnUrl, null, "fail") : PaymentErrors.PaymentUnavailable;
         }
 
         var payment = await store.FindAsync(gateway.Kind, callback.ProviderRef, cancellationToken);
         if (payment is null)
         {
-            return Redirect(returnUrl, null, "fail");
+            return returnUrl is { Length: > 0 } ? Redirect(returnUrl, null, "fail") : PaymentErrors.PaymentUnavailable;
         }
 
         if (callback.ReportedSuccess)
@@ -66,14 +63,36 @@ public sealed class HandleCallbackCommandHandler(
         }
 
         var status = await store.StatusAsync(payment.Id, cancellationToken);
-        return Redirect(returnUrl, payment.OrderId, status == PaymentStatus.Succeeded ? "ok" : "fail");
+        if (payment.ReturnApp is { } returnApp && payment.Purpose == "restaurant_debt")
+        {
+            if (settings.DebtReturnUrl(returnApp) is not { } debtUrl) return PaymentErrors.PaymentUnavailable;
+            var outcome = status == PaymentStatus.Succeeded ? "ok"
+                : await store.FailureReasonAsync(payment.Id, cancellationToken) == "canceled_by_user" ? "cancel" : "fail";
+            return AppendQuery(debtUrl, $"debtPay={outcome}");
+        }
+
+        return returnUrl is { Length: > 0 }
+            ? Redirect(returnUrl, payment.OrderId, status == PaymentStatus.Succeeded ? "ok" : "fail")
+            : PaymentErrors.PaymentUnavailable;
     }
 
     private static Uri Redirect(string returnUrl, Guid? orderId, string result)
     {
         var query = orderId is { } id ? $"orderId={id}&result={result}" : $"result={result}";
+        return AppendQuery(returnUrl, query);
+    }
+
+    private static Uri AppendQuery(string returnUrl, string query)
+    {
         var uri = new UriBuilder(returnUrl);
         uri.Query = uri.Query.Length > 1 ? $"{uri.Query[1..]}&{query}" : query;
+        // UriBuilder normalizes authority-only custom schemes to a slash. Android deep links
+        // register reports as the authority and the configured URL has no path.
+        if (uri.Scheme == "ir.loghmechiapp.restaurant" && returnUrl.EndsWith("://reports", StringComparison.Ordinal))
+        {
+            return new Uri($"{returnUrl}{uri.Query}", UriKind.Absolute);
+        }
+
         return uri.Uri;
     }
 }

@@ -18,16 +18,27 @@ public sealed class PaymentStore(PaymentsDbContext db) : IPaymentStore, IPayment
             .Select(payment => (PaymentStatus?)payment.Status)
             .SingleOrDefaultAsync(ct);
 
+    public Task<string?> FailureReasonAsync(Guid paymentId, CancellationToken ct)
+        => db.Payments.AsNoTracking().Where(payment => payment.Id == paymentId)
+            .Select(payment => payment.FailureReason).SingleOrDefaultAsync(ct);
+
+    public Task<int> CountDebtAttemptsAsync(Guid restaurantId, DateTimeOffset since, CancellationToken ct)
+        => db.Payments.CountAsync(payment => payment.RestaurantId == restaurantId && payment.CreatedAt >= since, ct);
+
     public Task<int> CountAttemptsAsync(Guid orderId, CancellationToken ct)
         => db.Payments.CountAsync(payment => payment.OrderId == orderId, ct);
 
     public void Add(Payment payment) => db.Payments.Add(payment);
 
-    public async Task<T> ExecuteForOrderAsync<T>(Guid orderId, Func<CancellationToken, Task<T>> body,
-        CancellationToken ct)
+    public Task<T> ExecuteForOrderAsync<T>(Guid orderId, Func<CancellationToken, Task<T>> body, CancellationToken ct)
+        => ExecuteForSubjectAsync($"payments-start:{orderId}", body, ct);
+
+    public Task<T> ExecuteForRestaurantAsync<T>(Guid restaurantId, Func<CancellationToken, Task<T>> body, CancellationToken ct)
+        => ExecuteForSubjectAsync($"payments-debt-start:{restaurantId}", body, ct);
+
+    private async Task<T> ExecuteForSubjectAsync<T>(string key, Func<CancellationToken, Task<T>> body, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var key = $"payments-start:{orderId}";
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
         var result = await body(ct);
         await db.SaveChangesAsync(ct);

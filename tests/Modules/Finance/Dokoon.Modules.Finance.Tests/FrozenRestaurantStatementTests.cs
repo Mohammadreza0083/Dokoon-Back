@@ -8,6 +8,15 @@ public sealed class FrozenRestaurantStatementTests
     private static readonly DateTimeOffset FrozenAt = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void Online_debt_payment_is_recorded_and_reduces_carry()
+    {
+        var statement = FrozenRestaurantStatement.Freeze(Ids.New(), Ids.New(), "Restaurant", Ids.New(), FrozenAt,
+            "Period approved", [new FrozenOrder(Ids.New(), 100_000, 12_000, 0, 100_000, 0, 100_000)], 8_000, 15_000);
+        statement.DebtPayments.ShouldBe(15_000);
+        statement.Net.ShouldBe(-5_000);
+    }
+
+    [Fact]
     public void Payout_records_the_same_id_and_amount_once()
     {
         var actor = Ids.New();
@@ -48,6 +57,7 @@ public sealed class FrozenRestaurantStatementTests
         statement.ConfirmPaid(actor, "Confirmed bank transfer", FrozenAt).IsSuccess.ShouldBeTrue();
         (statement.PaidAt is not null).ShouldBe(paid);
     }
+
     [Fact]
     public void Second_approval_requires_a_distinct_and_eligible_actor_and_preserves_both_reasons()
     {

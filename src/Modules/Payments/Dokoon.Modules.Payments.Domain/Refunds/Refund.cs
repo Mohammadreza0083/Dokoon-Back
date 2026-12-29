@@ -48,7 +48,7 @@ public sealed class Refund : AggregateRoot<Guid>
         ArgumentNullException.ThrowIfNull(payment);
         ArgumentOutOfRangeException.ThrowIfNegative(reserved);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amountToman);
-        if (payment.Status != PaymentStatus.Succeeded)
+        if (payment.Status != PaymentStatus.Succeeded || payment.OrderId is not { } orderId)
         {
             return PaymentActionErrors.NotRefundable;
         }
@@ -65,7 +65,7 @@ public sealed class Refund : AggregateRoot<Guid>
         }
 
         // The (payment, reason) index allows one refund per reason, so every admin refund carries its own.
-        var refund = Request(payment.Id, payment.OrderId, amountToman, string.Empty, now);
+        var refund = Request(payment.Id, orderId, amountToman, string.Empty, now);
         refund.Reason = $"admin:{refund.Id:N}";
         return refund;
     }

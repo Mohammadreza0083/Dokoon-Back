@@ -49,5 +49,9 @@
 
 ## هنوز ساخته نشده
 
-- `POST /r/debt/payment`
 - `POST /r/orders/{id}/loghmechi-courier/quote` و `POST /r/orders/{id}/loghmechi-courier`
+
+
+## پرداخت آنلاین بدهی
+
+POST /v1/r/debt/payment با amount (تومان) و هدر Idempotency-Key؛ خروجی provider، redirectUrl و expiresAt. نتیجه بازگشت در debtPay ثبت می‌شود. بعد از debt.updated مانده را به‌روزرسانی کنید.

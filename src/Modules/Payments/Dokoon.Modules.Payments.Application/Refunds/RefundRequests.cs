@@ -48,7 +48,7 @@ public sealed class ReconcileCommandHandler(IReconciliationStore store, IOrderPa
     private async Task<ReconciliationReport> ReconcileAsync(DateOnly day, List<Guid> mismatches, CancellationToken ct)
     {
         var payments = await store.ListAsync(day, ct);
-        var orderIds = payments.Select(payment => payment.OrderId).Distinct().ToArray();
+        var orderIds = payments.Select(payment => payment.OrderId).OfType<Guid>().Distinct().ToArray();
         var failedOrders = (await orders.GetAsync(orderIds, ct))
             .Where(order => order.Status is "EXPIRED" or "REJECTED" or "CANCELED_BY_CUSTOMER" or "PAYMENT_FAILED")
             .Select(order => order.OrderId).ToHashSet();
@@ -75,9 +75,9 @@ public sealed class ReconcileCommandHandler(IReconciliationStore store, IOrderPa
                 recovered++;
             }
 
-            if (failedOrders.Contains(payment.OrderId)
+            if (payment.OrderId is { } orderId && failedOrders.Contains(orderId)
                 && await store.TryAddRefundAsync(
-                    Refund.Request(payment.Id, payment.OrderId, payment.AmountToman, "orphan", clock.GetUtcNow()), ct))
+                    Refund.Request(payment.Id, orderId, payment.AmountToman, "orphan", clock.GetUtcNow()), ct))
             {
                 refunds++;
             }

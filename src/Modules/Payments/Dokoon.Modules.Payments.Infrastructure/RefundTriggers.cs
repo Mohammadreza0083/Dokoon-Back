@@ -50,7 +50,7 @@ public sealed class RefundTriggers(PaymentsDbContext db, RefundStore refunds, IO
 
         foreach (var payment in await payments.OrderBy(value => value.Id).ToListAsync(ct))
         {
-            await refunds.TryAddAsync(Refund.Request(payment.Id, payment.OrderId, payment.AmountToman, reason,
+            await refunds.TryAddAsync(Refund.Request(payment.Id, orderId, payment.AmountToman, reason,
                 clock.GetUtcNow()), ct);
         }
     }

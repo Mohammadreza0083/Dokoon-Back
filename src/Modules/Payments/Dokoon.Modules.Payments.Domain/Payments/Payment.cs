@@ -16,7 +16,10 @@ public sealed class Payment : AggregateRoot<Guid>
     {
     }
 
-    public Guid OrderId { get; private set; }
+    public Guid? OrderId { get; private set; }
+    public Guid? RestaurantId { get; private set; }
+    public string Purpose { get; private set; } = "order";
+    public string? ReturnApp { get; private set; }
     public Guid CustomerUserId { get; private set; }
     public long AmountToman { get; private set; }
     public string Kind { get; private set; } = string.Empty;
@@ -50,6 +53,24 @@ public sealed class Payment : AggregateRoot<Guid>
             CreatedAt = now,
             ExpiresAt = expiresAt,
         };
+    }
+
+    public static Payment InitiateDebt(Guid restaurantId, Guid managerUserId, long amountToman, string kind,
+        string returnApp, DateTimeOffset expiresAt, DateTimeOffset now)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(restaurantId, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfEqual(managerUserId, Guid.Empty);
+        if (returnApp is not ("restaurant-web" or "restaurant-android"))
+        {
+            throw new ArgumentOutOfRangeException(nameof(returnApp));
+        }
+
+        var payment = Initiate(Guid.Empty, managerUserId, amountToman, kind, expiresAt, now);
+        payment.OrderId = null;
+        payment.RestaurantId = restaurantId;
+        payment.Purpose = "restaurant_debt";
+        payment.ReturnApp = returnApp;
+        return payment;
     }
 
     /// <summary>The gateway's reference for this attempt; unique per kind.</summary>
@@ -86,7 +107,14 @@ public sealed class Payment : AggregateRoot<Guid>
         RefNumber = verification.RefNumber;
         CardMask = verification.CardMask;
         SettledAt = now;
-        Raise(new PaymentSucceeded(Ids.New(), now, Id, OrderId, AmountToman, Kind));
+        if (RestaurantId is { } restaurantId)
+        {
+            Raise(new RestaurantDebtPaid(Ids.New(), now, Id, restaurantId, AmountToman, Kind));
+        }
+        else if (OrderId is { } orderId)
+        {
+            Raise(new PaymentSucceeded(Ids.New(), now, Id, orderId, AmountToman, Kind));
+        }
         return Result.Success();
     }
 
@@ -101,7 +129,10 @@ public sealed class Payment : AggregateRoot<Guid>
         Status = PaymentStatus.Failed;
         FailureReason = reason;
         SettledAt = now;
-        Raise(new PaymentFailed(Ids.New(), now, Id, OrderId, reason));
+        if (OrderId is { } orderId)
+        {
+            Raise(new PaymentFailed(Ids.New(), now, Id, orderId, reason));
+        }
     }
 
     public void Expire(DateTimeOffset now)
