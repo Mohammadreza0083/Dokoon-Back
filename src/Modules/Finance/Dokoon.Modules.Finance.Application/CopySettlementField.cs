@@ -2,13 +2,17 @@ using System.Globalization;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Identity.Contracts;
+using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
 
 namespace Dokoon.Modules.Finance.Application;
 
-public sealed record SettlementCopyDto(string Value);
+public sealed record SettlementCopyDto(string Value)
+{
+    public override string ToString() => nameof(SettlementCopyDto);
+}
 
 internal static class SettlementBankCopy
 {
@@ -19,6 +23,25 @@ internal static class SettlementBankCopy
     {
         Details = new Dictionary<string, object?> { ["reason"] = BlockedReason },
     };
+
+    public static async Task<FrozenStatementDto> DescribeAsync(this IPayoutAccounts accounts, FrozenStatementDto statement, CancellationToken ct)
+        => (await accounts.DescribeAsync([statement], ct))[0];
+
+    /// <summary>Adds the masked bank details of each statement's verified account, with one read for the whole page.</summary>
+    public static async Task<IReadOnlyList<FrozenStatementDto>> DescribeAsync(this IPayoutAccounts accounts,
+        IReadOnlyList<FrozenStatementDto> statements, CancellationToken ct)
+    {
+        var ids = statements.Where(row => row.PayoutAccountId is not null).Select(row => row.PayoutAccountId!.Value).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return statements;
+        }
+
+        var summaries = await accounts.SummariesAsync(ids, ct);
+        return statements.Select(row => row.PayoutAccountId is { } id && summaries.TryGetValue(id, out var account)
+            ? row with { HolderName = account.HolderName, Bank = account.Bank, ShebaMasked = account.ShebaMasked, BankCopyBlockedReason = null }
+            : row).ToArray();
+    }
 }
 
 public sealed record CopySettlementFieldCommand(Guid ActorUserId, Guid Id, string? Field)
@@ -37,7 +60,8 @@ public sealed class CopySettlementFieldValidator : AbstractValidator<CopySettlem
     }
 }
 
-public sealed class CopySettlementFieldHandler(IAdminCityScope scopes, IFrozenStatementStore store, IAdminAuditLog audit, ICourierStatementLedger? courierStatements = null)
+public sealed class CopySettlementFieldHandler(IAdminCityScope scopes, IFrozenStatementStore store, IAdminAuditLog audit, IPayoutAccounts accounts,
+    ICourierStatementLedger? courierStatements = null)
     : ICommandHandler<CopySettlementFieldCommand, Result<SettlementCopyDto>>
 {
     public async ValueTask<Result<SettlementCopyDto>> Handle(CopySettlementFieldCommand command, CancellationToken cancellationToken)
@@ -59,23 +83,37 @@ public sealed class CopySettlementFieldHandler(IAdminCityScope scopes, IFrozenSt
             return CommonErrors.NotFound;
         }
 
-        if (command.Field != "AMOUNT")
-        {
-            return SettlementBankCopy.Unavailable;
-        }
-
         if (amount <= 0)
         {
             return new Error("NOT_PAYABLE", "The frozen statement has no payable amount.", ErrorKind.Conflict);
         }
 
-        var action = courier switch
+        var value = amount.ToString(CultureInfo.InvariantCulture);
+        if (command.Field != "AMOUNT")
         {
-            { IsFleet: true } => "fleet.settlement.amount.copied",
-            not null => "courier.settlement.amount.copied",
-            _ => "restaurant.settlement.amount.copied",
+            // Only the account fixed on this statement: an unchecked or newer account is never offered here.
+            if ((statement?.PayoutAccountId ?? courier?.PayoutAccountId) is not { } accountId
+                || await accounts.FindAsync(accountId, cancellationToken) is not { } account)
+            {
+                return SettlementBankCopy.Unavailable;
+            }
+
+            value = command.Field == "SHEBA" ? account.Sheba : account.HolderName;
+        }
+
+        var owner = courier switch
+        {
+            { IsFleet: true } => "fleet",
+            not null => "courier",
+            _ => "restaurant",
         };
-        await audit.WriteAsync(command.ActorUserId, action, command.Id.ToString(), cancellationToken);
-        return new SettlementCopyDto(amount.ToString(CultureInfo.InvariantCulture));
+        var field = command.Field switch
+        {
+            "SHEBA" => "sheba",
+            "HOLDER" => "holder",
+            _ => "amount",
+        };
+        await audit.WriteAsync(command.ActorUserId, $"{owner}.settlement.{field}.copied", command.Id.ToString(), cancellationToken);
+        return new SettlementCopyDto(value);
     }
 }

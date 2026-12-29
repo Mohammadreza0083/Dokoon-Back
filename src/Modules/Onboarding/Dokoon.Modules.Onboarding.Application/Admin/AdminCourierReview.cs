@@ -15,11 +15,11 @@ public sealed record AdminFleetInput(Guid CityId, string? Name, string? Type, st
 {
     public override string ToString() => nameof(AdminFleetInput);
 }
-public sealed record AdminFleetDto(Guid Id, string Name, string Type, Guid CityId, Guid ManagerId, bool Active)
+public sealed record AdminFleetDto(Guid Id, string Name, string Type, Guid CityId, Guid ManagerId, bool Active, decimal? CommissionRate = null)
 {
     public static AdminFleetDto From(Fleet fleet) => new(fleet.Id, fleet.Name,
         fleet.Type == FleetType.Taxi ? "taxi" : "motor_team", fleet.CityId!.Value,
-        fleet.ManagerUserId, fleet.Status == FleetStatus.Active);
+        fleet.ManagerUserId, fleet.Status == FleetStatus.Active, fleet.CommissionRate);
 }
 public sealed record ReviewIndependentCourier(Guid ActorUserId, Guid Id, CourierReviewInput Input) : ICommand<Result>, IAdminRequest
 {

@@ -22,7 +22,7 @@ public sealed class RestaurantFinanceOrders(OrderingDbContext db) : IRestaurantF
             order.PaymentStatus == Order.CashCollected && (order.Fulfillment == Order.Pickup || order.CourierMode == Order.CourierOwn)
                 ? order.RestaurantCashCollected ?? order.Total : 0,
             order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon,
-            includeLines ? order.Lines.Select(line => new FinanceOrderLine(line.Title, line.Qty)).ToList() : new List<FinanceOrderLine>(), order.Id, order.Address.CityId, order.RestaurantName))
+            includeLines ? order.Lines.Select(line => new FinanceOrderLine(line.Title, line.Qty)).ToList() : new List<FinanceOrderLine>(), order.Id, order.Address.CityId, order.RestaurantName, order.CourierCommissionRate))
             .AsAsyncEnumerable();
     }
 
@@ -47,13 +47,14 @@ public sealed class RestaurantFinanceOrders(OrderingDbContext db) : IRestaurantF
             order.DeliveryFee,
             order.Total,
             order.CommissionPercent,
+            order.CourierCommissionRate,
             IsCash = order.PayMethod == Order.Cash,
             CashHeld = order.PaymentStatus == Order.CashCollected && (order.Fulfillment == Order.Pickup || order.CourierMode == Order.CourierOwn)
                 ? order.RestaurantCashCollected ?? order.Total : 0,
             DokoonCourier = order.Fulfillment == Order.Delivery && order.CourierMode == Order.CourierDokoon,
         }).Select(group => new FinanceDebtAccrual(group.Key.RestaurantId, group.Key.CityId, group.Key.RestaurantName,
             group.Max(order => order.DeliveredAt!.Value), group.Key.ItemsTotal, group.Key.DeliveryFee, group.Key.Total,
-            group.Key.CommissionPercent, group.Key.IsCash, group.Key.CashHeld, group.Key.DokoonCourier, group.LongCount()))
+            group.Key.CommissionPercent, group.Key.IsCash, group.Key.CashHeld, group.Key.DokoonCourier, group.LongCount(), group.Key.CourierCommissionRate))
             .ToArrayAsync(ct);
     }
 }

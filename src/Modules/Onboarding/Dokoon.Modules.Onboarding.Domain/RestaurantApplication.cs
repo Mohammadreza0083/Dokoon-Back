@@ -6,7 +6,8 @@ namespace Dokoon.Modules.Onboarding.Domain;
 public enum RestaurantApplicationStatus { Pending, Rejected, Active }
 
 /// <summary>What a restaurant submits: the contract fields, with the Sheba already parsed.</summary>
-public sealed record RestaurantRegistration(string Name, string AddressText, double Lat, double Lng, Guid CityId, Sheba Sheba, bool AllowCash);
+public sealed record RestaurantRegistration(string Name, string AddressText, double Lat, double Lng, Guid CityId, Sheba Sheba, bool AllowCash,
+    string? DeliveryProvider = null, long? OwnCourierFee = null, double? OwnCourierRadiusKm = null);
 
 /// <summary>
 /// One restaurant's registration (B-28), keyed by its manager. A rejected application is reused:
@@ -35,6 +36,9 @@ public sealed class RestaurantApplication : AggregateRoot<Guid>
     public string Sheba { get; private set; } = string.Empty;
 
     public bool AllowCash { get; private set; }
+    public string? DeliveryProvider { get; private set; }
+    public long? OwnCourierFee { get; private set; }
+    public double? OwnCourierRadiusKm { get; private set; }
     public string? RejectReason { get; private set; }
     public DateTimeOffset SubmittedAt { get; private set; }
     public DateTimeOffset? DecidedAt { get; private set; }
@@ -128,12 +132,16 @@ public sealed class RestaurantApplication : AggregateRoot<Guid>
         CityId = registration.CityId;
         Sheba = registration.Sheba.Value;
         AllowCash = registration.AllowCash;
+        DeliveryProvider = registration.DeliveryProvider;
+        OwnCourierFee = DeliveryProvider == "RESTAURANT" ? registration.OwnCourierFee : null;
+        OwnCourierRadiusKm = DeliveryProvider == "RESTAURANT" ? registration.OwnCourierRadiusKm : null;
         Status = RestaurantApplicationStatus.Pending;
         SubmittedAt = now;
     }
 
     private void RaiseSubmitted(DateTimeOffset now)
-        => Raise(new RestaurantApplicationSubmitted(Ids.New(), now, ManagerUserId, Name, AddressText, Lat, Lng, CityId, AllowCash));
+        => Raise(new RestaurantApplicationSubmitted(Ids.New(), now, ManagerUserId, Name, AddressText, Lat, Lng, CityId, AllowCash,
+            DeliveryProvider, OwnCourierFee, OwnCourierRadiusKm));
 
     /// <summary>An approved Sheba change: the new account replaces the old one.</summary>
     public Result ChangeSheba(string sheba)
@@ -169,6 +177,24 @@ public sealed class RestaurantApplication : AggregateRoot<Guid>
         if (registration.CityId == Guid.Empty)
         {
             fields["city"] = ["A city is required."];
+        }
+
+        if (registration.DeliveryProvider is not (null or "DOKOON" or "RESTAURANT"))
+        {
+            fields["deliveryProvider"] = ["Choose DOKOON or RESTAURANT."];
+        }
+
+        if (registration.DeliveryProvider == "RESTAURANT")
+        {
+            if (registration.OwnCourierFee is not >= 0)
+            {
+                fields["ownCourierFee"] = ["A non-negative fee is required."];
+            }
+
+            if (registration.OwnCourierRadiusKm is not > 0 || !double.IsFinite(registration.OwnCourierRadiusKm.Value))
+            {
+                fields["ownCourierRadiusKm"] = ["A positive finite radius is required."];
+            }
         }
 
         return fields.Count == 0 ? Result.Success() : CommonErrors.Validation(fields);

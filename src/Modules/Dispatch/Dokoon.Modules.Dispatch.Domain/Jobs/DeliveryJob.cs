@@ -30,6 +30,9 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     public bool CashOrder { get; private set; }
     public long DueToman { get; private set; }
     public long EarnToman { get; private set; }
+    public long? DeliveryFeeToman { get; private set; }
+    public decimal? CommissionRate { get; private set; }
+    public long? CommissionToman { get; private set; }
     public long? CashCollectedToman { get; private set; }
     public bool CashMismatch { get; private set; }
     public DateTimeOffset OpenedAt { get; private set; }
@@ -49,7 +52,7 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
     /// <summary>EF materializes the persisted offers here so wave and accept rules see them.</summary>
     public ICollection<DeliveryOffer> Offers => _offers;
 
-    public static DeliveryJob Open(Guid orderId, bool cashOrder, long dueToman, long earnToman, DateTimeOffset now)
+    public static DeliveryJob Open(Guid orderId, bool cashOrder, long dueToman, long earnToman, DateTimeOffset now, long? deliveryFeeToman = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(orderId, Guid.Empty);
         return new DeliveryJob
@@ -60,6 +63,7 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
             CashOrder = cashOrder,
             DueToman = dueToman,
             EarnToman = earnToman,
+            DeliveryFeeToman = deliveryFeeToman,
             OpenedAt = now,
         };
     }
@@ -120,9 +124,10 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         }
 
         bool repeating = Wave >= policy.Waves.Count;
-        if (repeating)
+        // Without a finished window (a courier just withdrew) this round is the last chance before "not found".
+        if (repeating && WaveEndsAt is { } finished)
         {
-            FirstCycleExhaustedAt ??= WaveEndsAt ?? now;
+            FirstCycleExhaustedAt ??= finished;
         }
 
         var next = repeating ? new DispatchWaveRule(null, policy.RepeatSeconds) : policy.Waves[Wave];
@@ -298,6 +303,17 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
             fleetId, courierName, courierPhone));
     }
 
+    public long OfferEarning(decimal rate)
+        => DeliveryFeeToman is { } fee ? fee - FinanceCommission.Amount(fee, rate) : EarnToman;
+
+    public void SnapshotCommission(decimal rate)
+    {
+        if (DeliveryFeeToman is not { } fee || Status != JobStatus.Assigned) return;
+        CommissionRate = rate;
+        CommissionToman = FinanceCommission.Amount(fee, rate);
+        EarnToman = fee - CommissionToman.Value;
+    }
+
     public void RestoreFleet(Guid? fleetId)
     {
         if (Status == JobStatus.Assigned)
@@ -394,11 +410,14 @@ public sealed class DeliveryJob : AggregateRoot<Guid>
         Status = JobStatus.Offering;
         Stage = null;
         CourierUserId = null;
-        // The accepted wave is over: the next sweep searches again instead of idling until its window ends.
-        if (WaveEndsAt > now)
-        {
-            WaveEndsAt = now;
-        }
+        // The next sweep searches again at once. "Not found" and the customer's choice belong to the earlier
+        // search: they may only come back after one more round finds nobody.
+        WaveEndsAt = null;
+        FirstCycleExhaustedAt = null;
+        StuckReportedAt = null;
+        CustomerChoice = null;
+        CustomerChoiceId = null;
+        CustomerChoiceAt = null;
 
         Raise(new CourierReleased(Ids.New(), now, OrderId, courierUserId, "withdraw"));
         return Result.Success();

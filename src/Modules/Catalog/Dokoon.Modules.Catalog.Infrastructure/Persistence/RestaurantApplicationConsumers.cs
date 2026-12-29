@@ -23,6 +23,13 @@ public sealed class RestaurantApplicationSubmittedConsumer(CatalogDbContext db, 
             return;
         }
 
+        var courier = integrationEvent.DeliveryProvider switch
+        {
+            "RESTAURANT" => "own",
+            "DOKOON" => "dokoon",
+            _ => null,
+        };
+
         var existing = await db.Restaurants
             .SingleOrDefaultAsync(row => row.ManagerUserId == integrationEvent.UserId && row.DeletedAt == null, ct);
         if (existing is null)
@@ -39,7 +46,8 @@ public sealed class RestaurantApplicationSubmittedConsumer(CatalogDbContext db, 
             }
 
             // Registration's cash choice wins over the Create default.
-            created.Value.UpdateSettings(integrationEvent.AllowCash, allowExtras: true, etaMin: 30, etaMax: 45);
+            created.Value.UpdateSettings(integrationEvent.AllowCash, allowExtras: true, etaMin: 30, etaMax: 45,
+                defaultCourier: courier, ownCourierFee: integrationEvent.OwnCourierFee, ownCourierRadiusKm: integrationEvent.OwnCourierRadiusKm);
             db.Restaurants.Add(created.Value);
         }
         else
@@ -47,7 +55,8 @@ public sealed class RestaurantApplicationSubmittedConsumer(CatalogDbContext db, 
             existing.UpdateProfile(integrationEvent.Name, integrationEvent.AddressText, location.Value, integrationEvent.CityId);
 
             // A resubmission carries a fresh registration: its settings apply to the existing row too.
-            existing.UpdateSettings(integrationEvent.AllowCash, allowExtras: true, etaMin: 30, etaMax: 45);
+            existing.UpdateSettings(integrationEvent.AllowCash, allowExtras: true, etaMin: 30, etaMax: 45,
+                defaultCourier: courier, ownCourierFee: integrationEvent.OwnCourierFee, ownCourierRadiusKm: integrationEvent.OwnCourierRadiusKm);
         }
 
         await db.SaveChangesAsync(ct);

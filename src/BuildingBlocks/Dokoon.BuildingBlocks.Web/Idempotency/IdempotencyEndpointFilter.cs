@@ -21,7 +21,7 @@ namespace Dokoon.BuildingBlocks.Web.Idempotency;
 /// </summary>
 public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, bool required,
     Func<EndpointFilterInvocationContext, ValueTask<object?>>? replaySuccess = null,
-    Func<EndpointFilterInvocationContext, ValueTask<Result<string>>>? authorize = null) : IEndpointFilter
+    Func<EndpointFilterInvocationContext, ValueTask<Result<string>>>? authorize = null, bool storeSuccess = true) : IEndpointFilter
 {
     public const string HeaderName = "Idempotency-Key";
     public const string ReplayedHeaderName = "Idempotent-Replayed";
@@ -109,7 +109,7 @@ public sealed partial class IdempotencyEndpointFilter(IIdempotencyStore store, b
         }
 
         var status = StatusOf(result);
-        if (IsStorable(status))
+        if (IsStorable(status) && (storeSuccess || status >= StatusCodes.Status300MultipleChoices))
         {
             var rebuildOnReplay = replaySuccess is not null && status < StatusCodes.Status300MultipleChoices;
             var body = !rebuildOnReplay && result is IValueHttpResult { Value: { } value }
@@ -217,6 +217,13 @@ public static class IdempotencyEndpointExtensions
         Func<EndpointFilterInvocationContext, ValueTask<Result<string>>> authorize)
         => AddFilter(endpoint, required: true, authorize: authorize);
 
+    /// <summary>
+    /// For an answer that carries a secret: only concurrent use of the key is refused. The answer is never written
+    /// to the store, so a repeated request runs again.
+    /// </summary>
+    public static RouteHandlerBuilder RequireIdempotencyKeyWithoutStoring(this RouteHandlerBuilder endpoint)
+        => AddFilter(endpoint, required: true, storeSuccess: false);
+
     public static RouteHandlerBuilder AcceptIdempotencyKey(this RouteHandlerBuilder endpoint)
         => AddFilter(endpoint, required: false);
 
@@ -246,13 +253,13 @@ public static class IdempotencyEndpointExtensions
 
     private static RouteHandlerBuilder AddFilter(RouteHandlerBuilder endpoint, bool required,
         Func<EndpointFilterInvocationContext, ValueTask<object?>>? replaySuccess = null,
-        Func<EndpointFilterInvocationContext, ValueTask<Result<string>>>? authorize = null)
+        Func<EndpointFilterInvocationContext, ValueTask<Result<string>>>? authorize = null, bool storeSuccess = true)
     {
         BufferBody(endpoint);
         return endpoint.AddEndpointFilterFactory((_, next) => invocation =>
         {
             var store = invocation.HttpContext.RequestServices.GetRequiredService<IIdempotencyStore>();
-            return new IdempotencyEndpointFilter(store, required, replaySuccess, authorize).InvokeAsync(invocation, next);
+            return new IdempotencyEndpointFilter(store, required, replaySuccess, authorize, storeSuccess).InvokeAsync(invocation, next);
         });
     }
 }

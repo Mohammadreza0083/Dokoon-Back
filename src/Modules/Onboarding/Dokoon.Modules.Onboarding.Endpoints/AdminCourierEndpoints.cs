@@ -113,6 +113,22 @@ internal static class AdminCourierEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
+        v1.MapPut("/admin/fleets/{id:guid}/commission", async (Guid id, FleetCommissionInput input,
+                ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new UpdateFleetCommission(AccessClaims.UserIdOf(user), id, input), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .RequireAuthorization(AuthorizationPolicies.Admin, PermissionPolicies.For(AdminCourierPermissions.ManageFleets))
+            .RequireIdempotencyKey()
+            .RequireRateLimiting(RateLimitPolicies.General)
+            .WithTags("admin-couriers")
+            .WithSummary("Set the fleet commission override, or clear it")
+            .Produces<AdminFleetDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         v1.MapPut("/admin/fleets/{id:guid}/suspension", async (Guid id, CourierSuspensionInput input,
                 ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new SuspendAdminFleet(AccessClaims.UserIdOf(user), id, input), ct))

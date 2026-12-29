@@ -3,7 +3,8 @@ using Dokoon.SharedKernel;
 namespace Dokoon.Modules.Onboarding.Contracts;
 
 public sealed record RestaurantApplicationSubmitted(
-    Guid EventId, DateTimeOffset OccurredAt, Guid UserId, string Name, string AddressText, double Lat, double Lng, Guid CityId, bool AllowCash) : IDomainEvent;
+    Guid EventId, DateTimeOffset OccurredAt, Guid UserId, string Name, string AddressText, double Lat, double Lng, Guid CityId, bool AllowCash,
+    string? DeliveryProvider = null, long? OwnCourierFee = null, double? OwnCourierRadiusKm = null) : IDomainEvent;
 
 public sealed record RestaurantApplicationApproved(Guid EventId, DateTimeOffset OccurredAt, Guid UserId) : IDomainEvent;
 

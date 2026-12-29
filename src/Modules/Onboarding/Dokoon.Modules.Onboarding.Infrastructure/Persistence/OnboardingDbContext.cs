@@ -15,6 +15,8 @@ public sealed class OnboardingDbContext(DbContextOptions<OnboardingDbContext> op
     public DbSet<Fleet> Fleets => Set<Fleet>();
     public DbSet<ShebaChangeRequest> ShebaChangeRequests => Set<ShebaChangeRequest>();
 
+    public DbSet<PayoutAccount> PayoutAccounts => Set<PayoutAccount>();
+
     public static OnboardingDbContext Create(string connectionString)
         => new(new DbContextOptionsBuilder<OnboardingDbContext>()
             .UseDokoonPostgres(connectionString, SchemaName, typeof(OnboardingDbContext).Assembly)

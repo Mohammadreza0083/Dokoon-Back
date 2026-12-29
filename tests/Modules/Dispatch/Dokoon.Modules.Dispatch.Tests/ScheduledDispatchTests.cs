@@ -22,6 +22,46 @@ public sealed class ScheduledDispatchTests
         job.BeginWave(Now.AddSeconds(11), policy)!.RadiusKm.ShouldBe(6d);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void A_withdrawal_after_the_last_wave_searches_the_city_once_more_before_not_found(int laterWaves)
+    {
+        var courier = Ids.New();
+        var policy = DispatchWavePolicy.Default;
+        var job = DeliveryJob.Open(Ids.New(), true, 52_000, 20_000, Now);
+        job.ScheduleSearch(Ids.New(), Now);
+        job.BeginWave(Now, policy).ShouldNotBeNull();
+        for (int wave = 1; wave <= laterWaves; wave++)
+        {
+            job.BeginWave(Now.AddMinutes(wave), policy).ShouldNotBeNull();
+        }
+
+        if (job.FirstCycleExhaustedAt is not null)
+        {
+            job.ReportStuck(Ids.New(), Now.AddMinutes(laterWaves)).ShouldBeTrue();
+            job.SelectNoCourierChoice("WAIT", Now.AddMinutes(laterWaves)).IsSuccess.ShouldBeTrue();
+        }
+
+        var accepted = Now.AddMinutes(laterWaves).AddSeconds(5);
+        var offer = job.OfferInCurrentWave([courier], accepted).ShouldHaveSingleItem();
+        job.Accept(offer.Id, courier, accepted).IsSuccess.ShouldBeTrue();
+        var withdrawn = accepted.AddMinutes(5);
+        job.Withdraw(courier, "Courier breakdown", withdrawn).IsSuccess.ShouldBeTrue();
+
+        var extra = job.BeginWave(withdrawn.AddSeconds(1), policy).ShouldNotBeNull();
+        extra.RadiusKm.ShouldBeNull();
+        extra.ExpiresAt.ShouldBe(withdrawn.AddSeconds(61));
+        job.FirstCycleExhaustedAt.ShouldBeNull();
+        job.SelectNoCourierChoice("PICKUP", withdrawn.AddSeconds(2)).Error.Code.ShouldBe("INVALID_TRANSITION");
+
+        job.BeginWave(withdrawn.AddSeconds(61), policy).ShouldNotBeNull();
+        job.FirstCycleExhaustedAt.ShouldBe(withdrawn.AddSeconds(61));
+        job.CustomerChoice.ShouldBeNull();
+        job.ReportStuck(Ids.New(), withdrawn.AddSeconds(61)).ShouldBeTrue();
+        job.SelectNoCourierChoice("PICKUP", withdrawn.AddSeconds(62)).IsSuccess.ShouldBeTrue();
+    }
+
     [Fact]
     public void Preparation_extension_reschedules_before_start_and_ready_can_start_early()
     {

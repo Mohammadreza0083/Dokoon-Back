@@ -23,7 +23,7 @@ public sealed class AdminFinanceExportTests
     private readonly IAdminAuditLog _audit = Substitute.For<IAdminAuditLog>();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private AdminFinanceExportHandler Handler => new(_scopes, _orders, _statements, _ledger, _names, _audit);
+    private AdminFinanceExportHandler Handler => new(_scopes, _orders, _statements, _ledger, _names, _audit, Substitute.For<IPayoutAccounts>());
 
     [Fact]
     public async Task Restaurant_export_uses_the_assigned_city_reports_truncation_and_quotes_formulas()
@@ -42,6 +42,8 @@ public sealed class AdminFinanceExportTests
         row[0].ShouldBe("'=HYPERLINK(1)");
         row[2].ShouldBe(12_000L);
         row[7].ShouldBeNull();
+        row[8].ShouldBe(0L);
+        result.Value.Columns[8].Key.ShouldBe("courierCommission");
         await _audit.Received(1).WriteExportServedAsync(_actor, "settlements-restaurant", _city, 1, Ip, Ct);
     }
 

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Identity.Contracts;
 using Dokoon.SharedKernel;
 using FluentValidation;
@@ -102,7 +103,7 @@ public sealed class SetAdminRestaurantDeliveryValidator : AbstractValidator<SetA
 }
 
 public sealed class AdminRestaurantDeliveryHandler(IAdminCityScope scopes, IAdminRiskConfirmation risk, IAdminRestaurants restaurants,
-    IRestaurantDeliveryHistory history, IAdminActorNames actors, TimeProvider clock)
+    IRestaurantDeliveryHistory history, IAdminActorNames actors, TimeProvider clock, IGlobalFinancePolicy finance)
     : IQueryHandler<GetAdminRestaurantDelivery, Result<AdminRestaurantDelivery>>,
         IQueryHandler<CheckAdminRestaurantDeliveryScope, Result<string>>,
         ICommandHandler<SetAdminRestaurantDelivery, Result<AdminRestaurantDelivery>>
@@ -159,6 +160,12 @@ public sealed class AdminRestaurantDeliveryHandler(IAdminCityScope scopes, IAdmi
 
         var before = RestaurantDeliveryValues.From(restaurant);
         var own = input.DeliveryProvider == "RESTAURANT";
+        if (own && (await finance.ReadAsync(cancellationToken)).OwnCourierLimits is { } limits
+            && OwnCourierLimitValidation.AboveLimits(limits, input.OwnCourierFee, input.OwnCourierRadiusKm) is { Count: > 0 } fields)
+        {
+            return CommonErrors.Validation(fields);
+        }
+
         var updated = restaurant.UpdateSettings(restaurant.AllowCash, restaurant.AllowExtras, restaurant.EtaMin, restaurant.EtaMax,
             own ? "own" : "dokoon", ownCourierFee: own ? input.OwnCourierFee : null,
             ownCourierRadiusKm: own ? input.OwnCourierRadiusKm : null);

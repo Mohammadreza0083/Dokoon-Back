@@ -75,4 +75,18 @@ public sealed class FleetTests
             Sheba.Create("IR890000000000000012344567").Value), Now).Value;
 
     private static Fleet NewFleet(string name = "Test Fleet") => Fleet.Create(name, FleetType.Taxi, Ids.New(), Now).Value;
+
+    [Fact]
+    public void Commission_override_can_be_set_and_removed()
+    {
+        var fleet = NewFleet();
+        fleet.CommissionRate.ShouldBeNull();
+        fleet.ChangeCommission(0m, "test rate update").IsSuccess.ShouldBeTrue();
+        fleet.CommissionRate.ShouldBe(0m);
+        fleet.ChangeCommission(100m, "test rate update").IsSuccess.ShouldBeTrue();
+        fleet.CommissionRate.ShouldBe(100m);
+        fleet.ChangeCommission(null, "test rate reset").IsSuccess.ShouldBeTrue();
+        fleet.CommissionRate.ShouldBeNull();
+        fleet.ChangeCommission(100.01m, "test rate update").IsFailure.ShouldBeTrue();
+    }
 }

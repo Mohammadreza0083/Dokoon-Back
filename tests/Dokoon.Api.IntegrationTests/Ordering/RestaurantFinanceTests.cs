@@ -31,7 +31,8 @@ public sealed class RestaurantFinanceTests(ApiStackFixture fx) : IClassFixture<A
         settlements.GetArrayLength().ShouldBe(1);
         settlements[0].GetProperty("cashReceivedByRestaurant").GetInt64().ShouldBe(150_000);
         var gross = settlements[0].GetProperty("grossTotal").GetInt64();
-        var commission = (long)decimal.Floor(gross * 0.12m);
+        // The delivery fee (20,000 toman) is outside the restaurant commission since KAN-74.
+        var commission = (long)decimal.Floor((gross - 20_000) * 0.12m);
         settlements[0].GetProperty("commissionAmount").GetInt64().ShouldBe(commission);
         settlements[0].GetProperty("net").GetInt64().ShouldBe(gross - commission - 150_000);
         var id = settlements[0].GetProperty("id").GetString();

@@ -48,6 +48,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.RejectReasonId).HasMaxLength(64);
         builder.Property(x => x.RejectReasonLabel).HasMaxLength(120);
         builder.Property(x => x.CommissionPercent).HasPrecision(5, 2);
+        builder.Property(x => x.CourierCommissionRate).HasPrecision(5, 2);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
 
         builder.HasIndex(x => new { x.CustomerUserId, x.PlacedAt, x.Id }).IsDescending(false, true, true);

@@ -1,3 +1,4 @@
+using Dokoon.Modules.Dispatch.Application.Abstractions;
 using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Dispatch.Domain;
 using Dokoon.Modules.Dispatch.Domain.Jobs;
@@ -13,7 +14,7 @@ namespace Dokoon.Modules.Dispatch.Infrastructure.Persistence;
 
 public sealed class OrderManualDispatch(DispatchDbContext db, DeliveryJobStore jobs, IAdminCourierDirectory adminCouriers,
     ICourierDirectory couriers, IOrderDispatchInfo orders, IServiceAreaQuery serviceAreas, IUserDirectory users,
-    DispatchOptions options, TimeProvider clock) : IOrderManualDispatch
+    DispatchOptions options, TimeProvider clock, ICourierEarningPolicy earnings) : IOrderManualDispatch
 {
     private static readonly Error CourierTaken = new("COURIER_TAKEN",
         "The courier or the order is no longer available for assignment.", ErrorKind.Conflict);
@@ -73,6 +74,7 @@ public sealed class OrderManualDispatch(DispatchDbContext db, DeliveryJobStore j
         }
 
         presence.Occupy(job.Id);
+        job.SnapshotCommission(await earnings.RateForAsync(card, ct));
         job.AnnounceAssignment(Ids.New(), now, card.FleetId, card.Name, phone);
         job.RevokePending(Guid.Empty, now);
         try

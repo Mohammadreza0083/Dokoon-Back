@@ -26,6 +26,8 @@ public sealed class Fleet : AggregateRoot<Guid>
 
     /// <summary>Settlement is between the fleet and the platform; drivers have no account of their own.</summary>
     public string? Sheba { get; private set; }
+    public decimal? CommissionRate { get; private set; }
+    public string? CommissionReason { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -107,6 +109,21 @@ public sealed class Fleet : AggregateRoot<Guid>
     {
         ArgumentOutOfRangeException.ThrowIfEqual(cityId, Guid.Empty);
         CityId = cityId;
+    }
+
+    public Result ChangeCommission(decimal? rate, string reason)
+    {
+        if (rate is { } value && !FinanceCommission.ValidRate(value)) return CommonErrors.BadRequest;
+        CommissionRate = rate;
+        CommissionReason = reason;
+        return Result.Success();
+    }
+
+    /// <summary>The account an admin checked with the bank; a fleet cannot change it on its own.</summary>
+    public void SetSheba(Sheba sheba)
+    {
+        ArgumentNullException.ThrowIfNull(sheba);
+        Sheba = sheba.Value;
     }
 
     public void Suspend() => Status = FleetStatus.Suspended;

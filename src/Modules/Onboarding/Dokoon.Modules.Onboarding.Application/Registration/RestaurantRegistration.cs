@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Content.Contracts;
+using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.Modules.Media.Contracts;
 using Dokoon.Modules.Onboarding.Application.Abstractions;
@@ -22,7 +23,10 @@ public sealed record RestaurantRegistrationInput(
     string? Sheba,
     bool? AllowCash,
     IReadOnlyList<RegistrationDocumentInput>? Docs,
-    string? AcceptedTermsVersion = null);
+    string? AcceptedTermsVersion = null,
+    string? DeliveryProvider = null,
+    long? OwnCourierFee = null,
+    double? OwnCourierRadiusKm = null);
 
 public sealed record RegistrationAcceptedDto(string Status);
 
@@ -46,6 +50,11 @@ public sealed class SubmitRestaurantRegistrationValidator : AbstractValidator<Su
         RuleFor(x => x.Input.Lng).Must(lng => lng is >= -180 and <= 180);
         RuleFor(x => x.Input.Sheba).NotEmpty();
         RuleFor(x => x.Input.AcceptedTermsVersion).MaximumLength(IPartnerTerms.MaxVersionLength);
+        RuleFor(x => x.Input.DeliveryProvider).Must(provider => provider is null or "RESTAURANT" or "DOKOON");
+        RuleFor(x => x.Input.OwnCourierFee).Must(fee => fee is >= 0)
+            .When(x => x.Input.DeliveryProvider == "RESTAURANT");
+        RuleFor(x => x.Input.OwnCourierRadiusKm).Must(radius => radius is > 0 && double.IsFinite(radius.Value))
+            .When(x => x.Input.DeliveryProvider == "RESTAURANT");
         RuleFor(x => x.Input.Docs).Must(docs => docs is null or { Count: <= 10 });
         RuleFor(x => x.Input.Docs).Must(docs => docs is null
                 || docs.Select(doc => doc.DocTypeId).Distinct().Count() == docs.Count)
@@ -71,13 +80,33 @@ public sealed class RestaurantRegistrationHandler(
     IManagedRestaurantDirectory managed,
     IPartnerTerms terms,
     IRestaurantTermsAcceptance termsAcceptance,
-    TimeProvider clock)
+    TimeProvider clock,
+    IGlobalFinancePolicy finance)
     : ICommandHandler<SubmitRestaurantRegistrationCommand, Result<RegistrationAcceptedDto>>,
       IQueryHandler<GetRestaurantRegistrationStatusQuery, Result<RegistrationStatusDto>>
 {
     public async ValueTask<Result<RegistrationAcceptedDto>> Handle(SubmitRestaurantRegistrationCommand command, CancellationToken cancellationToken)
     {
         var input = command.Input;
+        if (input.DeliveryProvider == "RESTAURANT" && (await finance.ReadAsync(cancellationToken)).OwnCourierLimits is { } limits)
+        {
+            var fields = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            if (input.OwnCourierFee > limits.MaxFee)
+            {
+                fields["ownCourierFee"] = ["The fee is above the platform limit."];
+            }
+
+            if (input.OwnCourierRadiusKm > limits.MaxRadiusKm)
+            {
+                fields["ownCourierRadiusKm"] = ["The radius is above the platform limit."];
+            }
+
+            if (fields.Count > 0)
+            {
+                return CommonErrors.Validation(fields);
+            }
+        }
+
         var sheba = Sheba.Create(input.Sheba);
         if (sheba.IsFailure)
         {
@@ -131,7 +160,8 @@ public sealed class RestaurantRegistrationHandler(
         }
 
         var registration = new RestaurantRegistration(
-            input.Name!, input.Address!, point.Value.Lat, point.Value.Lng, cityId.Value, sheba.Value, input.AllowCash ?? false);
+            input.Name!, input.Address!, point.Value.Lat, point.Value.Lng, cityId.Value, sheba.Value, input.AllowCash ?? false,
+            input.DeliveryProvider, input.OwnCourierFee, input.OwnCourierRadiusKm);
         var now = clock.GetUtcNow();
         if (existing is null)
         {

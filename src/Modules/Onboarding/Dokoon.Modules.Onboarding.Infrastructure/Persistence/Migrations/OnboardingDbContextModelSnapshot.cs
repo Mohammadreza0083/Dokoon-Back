@@ -185,6 +185,16 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("city_id");
 
+                    b.Property<decimal?>("CommissionRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("commission_rate");
+
+                    b.Property<string>("CommissionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("commission_reason");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -296,6 +306,57 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                     b.ToTable("partner_documents", "onboarding");
                 });
 
+            modelBuilder.Entity("Dokoon.Modules.Onboarding.Domain.PayoutAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BeneficiaryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beneficiary_id");
+
+                    b.Property<string>("HolderName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("holder_name");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Sheba")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("sheba");
+
+                    b.Property<DateTimeOffset>("VerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verified_at");
+
+                    b.Property<Guid>("VerifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("verified_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payout_accounts");
+
+                    b.HasIndex("Kind", "BeneficiaryId", "VerifiedAt")
+                        .HasDatabaseName("ix_payout_accounts_kind_beneficiary_id_verified_at");
+
+                    b.ToTable("payout_accounts", "onboarding");
+                });
+
             modelBuilder.Entity("Dokoon.Modules.Onboarding.Domain.RestaurantApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -320,6 +381,11 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("decided_at");
 
+                    b.Property<string>("DeliveryProvider")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("delivery_provider");
+
                     b.Property<double>("Lat")
                         .HasColumnType("double precision")
                         .HasColumnName("lat");
@@ -337,6 +403,14 @@ namespace Dokoon.Modules.Onboarding.Infrastructure.Persistence.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("name");
+
+                    b.Property<long?>("OwnCourierFee")
+                        .HasColumnType("bigint")
+                        .HasColumnName("own_courier_fee");
+
+                    b.Property<double?>("OwnCourierRadiusKm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("own_courier_radius_km");
 
                     b.Property<string>("RejectReason")
                         .HasMaxLength(300)

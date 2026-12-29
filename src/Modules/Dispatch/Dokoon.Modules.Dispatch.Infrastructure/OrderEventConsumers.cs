@@ -52,7 +52,7 @@ public sealed partial class OrderEventConsumers(
                 return;
             }
 
-            job = DeliveryJob.Open(order.OrderId, order.CashOrder, order.DueToman, earnings.EarnFor(order), now);
+            job = DeliveryJob.Open(order.OrderId, order.CashOrder, order.DueToman, earnings.EarnFor(order), now, order.CourierCommissionRate is null ? null : order.DeliveryFeeToman);
             jobs.Add(job);
         }
 

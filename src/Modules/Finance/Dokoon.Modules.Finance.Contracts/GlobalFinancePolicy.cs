@@ -13,7 +13,7 @@ public sealed record OwnCourierLimits(long MaxFee, double MaxRadiusKm);
 
 /// <summary>The saved platform-wide finance values. Orders keep the values that applied when they were placed.</summary>
 public sealed record GlobalFinancePolicy(decimal DefaultCommissionRate, long? DefaultDebtCap, int DebtWarnPercent,
-    OwnCourierLimits? OwnCourierLimits, IReadOnlyList<CourierFeeTier> CourierFeeTiers);
+    OwnCourierLimits? OwnCourierLimits, IReadOnlyList<CourierFeeTier> CourierFeeTiers, decimal CourierCommissionRate = 0);
 
 public interface IGlobalFinancePolicy
 {

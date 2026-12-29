@@ -47,7 +47,7 @@ public sealed record OrderPlacement(string Number, Guid CustomerUserId, Guid Res
     string RecipientMode, IReadOnlyList<OrderLine> Lines, long ItemsTotal, long DeliveryFee, long Discount, long Total,
     int EtaMin, int EtaMax, string? Note, DateTimeOffset PlacedAt, DateTimeOffset AcceptDeadline,
     string PayMethod = Order.Cash, string Fulfillment = Order.Delivery, DateTimeOffset? PaymentDeadline = null,
-    Guid? PromoId = null, string? PromoCode = null, Guid? OrderId = null, string? CourierMode = null);
+    Guid? PromoId = null, string? PromoCode = null, Guid? OrderId = null, string? CourierMode = null, decimal? CourierCommissionRate = null);
 
 /// <summary>
 /// B-33. The state machine lives here: only these methods change a status, and each legal transition
@@ -123,6 +123,8 @@ public sealed class Order : AggregateRoot<Guid>
     public double RestaurantLng { get; private set; }
     public GeoPoint RestaurantLocation => GeoPoint.Create(RestaurantLat, RestaurantLng).Value;
     public decimal CommissionPercent { get; private set; }
+    /// <summary>Null identifies an order placed before courier commissions were introduced.</summary>
+    public decimal? CourierCommissionRate { get; private set; }
     public OrderStatus Status { get; private set; }
     public int Step { get; private set; }
     public string PayMethod { get; private set; } = Cash;
@@ -185,6 +187,7 @@ public sealed class Order : AggregateRoot<Guid>
             RestaurantLat = placement.RestaurantLocation.Lat,
             RestaurantLng = placement.RestaurantLocation.Lng,
             CommissionPercent = placement.CommissionPercent,
+            CourierCommissionRate = placement.CourierCommissionRate,
             Address = placement.Address,
             RecipientName = placement.RecipientName,
             RecipientPhone = placement.RecipientPhone,

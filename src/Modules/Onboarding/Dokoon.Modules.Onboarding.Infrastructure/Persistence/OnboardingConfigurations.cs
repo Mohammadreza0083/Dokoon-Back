@@ -15,6 +15,7 @@ internal sealed class RestaurantApplicationConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.Name).HasMaxLength(RestaurantApplication.NameMaxLength).IsRequired();
         builder.Property(x => x.AddressText).HasMaxLength(RestaurantApplication.AddressMaxLength).IsRequired();
         builder.Property(x => x.Sheba).HasColumnName("sheba").HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength).IsRequired();
+        builder.Property(x => x.DeliveryProvider).HasMaxLength(16);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.RejectReason).HasMaxLength(RestaurantApplication.RejectReasonMaxLength);
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
@@ -74,6 +75,8 @@ internal sealed class FleetConfiguration : IEntityTypeConfiguration<Fleet>
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.Sheba).HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength);
         builder.Property(x => x.Version).HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
+        builder.Property(x => x.CommissionRate).HasPrecision(5, 2);
+        builder.Property(x => x.CommissionReason).HasMaxLength(500);
         builder.HasIndex(x => x.ManagerUserId).IsUnique();
         builder.HasIndex(x => x.CityId);
     }
@@ -94,5 +97,20 @@ internal sealed class ShebaChangeRequestConfiguration : IEntityTypeConfiguration
         builder.HasIndex(x => new { x.Status, x.RequestedAt, x.Id });
         // One open request per partner: a second pending insert loses in the database too.
         builder.HasIndex(x => new { x.UserId, x.Kind }).IsUnique().HasFilter("status = 'Pending'");
+    }
+}
+
+internal sealed class PayoutAccountConfiguration : IEntityTypeConfiguration<PayoutAccount>
+{
+    public void Configure(EntityTypeBuilder<PayoutAccount> builder)
+    {
+        builder.ToTable("payout_accounts");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.Sheba).HasConversion<ShebaEncryptionConverter>().HasMaxLength(FieldEncryption.ColumnLength).IsRequired();
+        builder.Property(x => x.HolderName).HasMaxLength(PayoutAccount.HolderNameMaxLength).IsRequired();
+        builder.Property(x => x.Reason).HasMaxLength(PayoutAccount.ReasonMaxLength).IsRequired();
+        builder.HasIndex(x => new { x.Kind, x.BeneficiaryId, x.VerifiedAt });
     }
 }

@@ -29,7 +29,7 @@ public sealed record RestaurantOrderInfo(string Name, string Phone, GeoPoint Loc
 public sealed record RestaurantCheckoutSnapshot(Guid Id, Guid CityId, GeoPoint Location, bool Open, bool AllowCash,
     bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent, string DefaultCourier = "dokoon", long? DebtCapOverride = null,
     bool DeliveryAvailable = true, string? EffectiveCourier = null, double? DeliveryRadiusKm = null,
-    IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null)
+    IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null, decimal CourierCommissionRate = 0)
 {
     public string? CourierForDelivery => DeliveryAvailable ? EffectiveCourier ?? DefaultCourier : null;
 

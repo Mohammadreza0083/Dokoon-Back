@@ -61,6 +61,7 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
         }
 
         var statement = frozen.Value;
+        statement.UsePayoutAccount(request.PayoutAccountId);
         var entries = lines.Select(line => new CourierSettlementDelivery(line.DeliveryJobId, statement.Id,
             line.Earnings, line.CashCollected)).ToArray();
         db.CourierSettlements.Add(statement);
@@ -120,7 +121,8 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
     }
 
     public async Task<Result<CourierStatementSnapshot>> ConfirmPaidAsync(Guid statementId, Guid? scopeCityId, Guid actorUserId,
-        DateTimeOffset now, string reason, CancellationToken ct)
+        DateTimeOffset now, string reason, CancellationToken ct, long threshold = PayoutApproval.DefaultThreshold,
+        Guid? validFirstApprover = null, Guid? payoutAccountId = null)
     {
         var row = await Scoped(scopeCityId).SingleOrDefaultAsync(row => row.Id == statementId, ct);
         if (row is null)
@@ -128,7 +130,8 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
             return CommonErrors.NotFound;
         }
 
-        var confirmed = row.ConfirmPaid(actorUserId, now, reason);
+        row.UsePayoutAccount(payoutAccountId);
+        var confirmed = row.ConfirmPaid(actorUserId, now, reason, threshold, validFirstApprover);
         if (confirmed.IsFailure)
         {
             return confirmed.Error;
@@ -161,5 +164,6 @@ public sealed class CourierStatementLedger(DispatchDbContext db, IOrderDispatchC
 
     private static CourierStatementSnapshot ToSnapshot(CourierSettlement row)
         => new(row.Id, row.BeneficiaryId, row.IsFleet, row.CityId!.Value, row.PeriodStart, row.PeriodEnd,
-            row.Earnings, row.CashCollected, row.Amount, row.DeliveryCount, row.FrozenAt!.Value, row.PaidAt);
+            row.Earnings, row.CashCollected, row.Amount, row.DeliveryCount, row.FrozenAt!.Value, row.PaidAt, row.FirstApprovedBy, row.FirstApprovedAt,
+            row.PayoutAccountId);
 }

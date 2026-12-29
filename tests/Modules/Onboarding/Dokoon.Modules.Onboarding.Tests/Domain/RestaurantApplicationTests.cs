@@ -66,6 +66,24 @@ public sealed class RestaurantApplicationTests
         RestaurantApplication.Submit(Ids.New(), registration, Now).IsSuccess.ShouldBe(valid);
     }
 
+    [Fact]
+    public void Own_courier_settings_are_snapshotted_and_sent_to_catalog_then_replaced_on_resubmission()
+    {
+        var registration = Registration() with { DeliveryProvider = "RESTAURANT", OwnCourierFee = 20_000L, OwnCourierRadiusKm = 5 };
+        var application = RestaurantApplication.Submit(Ids.New(), registration, Now).Value;
+        (application.DeliveryProvider, application.OwnCourierFee, application.OwnCourierRadiusKm)
+            .ShouldBe((registration.DeliveryProvider, registration.OwnCourierFee, registration.OwnCourierRadiusKm));
+        var submitted = application.DomainEvents.OfType<RestaurantApplicationSubmitted>().ShouldHaveSingleItem();
+        (submitted.DeliveryProvider, submitted.OwnCourierFee, submitted.OwnCourierRadiusKm)
+            .ShouldBe((registration.DeliveryProvider, registration.OwnCourierFee, registration.OwnCourierRadiusKm));
+        application.Reject("Fixture", Now.AddDays(1)).IsSuccess.ShouldBeTrue();
+        application.Resubmit(Registration() with { DeliveryProvider = "DOKOON" }, Now.AddDays(2)).IsSuccess.ShouldBeTrue();
+        application.DeliveryProvider.ShouldBe("DOKOON");
+        application.OwnCourierFee.ShouldBeNull();
+        application.OwnCourierRadiusKm.ShouldBeNull();
+        application.DomainEvents.OfType<RestaurantApplicationSubmitted>().Last().DeliveryProvider.ShouldBe("DOKOON");
+    }
+
     private static RestaurantRegistration Registration()
         => new("Test Kitchen", "12 Test Street", 35.7, 51.4, Ids.New(), Sheba.Create("IR890000000000000012344567").Value, true);
 }

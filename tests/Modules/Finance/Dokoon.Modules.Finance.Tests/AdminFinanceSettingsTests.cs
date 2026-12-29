@@ -19,6 +19,9 @@ public sealed class AdminFinanceSettingsTests
 
     public static TheoryData<FinanceSettingsInput> InvalidInputs => new(
         Valid with { DefaultCommissionRate = null },
+        Valid with { CourierCommissionRate = -0.01m },
+        Valid with { CourierCommissionRate = 100.01m },
+        Valid with { CourierCommissionRate = 12.345m },
         Valid with { DefaultCommissionRate = -0.01m },
         Valid with { DefaultCommissionRate = 100.01m },
         Valid with { DefaultCommissionRate = 12.345m },
@@ -40,6 +43,28 @@ public sealed class AdminFinanceSettingsTests
         Valid with { Reason = "   too short   " },
         Valid with { Reason = new string('x', 501) },
         Valid with { Password = "" });
+
+    [Fact]
+    public void The_platform_rate_is_exposed_with_zero_as_the_initial_value()
+    {
+        var policy = System.Text.Json.JsonSerializer.SerializeToElement(Saved, System.Text.Json.JsonSerializerOptions.Web);
+        policy.TryGetProperty("courierCommissionRate", out var rate).ShouldBeTrue();
+        rate.GetDecimal().ShouldBe(0m);
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<GlobalFinancePolicy>("""{"defaultCommissionRate":12,"defaultDebtCap":null,"debtWarnPercent":80,"ownCourierLimits":null,"courierFeeTiers":[]}""", System.Text.Json.JsonSerializerOptions.Web);
+        legacy!.CourierCommissionRate.ShouldBe(0m);
+    }
+
+    [Fact]
+    public async Task Setting_and_then_omitting_the_courier_rate_preserves_the_rate()
+    {
+        var (handler, _, _) = Handler(null, Result.Success());
+        var result = await handler.Handle(new UpdateAdminFinanceSettings(Actor, Valid with { CourierCommissionRate = 17.25m }, null),
+            TestContext.Current.CancellationToken);
+        result.Value.CourierCommissionRate.ShouldBe(17.25m);
+        var (existing, _, _) = Handler(null, Result.Success(), Saved with { CourierCommissionRate = 17.25m });
+        (await existing.Handle(new UpdateAdminFinanceSettings(Actor, Valid, null), TestContext.Current.CancellationToken))
+            .Value.CourierCommissionRate.ShouldBe(17.25m);
+    }
 
     [Theory]
     [MemberData(nameof(InvalidInputs))]
@@ -106,14 +131,14 @@ public sealed class AdminFinanceSettingsTests
     public void The_debt_level_follows_the_cap_and_the_warning_percent(long outstanding, long? cap, string level)
         => CashDebtLimit.LevelOf(outstanding, cap, 80).ShouldBe(level);
 
-    private static (AdminFinanceSettingsHandler Handler, IFinanceSettingsStore Store, IAdminAuditLog Audit) Handler(Guid? cityId, Result confirmed)
+    private static (AdminFinanceSettingsHandler Handler, IFinanceSettingsStore Store, IAdminAuditLog Audit) Handler(Guid? cityId, Result confirmed, GlobalFinancePolicy? saved = null)
     {
         var scopes = Substitute.For<IAdminCityScope>();
         scopes.GetAsync(Actor, Arg.Any<CancellationToken>()).Returns(new AdminCityScope(cityId));
         var confirmation = Substitute.For<IAdminRiskConfirmation>();
         confirmation.VerifyAsync(Actor, Valid.Password!, Arg.Any<CancellationToken>()).Returns(confirmed);
         var policy = Substitute.For<IGlobalFinancePolicy>();
-        policy.ReadAsync(Arg.Any<CancellationToken>()).Returns(Saved);
+        policy.ReadAsync(Arg.Any<CancellationToken>()).Returns(saved ?? Saved);
         var store = Substitute.For<IFinanceSettingsStore>();
         var audit = Substitute.For<IAdminAuditLog>();
         return (new AdminFinanceSettingsHandler(scopes, confirmation, policy, store, audit, new FakeTimeProvider(Now)), store, audit);
