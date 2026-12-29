@@ -32,7 +32,7 @@ public sealed class RestaurantDebtPaymentTests(ApiStackFixture fx) : IClassFixtu
         keyless.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using var noDebt = await StartAsync(manager, 1, ct);
         await OrderingTestData.ErrorAsync(noDebt, HttpStatusCode.Conflict, "NO_DEBT", ct);
-        await SeedDebtAsync(data.Restaurant.Id, data.City.Id, 100, ct);
+        await SeedDebtAsync(data.Restaurant.Id, data.City.CityId, 100, ct);
         using var excessive = await StartAsync(manager, 101, ct);
         await OrderingTestData.ErrorAsync(excessive, HttpStatusCode.UnprocessableEntity, "AMOUNT_INVALID", ct);
     }
@@ -44,7 +44,7 @@ public sealed class RestaurantDebtPaymentTests(ApiStackFixture fx) : IClassFixtu
         var data = await new OrderingTestData(fx).CheckoutAsync(ct);
         using var customer = data.Customer;
         using var manager = data.Manager;
-        await SeedDebtAsync(data.Restaurant.Id, data.City.Id, 100, ct);
+        await SeedDebtAsync(data.Restaurant.Id, data.City.CityId, 100, ct);
         await using (var scope = fx.Api.Services.CreateAsyncScope())
         {
             var gate = scope.ServiceProvider.GetRequiredService<IRestaurantCashDebtGate>();
