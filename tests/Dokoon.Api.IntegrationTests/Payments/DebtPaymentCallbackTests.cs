@@ -13,6 +13,29 @@ public sealed class DebtPaymentCallbackTests(ApiStackFixture fx) : IClassFixture
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task Debt_attempt_budget_is_shared_by_managers_of_the_same_restaurant()
+    {
+        var data = new PaymentTestData(fx);
+        await data.EnableAsync("zibal", 0, Ct);
+        var restaurant = Ids.New();
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            data.ScriptStart(PaymentTestData.NewTrackId());
+            await using var scope = fx.Api.Services.CreateAsyncScope();
+            var initiator = scope.ServiceProvider.GetRequiredService<IDebtPaymentInitiator>();
+            (await initiator.StartAsync(new(restaurant, Ids.New(), 100_000, "restaurant-web"), Ct))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        await using var nextScope = fx.Api.Services.CreateAsyncScope();
+        var next = nextScope.ServiceProvider.GetRequiredService<IDebtPaymentInitiator>();
+        var exceeded = await next.StartAsync(new(restaurant, Ids.New(), 100_000, "restaurant-web"), Ct);
+        exceeded.Error.ShouldBe(PaymentErrors.PaymentAttemptsExceeded);
+        data.ScriptStart(PaymentTestData.NewTrackId());
+        (await next.StartAsync(new(Ids.New(), Ids.New(), 100_000, "restaurant-web"), Ct)).IsSuccess.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData("restaurant-web", "https://panel.loghmechiapp.ir/reports", "ok")]
     [InlineData("restaurant-web", "https://panel.loghmechiapp.ir/reports", "fail")]
