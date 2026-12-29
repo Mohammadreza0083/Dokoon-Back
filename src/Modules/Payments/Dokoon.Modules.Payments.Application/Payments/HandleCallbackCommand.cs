@@ -82,17 +82,12 @@ public sealed class HandleCallbackCommandHandler(
         return AppendQuery(returnUrl, query);
     }
 
+    /// <summary>Keeps the allow-listed URL as configured: UriBuilder would add a slash to app links and a port to web links.</summary>
     private static Uri AppendQuery(string returnUrl, string query)
     {
-        var uri = new UriBuilder(returnUrl);
-        uri.Query = uri.Query.Length > 1 ? $"{uri.Query[1..]}&{query}" : query;
-        // UriBuilder normalizes authority-only custom schemes to a slash. Android deep links
-        // register reports as the authority and the configured URL has no path.
-        if (uri.Scheme == "ir.loghmechiapp.restaurant" && returnUrl.EndsWith("://reports", StringComparison.Ordinal))
-        {
-            return new Uri($"{returnUrl}{uri.Query}", UriKind.Absolute);
-        }
-
-        return uri.Uri;
+        var hash = returnUrl.IndexOf('#', StringComparison.Ordinal);
+        var (address, fragment) = hash < 0 ? (returnUrl, string.Empty) : (returnUrl[..hash], returnUrl[hash..]);
+        var separator = address.Contains('?', StringComparison.Ordinal) ? '&' : '?';
+        return new Uri($"{address}{separator}{query}{fragment}", UriKind.Absolute);
     }
 }
