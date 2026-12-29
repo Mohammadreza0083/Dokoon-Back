@@ -33,27 +33,24 @@ public sealed class HandleCallbackCommandHandler(
     public async ValueTask<Result<Uri>> Handle(HandleCallbackCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (settings.ReturnUrl is not { Length: > 0 } returnUrl)
-        {
-            return PaymentErrors.PaymentUnavailable;
-        }
+        var returnUrl = settings.ReturnUrl;
 
         var gateway = gateways.Find(request.Provider);
         if (gateway is null)
         {
-            return Redirect(returnUrl, null, "fail");
+            return returnUrl is { Length: > 0 } ? Redirect(returnUrl, null, "fail") : PaymentErrors.PaymentUnavailable;
         }
 
         var callback = gateway.ParseCallback(request.Query);
         if (callback is null)
         {
-            return Redirect(returnUrl, null, "fail");
+            return returnUrl is { Length: > 0 } ? Redirect(returnUrl, null, "fail") : PaymentErrors.PaymentUnavailable;
         }
 
         var payment = await store.FindAsync(gateway.Kind, callback.ProviderRef, cancellationToken);
         if (payment is null)
         {
-            return Redirect(returnUrl, null, "fail");
+            return returnUrl is { Length: > 0 } ? Redirect(returnUrl, null, "fail") : PaymentErrors.PaymentUnavailable;
         }
 
         if (callback.ReportedSuccess)
@@ -66,14 +63,31 @@ public sealed class HandleCallbackCommandHandler(
         }
 
         var status = await store.StatusAsync(payment.Id, cancellationToken);
-        return Redirect(returnUrl, payment.OrderId, status == PaymentStatus.Succeeded ? "ok" : "fail");
+        if (payment.ReturnApp is { } returnApp && payment.Purpose == "restaurant_debt")
+        {
+            if (settings.DebtReturnUrl(returnApp) is not { } debtUrl) return PaymentErrors.PaymentUnavailable;
+            var outcome = status == PaymentStatus.Succeeded ? "ok"
+                : await store.FailureReasonAsync(payment.Id, cancellationToken) == "canceled_by_user" ? "cancel" : "fail";
+            return AppendQuery(debtUrl, $"debtPay={outcome}");
+        }
+
+        return returnUrl is { Length: > 0 }
+            ? Redirect(returnUrl, payment.OrderId, status == PaymentStatus.Succeeded ? "ok" : "fail")
+            : PaymentErrors.PaymentUnavailable;
     }
 
     private static Uri Redirect(string returnUrl, Guid? orderId, string result)
     {
         var query = orderId is { } id ? $"orderId={id}&result={result}" : $"result={result}";
-        var uri = new UriBuilder(returnUrl);
-        uri.Query = uri.Query.Length > 1 ? $"{uri.Query[1..]}&{query}" : query;
-        return uri.Uri;
+        return AppendQuery(returnUrl, query);
+    }
+
+    /// <summary>Keeps the allow-listed URL as configured: UriBuilder would add a slash to app links and a port to web links.</summary>
+    private static Uri AppendQuery(string returnUrl, string query)
+    {
+        var hash = returnUrl.IndexOf('#', StringComparison.Ordinal);
+        var (address, fragment) = hash < 0 ? (returnUrl, string.Empty) : (returnUrl[..hash], returnUrl[hash..]);
+        var separator = address.Contains('?', StringComparison.Ordinal) ? '&' : '?';
+        return new Uri($"{address}{separator}{query}{fragment}", UriKind.Absolute);
     }
 }

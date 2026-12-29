@@ -42,7 +42,7 @@ public sealed class AdminPaymentPresenter(IAdminPaymentReads payments, IPaymentG
         var payment = candidate.Payment;
         var verified = payment.Status == PaymentStatus.Succeeded;
         var debited = payment.FailureReason == "amount_mismatch";
-        var mismatchType = verified ? order switch
+        var mismatchType = payment.Purpose == "restaurant_debt" ? null : verified ? order switch
         {
             null => "CHARGED_WITHOUT_ORDER",
             { AppliedPaymentId: null } => "VERIFIED_WITHOUT_SETTLEMENT",
@@ -69,7 +69,7 @@ public sealed class AdminPaymentPresenter(IAdminPaymentReads payments, IPaymentG
             _ => "Gateway did not verify the payment.",
         };
         var reference = DisplayReference(payment.RefNumber) ?? DisplayReference(payment.ProviderRef);
-        var refundable = verified ? Math.Max(0, payment.AmountToman - candidate.Refunded - candidate.Pending) : 0;
+        var refundable = verified && payment.OrderId is not null ? Math.Max(0, payment.AmountToman - candidate.Refunded - candidate.Pending) : 0;
         var actions = new List<string>(2);
         if (payment.ProviderRef is not null && (state is "PENDING" or "CHARGED_UNVERIFIED" || mismatch is { Status: not "RESOLVED" }))
         {
@@ -85,8 +85,8 @@ public sealed class AdminPaymentPresenter(IAdminPaymentReads payments, IPaymentG
 
         return new(payment.Id, order?.OrderId, order?.Number, state, mismatch, null, DisplayCard(payment.CardMask),
             payment.AmountToman, candidate.Refunded, refundable, payment.Kind, reference, status, payment.CreatedAt, actions,
-            CanRefundPartially(payment.Kind),
-            verified ? payment.SettledAt : null);
+            payment.OrderId is not null && CanRefundPartially(payment.Kind),
+            verified ? payment.SettledAt : null, Purpose: payment.Purpose, RestaurantId: payment.RestaurantId);
     }
 
     private static string? DisplayCard(string? card)

@@ -18,7 +18,7 @@ internal static class PaymentCallbackEndpoints
                     => (await sender.Send(new HandleCallbackCommand(provider,
                             request.Query.ToDictionary(pair => pair.Key, pair => pair.Value.ToString(),
                                 StringComparer.Ordinal)), ct))
-                        .ToHttpResult(uri => Results.Redirect(uri.ToString())))
+                        .ToHttpResult(uri => Results.Redirect(uri.OriginalString)))
             .AllowAnonymous()
             .RequireRateLimiting(RateLimitPolicies.Public)
             .Produces(StatusCodes.Status302Found)

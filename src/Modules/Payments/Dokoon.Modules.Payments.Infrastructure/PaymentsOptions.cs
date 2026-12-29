@@ -7,6 +7,11 @@ public sealed class PaymentsOptions
 {
     public int PendingTtlMinutes { get; set; } = 15;
     public int MaxAttemptsPerOrder { get; set; } = 5;
+    public int MaxDebtAttempts { get; set; } = 5;
+    public int DebtAttemptWindowMinutes { get; set; } = 15;
+    public int DebtPendingTtlMinutes { get; set; } = 15;
+    public string? DebtWebReturnUrl { get; set; }
+    public string? DebtAndroidReturnUrl { get; set; }
     public string? CallbackBaseUrl { get; set; }
     public string? ReturnUrl { get; set; }
     public string[] AllowedReturnUrls { get; set; } = [];
@@ -63,6 +68,27 @@ public sealed class PaymentsOptionsValidator : IValidateOptions<PaymentsOptions>
         if (options.MaxAttemptsPerOrder is < MinAttempts or > MaxAttempts)
         {
             failures.Add($"Payments:MaxAttemptsPerOrder must be between {MinAttempts} and {MaxAttempts}.");
+        }
+
+        if (options.MaxDebtAttempts is < MinAttempts or > MaxAttempts)
+        {
+            failures.Add($"Payments:MaxDebtAttempts must be between {MinAttempts} and {MaxAttempts}.");
+        }
+        if (options.DebtAttemptWindowMinutes is < MinPendingTtlMinutes or > MaxPendingTtlMinutes
+            || options.DebtPendingTtlMinutes is < MinPendingTtlMinutes or > MaxPendingTtlMinutes)
+        {
+            failures.Add($"Payments debt window and TTL must be between {MinPendingTtlMinutes} and {MaxPendingTtlMinutes} minutes.");
+        }
+
+        foreach (var (url, scheme) in new[] { (options.DebtWebReturnUrl, Uri.UriSchemeHttps),
+                     (options.DebtAndroidReturnUrl, "ir.loghmechiapp.restaurant") })
+        {
+            if (!string.IsNullOrWhiteSpace(url) &&
+                (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != scheme
+                    || !options.AllowedReturnUrls.Contains(url, StringComparer.Ordinal)))
+            {
+                failures.Add("Payments debt return URL must have the expected scheme and be allow-listed.");
+            }
         }
 
         var httpAllowed = _environment.IsDevelopment();

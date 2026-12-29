@@ -11,4 +11,19 @@ public sealed class PaymentSettings(IOptions<PaymentsOptions> options) : IPaymen
     public string? ReturnUrl => options.Value.ReturnUrl;
 
     public int MaxAttemptsPerOrder => options.Value.MaxAttemptsPerOrder;
+    public int MaxDebtAttempts => options.Value.MaxDebtAttempts;
+    public int DebtAttemptWindowMinutes => options.Value.DebtAttemptWindowMinutes;
+    public int DebtPendingTtlMinutes => options.Value.DebtPendingTtlMinutes;
+
+    public string? DebtReturnUrl(string returnApp)
+    {
+        var url = returnApp switch
+        {
+            "restaurant-web" => options.Value.DebtWebReturnUrl,
+            "restaurant-android" => options.Value.DebtAndroidReturnUrl,
+            _ => null
+        };
+        return !string.IsNullOrWhiteSpace(url) && options.Value.AllowedReturnUrls.Contains(url, StringComparer.Ordinal)
+            ? url : null;
+    }
 }

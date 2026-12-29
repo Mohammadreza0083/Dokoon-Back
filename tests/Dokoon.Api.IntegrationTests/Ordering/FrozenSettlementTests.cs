@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Dokoon.Api.IntegrationTests.Payments;
+using Dokoon.BuildingBlocks.Application.Events;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Dispatch.Domain.Finance;
 using Dokoon.Modules.Dispatch.Infrastructure.Persistence;
@@ -13,6 +14,7 @@ using Dokoon.Modules.Identity.Infrastructure.Persistence;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Onboarding.Domain;
 using Dokoon.Modules.Onboarding.Infrastructure.Persistence;
+using Dokoon.Modules.Payments.Contracts;
 using Dokoon.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -316,6 +318,48 @@ public sealed class FrozenSettlementTests(ApiStackFixture fx) : IClassFixture<Ap
 
         using var rejected = await OrderingTestData.PlaceAsync(buyer, draft, ct);
         await OrderingTestData.ErrorAsync(rejected, HttpStatusCode.UnprocessableEntity, "CASH_NOT_ALLOWED", ct);
+    }
+
+
+    [Fact]
+    public async Task Payment_and_statement_freeze_share_the_same_restaurant_lock()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var data = await new OrderingTestData(fx).CheckoutAsync(ct);
+        using var customer = data.Customer;
+        using var manager = data.Manager;
+        await CompleteCashOrderAsync(data, ct, collectFullAmount: true);
+
+        var now = fx.Api.Services.GetRequiredService<TimeProvider>().GetUtcNow();
+        var payment = new RestaurantDebtPaid(Ids.New(), now, Ids.New(), data.Restaurant.Id, 10_000, "test");
+        var (signedIn, _) = await AdminRefundEndpointTests.SignedInAdminAsync(fx, ct, "payments.manage");
+        using var identity = signedIn;
+        using var host = fx.CreatePaymentApi(configureServices: services =>
+        {
+            services.AddSingleton<IAdminCityScope>(new Scope(data.Restaurant.CityId));
+            services.AddSingleton<IAdminRiskConfirmation, AuthorizedTestConfirmation>();
+        });
+        using var admin = host.Client();
+        admin.DefaultRequestHeaders.Authorization = identity.DefaultRequestHeaders.Authorization;
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Ids.New().ToString());
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var consumer = scope.ServiceProvider.GetRequiredService<IIntegrationEventConsumer<RestaurantDebtPaid>>();
+        var record = consumer.HandleAsync(payment, ct);
+        var closing = admin.PostAsJsonAsync($"/v1/admin/settlements/restaurants/{data.Restaurant.Id}/finalize",
+            new { cityId = data.Restaurant.CityId, reason = "Confirm the closed order set", password = "synthetic fixture value" }, ct);
+        await Task.WhenAll(record, closing);
+        using var frozen = await closing;
+        frozen.EnsureSuccessStatusCode();
+        var statement = await OrderingTestData.JsonAsync(frozen, ct);
+        var included = statement.GetProperty("debtPayments").GetInt64();
+
+        await using var db = FinanceDbContext.Create(fx.AppConnection);
+        var rows = await db.DebtPayments.Where(row => row.PaymentId == payment.PaymentId).ToArrayAsync(ct);
+        rows.ShouldHaveSingleItem();
+        var pending = rows.Where(row => row.StatementId is null).Sum(row => row.Amount);
+        (included + pending).ShouldBe(payment.AmountToman);
+        var debt = await manager.GetFromJsonAsync<JsonElement>("/v1/r/debt", ct);
+        debt.GetProperty("outstanding").GetInt64().ShouldBe(Math.Max(0, -statement.GetProperty("net").GetInt64() - pending));
     }
 
     private async Task<Guid> VerifyAccountAsync(PayoutBeneficiaryKind kind, Guid id, CancellationToken ct)

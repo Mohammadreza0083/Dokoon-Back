@@ -42,7 +42,9 @@ public sealed class PaymentsModule : IModule
         services.AddOutboxDispatcher<PaymentsDbContext>();
         services.AddOptions<PaymentsOptions>().BindConfiguration("Payments").ValidateOnStart();
         services.AddSingleton<IValidateOptions<PaymentsOptions>, PaymentsOptionsValidator>();
-        services.AddScoped<IPaymentInitiator, PaymentInitiator>();
+        services.AddScoped<PaymentInitiator>();
+        services.AddScoped<IPaymentInitiator>(sp => sp.GetRequiredService<PaymentInitiator>());
+        services.AddScoped<IDebtPaymentInitiator>(sp => sp.GetRequiredService<PaymentInitiator>());
         services.AddScoped<IPaymentMethods, PaymentMethods>();
         services.AddScoped<IPaymentSettings, PaymentSettings>();
         services.AddScoped<ISettlePayment, SettlePaymentService>();

@@ -65,6 +65,31 @@ public sealed class PaymentTests
         payment.DomainEvents.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Debt_payment_only_raises_restaurant_debt_paid()
+    {
+        var restaurantId = Ids.New();
+        var now = _clock.GetUtcNow();
+        var payment = Payment.InitiateDebt(restaurantId, Ids.New(), AmountToman, "zibal", "restaurant-web", now.AddMinutes(15), now);
+
+        payment.OrderId.ShouldBeNull();
+        payment.RestaurantId.ShouldBe(restaurantId);
+        payment.Purpose.ShouldBe("restaurant_debt");
+        payment.Succeed(new GatewayVerification(true, 1_234_570, "test-ref", null), now).IsSuccess.ShouldBeTrue();
+        var paid = payment.DomainEvents.OfType<RestaurantDebtPaid>().ShouldHaveSingleItem();
+        paid.RestaurantId.ShouldBe(restaurantId);
+        payment.DomainEvents.OfType<PaymentSucceeded>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Failed_debt_payment_raises_no_order_events()
+    {
+        var now = _clock.GetUtcNow();
+        var payment = Payment.InitiateDebt(Ids.New(), Ids.New(), AmountToman, "zibal", "restaurant-android", now.AddMinutes(15), now);
+        payment.Succeed(new GatewayVerification(true, 1_234_569, null, null), now).IsSuccess.ShouldBeFalse();
+        payment.DomainEvents.ShouldBeEmpty();
+    }
+
     private Payment Initiate(Guid orderId)
     {
         var now = _clock.GetUtcNow();
