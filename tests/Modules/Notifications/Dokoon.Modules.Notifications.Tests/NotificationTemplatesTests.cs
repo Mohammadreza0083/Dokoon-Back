@@ -12,7 +12,7 @@ public sealed class NotificationTemplatesTests
     public void Every_kind_has_a_title_and_body_with_known_placeholders()
     {
         NotificationKinds.All.ShouldContain("ticket_answered");
-        NotificationKinds.All.Count.ShouldBe(14);
+        NotificationKinds.All.Count.ShouldBe(15);
         foreach (var kind in NotificationKinds.All)
         {
             var template = _templates.Get(kind);

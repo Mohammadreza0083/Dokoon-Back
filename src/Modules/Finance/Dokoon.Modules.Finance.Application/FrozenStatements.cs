@@ -55,7 +55,7 @@ public sealed record FrozenStatementDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Earned = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashInHand = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null, long? CourierCommission = null,
-    bool RequiresSecondApproval = false, Guid? FirstApprovedBy = null, DateTimeOffset? FirstApprovedAt = null)
+    bool RequiresSecondApproval = false, Guid? FirstApprovedBy = null, DateTimeOffset? FirstApprovedAt = null, long? CourierRescueDiff = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? DebtPayments { get; init; }
@@ -166,10 +166,10 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
 
             name = order.RestaurantName;
             var amount = RestaurantAmounts.Calculate(order.ItemsTotal, order.DeliveryFee, order.CustomerPays,
-                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.LoghmechiCourier, order.CourierCommissionRate);
+                order.CommissionRate, order.IsCash, order.CashHeldByRestaurant, order.LoghmechiCourier, order.CourierCommissionRate, order.CourierRescueDiff);
             rows.Add(new FrozenOrder(order.OrderId, amount.GrossTotal, amount.Commission,
                 order.IsCash ? 0 : order.CustomerPays, order.IsCash ? order.CustomerPays : 0,
-                amount.LoghmechiCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate, amount.CourierCommission));
+                amount.LoghmechiCourierFee, amount.CashReceivedByRestaurant, order.CommissionRate, amount.CourierCommission, amount.CourierRescueDiff));
         }
 
         var payments = await store.PendingDebtPaymentsAsync(command.RestaurantId, command.CityId, cancellationToken);
@@ -316,7 +316,7 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
             statement.FrozenAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             statement.PaidAt is not null ? "PAID" : statement.Net < 0 ? "DEBTOR" : "PENDING", statement.OrderCount, statement.GrossTotal,
             statement.OnlineSales, statement.CashSales, statement.Commission, statement.CourierFees,
-            statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt, CourierCommission: statement.CourierCommission,
+            statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt, CourierCommission: statement.CourierCommission, CourierRescueDiff: statement.CourierRescueDiff,
             RequiresSecondApproval: statement.PaidAt is null && PayoutApproval.RequiresSecond(statement.Net, threshold, statement.FirstApprovedBy),
             FirstApprovedBy: statement.FirstApprovedBy, FirstApprovedAt: statement.FirstApprovedAt)
         {

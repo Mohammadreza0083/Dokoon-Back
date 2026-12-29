@@ -29,14 +29,17 @@ public sealed record RestaurantOrderInfo(string Name, string Phone, GeoPoint Loc
 public sealed record RestaurantCheckoutSnapshot(Guid Id, Guid CityId, GeoPoint Location, bool Open, bool AllowCash,
     bool AllowExtras, long DeliveryFee, long MinOrder, int EtaMin, int EtaMax, decimal CommissionPercent, string DefaultCourier = "loghmechi", long? DebtCapOverride = null,
     bool DeliveryAvailable = true, string? EffectiveCourier = null, double? DeliveryRadiusKm = null,
-    IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null, decimal CourierCommissionRate = 0)
+    IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null, decimal CourierCommissionRate = 0, long? LoghmechiBaseFee = null)
 {
     public string? CourierForDelivery => DeliveryAvailable ? EffectiveCourier ?? DefaultCourier : null;
 
     /// <summary>Applies the distance tiers to the fee. They cover the Dokoon courier only; without tiers the restaurant fee stays.</summary>
     public RestaurantCheckoutSnapshot DeliveringTo(GeoPoint destination)
-        => CourierForDelivery == "loghmechi" && CourierFeeTier.FeeAt(CourierFeeTiers, Location.DistanceKmTo(destination)) is { } fee
-            ? this with { DeliveryFee = fee } : this;
+        => CourierForDelivery == "loghmechi" ? this with { DeliveryFee = LoghmechiFeeAt(destination) } : this;
+
+    /// <summary>The platform courier price even when this restaurant uses its own courier and fee.</summary>
+    public long LoghmechiFeeAt(GeoPoint destination, GeoPoint? origin = null)
+        => CourierFeeTier.FeeAt(CourierFeeTiers, (origin ?? Location).DistanceKmTo(destination)) ?? LoghmechiBaseFee ?? DeliveryFee;
 }
 
 public sealed record FoodCheckoutSnapshot(Guid Id, Guid RestaurantId, string Name, long BasePrice, long Price, bool Available,

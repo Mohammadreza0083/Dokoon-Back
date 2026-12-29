@@ -8,7 +8,7 @@ using Mediator;
 namespace Dokoon.Modules.Finance.Application;
 
 public sealed record RestaurantReportDto(string Period, long Revenue, int Orders, long AvgOrder, int AvgPrepMinutes,
-    IReadOnlyDictionary<string, string> Deltas, IReadOnlyList<ReportBucket> Chart, IReadOnlyList<ReportFood> TopFoods);
+    IReadOnlyDictionary<string, string> Deltas, IReadOnlyList<ReportBucket> Chart, IReadOnlyList<ReportFood> TopFoods, long CourierRescueDiff = 0);
 public sealed record ReportBucket(string Label, int Value);
 public sealed record ReportFood(string Name, long Qty);
 
@@ -96,7 +96,7 @@ public sealed class GetRestaurantReportHandler(IRestaurantCatalog catalog, IRest
             deltas, chart.Select((value, i) => new ReportBucket((period == "today" ? i : i + 1)
                 .ToString(CultureInfo.InvariantCulture), value)).ToArray(),
             foods.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal).Take(10)
-                .Select(pair => new ReportFood(pair.Key, pair.Value)).ToArray());
+                .Select(pair => new ReportFood(pair.Key, pair.Value)).ToArray(), current.CourierRescueDiff);
     }
 
     private static DateTime ToLocal(DateTimeOffset utc) => TimeZoneInfo.ConvertTime(utc, Tehran).DateTime;
@@ -111,6 +111,7 @@ public sealed class GetRestaurantReportHandler(IRestaurantCatalog catalog, IRest
         private double preparationMinutes;
         private int prepared;
         public long Revenue { get; private set; }
+        public long CourierRescueDiff { get; private set; }
         public int Count { get; private set; }
         public long AverageOrder => Count == 0 ? 0 : Revenue / Count;
         public int AveragePreparation => prepared == 0 ? 0 : (int)Math.Round(preparationMinutes / prepared);
@@ -118,6 +119,7 @@ public sealed class GetRestaurantReportHandler(IRestaurantCatalog catalog, IRest
         public void Add(FinanceOrder order)
         {
             Revenue += order.CustomerPays;
+            CourierRescueDiff += order.CourierRescueDiff;
             Count++;
             if (order.AcceptedAt is { } accepted && order.ReadyAt is { } ready && ready >= accepted)
             {

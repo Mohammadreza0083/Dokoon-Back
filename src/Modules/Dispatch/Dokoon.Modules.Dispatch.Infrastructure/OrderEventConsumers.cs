@@ -24,18 +24,36 @@ public sealed partial class OrderEventConsumers(
     TimeProvider clock,
     ILogger<OrderEventConsumers> logger) :
     IIntegrationEventConsumer<OrderStatusChanged>,
+    IIntegrationEventConsumer<OrderCourierRequested>,
     IIntegrationEventConsumer<OrderCanceled>,
     IIntegrationEventConsumer<OrderExpired>,
     IIntegrationEventConsumer<DeliveryStageChanged>
 {
     private const string Rejected = "REJECTED";
 
-    public async Task HandleAsync(OrderStatusChanged integrationEvent, CancellationToken ct)
+    public async Task HandleAsync(OrderCourierRequested integrationEvent, CancellationToken ct)
+    {
+        var order = await orders.GetAsync(integrationEvent.OrderId, ct);
+        if (order is not null && OfferWaves.IsEligible(order))
+        {
+            await HandleStatusAsync(order.OrderId, order.Status, ct, rescueOnly: true);
+        }
+    }
+
+    public Task HandleAsync(OrderStatusChanged integrationEvent, CancellationToken ct)
+        => HandleStatusAsync(integrationEvent.OrderId, integrationEvent.Status, ct);
+
+    private async Task HandleStatusAsync(Guid orderId, string eventStatus, CancellationToken ct, bool rescueOnly = false)
     {
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var job = await jobs.LockByOrderIdAsync(integrationEvent.OrderId, ct);
-        if (integrationEvent.Status == Rejected && job is { Status: not (JobStatus.Canceled or JobStatus.Delivered) })
+        var job = await jobs.LockByOrderIdAsync(orderId, ct);
+        if (rescueOnly && job is not null)
+        {
+            return;
+        }
+
+        if (eventStatus == Rejected && job is { Status: not (JobStatus.Canceled or JobStatus.Delivered) })
         {
             var pending = await CancelAsync(job, now, ct);
             await transaction.CommitAsync(ct);
@@ -43,8 +61,8 @@ public sealed partial class OrderEventConsumers(
             return;
         }
 
-        var order = integrationEvent.Status is "ACCEPTED" or "PREPARING" or "READY"
-            ? await orders.GetAsync(integrationEvent.OrderId, ct) : null;
+        var order = eventStatus is "ACCEPTED" or "PREPARING" or "READY"
+            ? await orders.GetAsync(orderId, ct) : null;
         if (job is null)
         {
             if (order is null || !OfferWaves.IsEligible(order))
@@ -52,11 +70,11 @@ public sealed partial class OrderEventConsumers(
                 return;
             }
 
-            job = DeliveryJob.Open(order.OrderId, order.CashOrder, order.DueToman, earnings.EarnFor(order), now, order.CourierCommissionRate is null ? null : order.DeliveryFeeToman);
+            job = DeliveryJob.Open(order.OrderId, order.CashOrder, order.DueToman, earnings.EarnFor(order), now, order.CourierCommissionRate is null && order.CourierRescueDiff == 0 ? null : order.DeliveryFeeToman + order.CourierRescueDiff);
             jobs.Add(job);
         }
 
-        string status = order?.Status ?? integrationEvent.Status;
+        string status = order?.Status ?? eventStatus;
         bool statusChanged = job.OrderStatus != status;
         job.MirrorOrderStatus(status);
         var created = order is not null && job.Status == JobStatus.Offering
@@ -68,7 +86,7 @@ public sealed partial class OrderEventConsumers(
         }
         catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            LogDuplicate(integrationEvent.OrderId);
+            LogDuplicate(orderId);
             return;
         }
 

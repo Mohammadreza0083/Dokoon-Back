@@ -19,6 +19,7 @@ public sealed record CustomerOrderDto
     public string? FulfillmentType => Fulfillment?.ToUpperInvariant();
     public string? DeliveryProvider => OrderFulfillmentText.Provider(CourierMode);
     public CustomerOrderCourierDto? Courier { get; init; }
+    public ProviderChangeDto? ProviderChange { get; init; }
     public CustomerDispatchDto? Dispatch { get; init; }
     public CustomerPickupDto? Pickup { get; init; }
     public IReadOnlyList<CustomerOrderLineDto> Lines { get; init; } = [];
@@ -106,6 +107,7 @@ public static class CustomerOrderMapping
             Restaurant = restaurant,
             Fulfillment = order.Fulfillment,
             CourierMode = order.CourierMode,
+            ProviderChange = ProviderChangeDto.FromOrder(order),
             Dispatch = Search(order, dispatch),
             Pickup = pickup,
             Courier = order.CourierUserId is null

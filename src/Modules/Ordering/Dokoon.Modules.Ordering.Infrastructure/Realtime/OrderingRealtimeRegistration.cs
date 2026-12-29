@@ -21,6 +21,7 @@ public static class OrderingRealtimeRegistration
         services.AddScoped<IOrderStreamReader, OrderStreamReader>();
         services.AddScoped<OrderRealtimePublisher>();
         services.AddScoped<IIntegrationEventConsumer<OrderPlaced>>(provider => provider.GetRequiredService<OrderRealtimePublisher>());
+        services.AddScoped<IIntegrationEventConsumer<OrderCourierRequested>>(provider => provider.GetRequiredService<OrderRealtimePublisher>());
         services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>>(provider => provider.GetRequiredService<OrderRealtimePublisher>());
         services.AddScoped<IIntegrationEventConsumer<OrderCanceled>>(provider => provider.GetRequiredService<OrderRealtimePublisher>());
         services.AddScoped<IIntegrationEventConsumer<OrderExpired>>(provider => provider.GetRequiredService<OrderRealtimePublisher>());

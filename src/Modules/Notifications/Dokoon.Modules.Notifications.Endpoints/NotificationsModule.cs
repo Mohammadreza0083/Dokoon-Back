@@ -44,6 +44,7 @@ public sealed class NotificationsModule : IModule
         services.AddScoped<NotificationConsumption>();
         services.AddScoped<OrderNotificationConsumers>();
         services.AddScoped<IIntegrationEventConsumer<OrderPlaced>>(sp => sp.GetRequiredService<OrderNotificationConsumers>());
+        services.AddScoped<IIntegrationEventConsumer<OrderCourierRequested>>(sp => sp.GetRequiredService<OrderNotificationConsumers>());
         services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>>(sp => sp.GetRequiredService<OrderNotificationConsumers>());
         services.AddScoped<IIntegrationEventConsumer<OrderCanceled>>(sp => sp.GetRequiredService<OrderNotificationConsumers>());
         services.AddScoped<IIntegrationEventConsumer<OrderExpired>>(sp => sp.GetRequiredService<OrderNotificationConsumers>());

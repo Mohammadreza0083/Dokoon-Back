@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dokoon.Modules.Ordering.Infrastructure;
 
-public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalog catalog) : IRestaurantOrderStore
+public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalog catalog) : IRestaurantOrderStore, ICourierRescueOrderStore
 {
     private static readonly OrderStatus[] ReadyOrWay = [OrderStatus.Ready, OrderStatus.OnTheWay];
     private static readonly OrderStatus[] History =
@@ -75,7 +75,10 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
-        var rejected = owned.Value.Reject(reasonId, label, at);
+        // The restaurant contract has one route: reject a new order, or cancel one that is being prepared.
+        var rejected = owned.Value.Status == OrderStatus.Preparing
+            ? owned.Value.CancelByRestaurant(reasonId, label, at)
+            : owned.Value.Reject(reasonId, label, at);
         return rejected.IsFailure ? rejected.Error : owned.Value;
     }
 
@@ -132,7 +135,9 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return owned.Error;
         }
 
-        var delivered = owned.Value.DeliverByRestaurant(cashCollected, at);
+        var delivered = owned.Value.Fulfillment == Order.Pickup
+            ? owned.Value.HandOver(at)
+            : owned.Value.DeliverByRestaurant(cashCollected, at);
         return delivered.IsFailure ? delivered.Error : owned.Value;
     }
 
@@ -183,8 +188,18 @@ public sealed class RestaurantOrderStore(OrderingDbContext db, IRestaurantCatalo
             return CommonErrors.Forbidden;
         }
 
-        var order = await RestaurantOrders(restaurantId).SingleOrDefaultAsync(value => value.Id == orderId, ct);
+        var order = await LockOwnedAsync(orderId, restaurantId, ct);
         return order is null ? CommonErrors.NotFound : order;
+    }
+
+    public async Task<Order?> LockOwnedAsync(Guid orderId, Guid restaurantId, CancellationToken ct)
+    {
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM ordering.orders
+            WHERE id = {orderId} AND restaurant_id = {restaurantId}
+            FOR UPDATE
+            """).ToArrayAsync(ct);
+        return ids.Length == 0 ? null : await RestaurantOrders(restaurantId).AsSplitQuery().SingleOrDefaultAsync(order => order.Id == orderId, ct);
     }
 
     /// <summary>A suspended or deleted restaurant can no longer act, whatever the orders say.</summary>

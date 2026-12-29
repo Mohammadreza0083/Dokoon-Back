@@ -16,6 +16,7 @@ internal sealed record ExtendOrderInput(int AddMinutes);
 internal sealed record RejectOrderInput(string ReasonId);
 internal sealed record ReadyOrderInput(string? Courier);
 internal sealed record DeliverRestaurantOrderInput(long? CashCollected);
+internal sealed record RequestLoghmechiCourierInput(string? QuoteId, bool Acknowledged);
 
 /// <summary>
 /// B-35. The restaurant id always comes from the signed-in manager, never from the client; every
@@ -129,24 +130,45 @@ internal static class RestaurantOrderEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
-        orders.MapPost("/{id:guid}/delivered", async (Guid id, HttpRequest request, ClaimsPrincipal user,
-                ISender sender, CancellationToken ct) =>
-            {
-                var body = await ReadOptionalAsync<DeliverRestaurantOrderInput>(request, ct);
-                return (await sender.Send(new DeliverRestaurantOrderCommand(id, AccessClaims.UserIdOf(user), body?.CashCollected), ct))
-                    .ToHttpResult(order => TypedResults.Ok(order));
-            })
-            .AcceptIdempotencyKey()
-            .WithSummary("Mark a restaurant courier delivery complete")
-            .WithDescription("Only an ON_THE_WAY order that the restaurant carries with its own courier can be delivered. cashCollected closes a cash payment; it is ignored for an online payment.")
+        // "deliver" is the contract name; "delivered" stays for clients that already use it.
+        MapDeliver(orders, "/{id:guid}/deliver");
+        MapDeliver(orders, "/{id:guid}/delivered");
+
+        orders.MapPost("/{id:guid}/loghmechi-courier/quote", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new QuoteLoghmechiCourierQuery(id, AccessClaims.UserIdOf(user)), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .WithSummary("Quote the cost of changing to a Loghmechi courier")
+            .Produces<CourierRescueQuoteDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        orders.MapPost("/{id:guid}/loghmechi-courier", async (Guid id, RequestLoghmechiCourierInput body,
+                    ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new RequestLoghmechiCourierCommand(id, AccessClaims.UserIdOf(user), body.QuoteId, body.Acknowledged), ct))
+                    .ToHttpResult(TypedResults.Ok, new Dictionary<string, int> { ["VALIDATION_FAILED"] = StatusCodes.Status400BadRequest }))
+            .RequireIdempotencyKey()
+            .WithSummary("Confirm a Loghmechi courier rescue")
             .Produces<RestaurantOrderDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        orders.MapPost("/{id:guid}/ship", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
+                => (await sender.Send(new ShipOwnCourierCommand(id, AccessClaims.UserIdOf(user)), ct))
+                    .ToHttpResult(TypedResults.Ok))
+            .RequireIdempotencyKey()
+            .WithSummary("Ship an order with the restaurant's own courier")
+            .Produces<RestaurantOrderDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         orders.MapPost("/{id:guid}/handover", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new HandOverOrderCommand(id, AccessClaims.UserIdOf(user)), ct))
@@ -158,6 +180,28 @@ internal static class RestaurantOrderEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+    }
+
+    private static void MapDeliver(RouteGroupBuilder orders, string route)
+    {
+        orders.MapPost(route, async (Guid id, HttpRequest request, ClaimsPrincipal user,
+                ISender sender, CancellationToken ct) =>
+            {
+                var body = await ReadOptionalAsync<DeliverRestaurantOrderInput>(request, ct);
+                return (await sender.Send(new DeliverRestaurantOrderCommand(id, AccessClaims.UserIdOf(user), body?.CashCollected), ct))
+                    .ToHttpResult(order => TypedResults.Ok(order));
+            })
+            .AcceptIdempotencyKey()
+            .WithSummary("Mark a restaurant delivery or a pickup complete")
+            .WithDescription("Completes an ON_THE_WAY order that the restaurant carries with its own courier, or a READY pickup. cashCollected closes a cash payment; it is ignored for an online payment.")
+            .Produces<RestaurantOrderDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 
     /// <summary>An absent body is null, not an error: the body of ready and delivered is optional.</summary>

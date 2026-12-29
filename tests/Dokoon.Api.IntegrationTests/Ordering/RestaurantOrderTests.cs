@@ -91,14 +91,14 @@ public sealed class RestaurantOrderTests(ApiStackFixture fx) : IClassFixture<Api
     [InlineData("accept")]
     [InlineData("reject")]
     [InlineData("cancel")]
-    public async Task Answered_orders_cannot_be_accepted_or_rejected_but_preparing_can_be_cancelled(string action)
+    public async Task Preparing_orders_cannot_be_accepted_again_but_reject_and_cancel_both_cancel_them(string action)
     {
         var data = await _data.CheckoutAsync(Ct);
         var order = await PersistedOrderTestData.SeedAsync(fx, data, OrderStatus.Preparing, Now, Ct);
         var reason = action == "accept" ? null : await RejectReasonAsync();
         var payload = action == "accept" ? (object)new { prepMinutes = 20 } : new { reasonId = reason };
         using var response = await data.Manager.PostAsJsonAsync($"{Path}/{order.Id}/{action}", payload, Ct);
-        if (action == "cancel")
+        if (action is "reject" or "cancel")
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK);
             await CustomerDetailAsync(data, order.Id, "REJECTED", 2);

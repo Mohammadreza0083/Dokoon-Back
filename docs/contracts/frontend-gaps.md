@@ -45,13 +45,23 @@
 
 بعد از انتشار، همهٔ کاربرها یک بار باید دوباره وارد شوند، چون نام کوکی نشست عوض شده است. مقدارهای ذخیره‌شده در دیتابیس با migration تبدیل می‌شوند.
 
-مسیر پیک کمکی هم وقتی ساخته شود `/r/orders/{id}/loghmechi-courier` و اکشن آن `request_loghmechi_courier` است.
-
-## هنوز ساخته نشده
-
-- `POST /r/orders/{id}/loghmechi-courier/quote` و `POST /r/orders/{id}/loghmechi-courier`
-
+مسیر پیک کمکی هم `/r/orders/{id}/loghmechi-courier` و اکشن آن `request_loghmechi_courier` است.
 
 ## پرداخت آنلاین بدهی
 
 POST /v1/r/debt/payment با amount (تومان) و هدر Idempotency-Key؛ خروجی provider، redirectUrl و expiresAt. نتیجه بازگشت در debtPay ثبت می‌شود. بعد از debt.updated مانده را به‌روزرسانی کنید.
+
+## درخواست پیک کمکی لقمه‌چی
+
+مسیرهای POST /v1/r/orders/{id}/loghmechi-courier/quote و POST /v1/r/orders/{id}/loghmechi-courier برای پیک کمکی هستند. quote پنج دقیقه معتبر است؛ تأیید با quoteId و acknowledged=true و هدر Idempotency-Key انجام می‌شود. مبلغ مشتری تغییر نمی‌کند.
+
+دکمه‌های سفارش از `allowedActions` می‌آیند و هر اکشن مسیر هم‌نام خودش را دارد:
+
+- `reject` سفارش جدید را رد می‌کند و سفارش در حال آماده‌سازی را لغو می‌کند. مسیر `/cancel` هم مثل قبل کار می‌کند.
+- `ship` یعنی پیک خود رستوران راه افتاد.
+- `deliver` سفارش پیک خود رستوران و سفارش حضوری آماده را کامل می‌کند. مسیر `/delivered` هم همین کار را می‌کند.
+- `handover` تحویل به پیک لقمه‌چی است.
+
+اختلاف کرایه بعد از تحویل در `adjustments` همان سفارش (سطح اول پاسخ، چون `finance` هنوز در پاسخ سفارش نیست) و در `adjustmentItems` تسویه می‌آید؛ هر دو با شکل `FinanceAdjustment` قرارداد: `kind`، `label`، `amount` منفی، `payer` و `at`.
+
+تا وقتی متن قوانین همکاری از پنل محتوا منتشر نشده، گرفتن قیمت پیک کمکی 503 با کد `PARTNER_TERMS_UNAVAILABLE` می‌دهد.

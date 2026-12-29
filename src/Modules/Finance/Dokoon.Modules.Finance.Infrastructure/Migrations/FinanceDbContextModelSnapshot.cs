@@ -100,6 +100,10 @@ namespace Dokoon.Modules.Finance.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("courier_commission");
 
+                    b.Property<long>("CourierRescueDiff")
+                        .HasColumnType("bigint")
+                        .HasColumnName("courier_rescue_diff");
+
                     b.Property<long>("CourierFees")
                         .HasColumnType("bigint")
                         .HasColumnName("courier_fees");

@@ -173,7 +173,7 @@ public sealed class PickupOrderTests(ApiStackFixture fx) : IClassFixture<ApiStac
     }
 
     [Fact]
-    public async Task Delivered_on_pickup_returns_order_state_conflict()
+    public async Task Delivered_completes_a_ready_pickup_like_the_contract_deliver_action()
     {
         var data = await _data.CheckoutAsync(Ct);
         var id = await FulfillmentOrderTestData.PlaceAndAcceptAsync(data, FulfillmentOrderTestData.Draft(data, "pickup"), Ct);
@@ -181,9 +181,9 @@ public sealed class PickupOrderTests(ApiStackFixture fx) : IClassFixture<ApiStac
 
         using var response = await FulfillmentOrderTestData.DeliverAsync(data.Manager, id, new { }, Ct);
 
-        await OrderingTestData.ErrorAsync(response, HttpStatusCode.Conflict, "ORDER_STATE_CONFLICT", Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var order = await FulfillmentOrderTestData.CustomerDetailAsync(data.Customer, id, Ct);
-        order.GetProperty("status").GetString().ShouldBe("READY");
+        order.GetProperty("status").GetString().ShouldBe("DELIVERED");
     }
 
     private static async Task AssertRecipientAsync(CheckoutFixture data, Guid id, string name)

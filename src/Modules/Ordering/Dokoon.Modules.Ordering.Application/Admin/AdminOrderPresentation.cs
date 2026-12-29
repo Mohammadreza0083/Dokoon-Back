@@ -8,7 +8,7 @@ namespace Dokoon.Modules.Ordering.Application.Admin;
 public sealed record AdminOrderPayment(string State, Guid? PaymentId);
 public sealed record AdminOrderMoney(long ItemsTotal, long RestaurantDiscount, long DeliveryFee, long GrossTotal,
     decimal CommissionRate, long Commission, long LoghmechiDiscount, long CustomerPays, long LoghmechiCourierFee,
-    long RestaurantShare, long CashHeldByRestaurant, long RestaurantDue, long CourierCommission = 0);
+    long RestaurantShare, long CashHeldByRestaurant, long RestaurantDue, long CourierCommission = 0, long CourierRescueDiff = 0);
 public sealed record AdminOrderCourier(Guid Id, string Name, string Phone);
 public sealed record AdminTimelineActor(string Kind, string Name);
 public sealed record AdminOrderTimeline(string Step, DateTimeOffset At, AdminTimelineActor Actor);
@@ -126,7 +126,7 @@ public sealed class AdminOrderPresentation(IAdminOrderStore store, IOrderDispatc
         }).ToArray();
     }
 
-    private static AdminOrderMoney Money(Order order)
+    public static AdminOrderMoney Money(Order order)
     {
         var gross = checked(order.ItemsTotal + order.DeliveryFee);
         var commission = order.CourierCommissionRate is null
@@ -138,7 +138,8 @@ public sealed class AdminOrderPresentation(IAdminOrderStore store, IOrderDispatc
         var heldByRestaurant = order.PaymentStatus == Order.CashCollected && order.CourierMode != Order.CourierLoghmechi
             ? order.Total : 0;
         return new AdminOrderMoney(order.ItemsTotal, 0, order.DeliveryFee, gross, order.CommissionPercent, commission,
-            order.Discount, order.Total, courierFee, share, heldByRestaurant, checked(share - heldByRestaurant), ownCourierCommission);
+            order.Discount, order.Total, courierFee, share, heldByRestaurant, checked(share - heldByRestaurant - order.CourierRescueDiff),
+            ownCourierCommission, order.CourierRescueDiff);
     }
 
     private static AdminOrderTimeline[] Timeline(Order order)

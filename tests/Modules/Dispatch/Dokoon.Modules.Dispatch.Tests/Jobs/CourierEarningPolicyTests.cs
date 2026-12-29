@@ -20,4 +20,12 @@ public sealed class CourierEarningPolicyTests
         var policy = new DefaultEarningPolicy(finance, directory);
         (await policy.RateForAsync(courier, CancellationToken.None)).ShouldBe((decimal)expected);
     }
+    [Fact]
+    public void Rescued_job_offers_the_full_courier_fee_less_commission()
+    {
+        var job = Dokoon.Modules.Dispatch.Domain.Jobs.DeliveryJob.Open(Ids.New(), true, 550000, 70000,
+            TimeProvider.System.GetUtcNow(), 70000);
+        job.OfferEarning(10m).ShouldBe(63000);
+        job.DueToman.ShouldBe(550000);
+    }
 }

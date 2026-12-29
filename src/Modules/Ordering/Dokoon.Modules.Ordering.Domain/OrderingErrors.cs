@@ -10,6 +10,9 @@ public static class OrderingErrors
     public static readonly Error AddressInvalid = new("ADDRESS_INVALID", "The address is invalid.", ErrorKind.Validation);
     public static readonly Error DeliveryUnavailable = new("DELIVERY_UNAVAILABLE", "Delivery is unavailable for this restaurant.", ErrorKind.Validation);
     public static readonly Error OutOfDeliveryRange = new("OUT_OF_DELIVERY_RANGE", "The address is outside the restaurant's delivery range.", ErrorKind.Validation);
+    public static readonly Error InvalidTransition = new("INVALID_TRANSITION", "The order is not in a state that allows this.", ErrorKind.Conflict);
+    public static readonly Error QuoteExpired = new("QUOTE_EXPIRED", "The quote is no longer valid. Request another quote.", ErrorKind.Conflict);
+    public static readonly Error PartnerTermsUnavailable = new("PARTNER_TERMS_UNAVAILABLE", "Partner terms are not available.", ErrorKind.ServiceUnavailable);
     public static readonly Error CheckoutQuoteUnavailable = new("CHECKOUT_QUOTE_UNAVAILABLE", "The quote could not be saved. Try again.", ErrorKind.ServiceUnavailable);
     public static readonly Error OutOfZone = new("OUT_OF_ZONE", "The address is outside the restaurant's delivery zone.", ErrorKind.Validation);
     public static readonly Error PaymentNotApplicable = new("PAYMENT_NOT_APPLICABLE", "The payment cannot be applied to this order.", ErrorKind.Conflict);

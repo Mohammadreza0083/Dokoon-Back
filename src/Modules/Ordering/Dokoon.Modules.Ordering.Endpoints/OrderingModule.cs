@@ -75,6 +75,8 @@ public sealed class OrderingModule : IModule
         services.AddScoped<IIntegrationEventConsumer<PaymentFailed>, PaymentEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<PaymentRefunded>, PaymentEventConsumers>();
         services.AddScoped<IRestaurantOrderStore, RestaurantOrderStore>();
+        services.AddScoped<ICourierRescueOrderStore, RestaurantOrderStore>();
+        services.AddScoped<ICourierRescueQuoteStore, CourierRescueQuoteStore>();
         services.AddHostedService<AcceptDeadlineExpirer>();
         services.AddHostedService<PaymentDeadlineExpirer>();
         services.AddScoped<OrderDispatchInfoReader>();

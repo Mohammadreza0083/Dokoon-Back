@@ -78,6 +78,7 @@ public sealed class DispatchModule : IModule
 
         services.AddScoped<OrderEventConsumers>();
         services.AddScoped<IIntegrationEventConsumer<OrderStatusChanged>>(sp => sp.GetRequiredService<OrderEventConsumers>());
+        services.AddScoped<IIntegrationEventConsumer<OrderCourierRequested>>(sp => sp.GetRequiredService<OrderEventConsumers>());
         services.AddScoped<IIntegrationEventConsumer<OrderCanceled>>(sp => sp.GetRequiredService<OrderEventConsumers>());
         services.AddScoped<IIntegrationEventConsumer<OrderExpired>>(sp => sp.GetRequiredService<OrderEventConsumers>());
 
