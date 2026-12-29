@@ -191,34 +191,53 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO onboarding.couriers
     (id, user_id, fleet_id, name, national_id, plate, vehicle_type, sheba, status, reject_reason,
-     is_active_in_fleet, created_at)
+     is_active_in_fleet, created_at, city_id)
 SELECT md5('onboarding-courier:' || (courier->>'phone'))::uuid, user_row.id, NULL, courier->>'name',
        courier->>'nationalId', courier->>'plate',
        CASE courier->>'vehicleType' WHEN 'car' THEN 'Car' ELSE 'Motorcycle' END,
-       courier->>'sheba', initcap(courier->>'status'), courier->>'rejectReason', false, CURRENT_TIMESTAMP
+       courier->>'sheba', initcap(courier->>'status'), courier->>'rejectReason', false, CURRENT_TIMESTAMP,
+       city_row.id
 FROM onboarding_seed, jsonb_array_elements(content->'couriers') courier
 JOIN identity.users user_row ON user_row.phone = courier->>'phone'
+CROSS JOIN (SELECT id FROM geo.cities ORDER BY sort_order, id LIMIT 1) city_row
 WHERE courier->>'status' <> 'new'
 ON CONFLICT DO NOTHING;
 
-INSERT INTO onboarding.fleets (id, name, type, manager_user_id, status, sheba, created_at)
+INSERT INTO onboarding.fleets (id, name, type, manager_user_id, status, sheba, created_at, city_id)
 SELECT md5('onboarding-fleet:' || (fleet->>'phone'))::uuid, fleet->>'name',
        CASE fleet->>'type' WHEN 'taxi' THEN 'Taxi' ELSE 'MotorTeam' END,
-       user_row.id, initcap(fleet->>'status'), NULL, CURRENT_TIMESTAMP
+       user_row.id, initcap(fleet->>'status'), NULL, CURRENT_TIMESTAMP, city_row.id
 FROM onboarding_seed, jsonb_array_elements(content->'fleets') fleet
 JOIN identity.users user_row ON user_row.phone = fleet->>'phone'
+CROSS JOIN (SELECT id FROM geo.cities ORDER BY sort_order, id LIMIT 1) city_row
 ON CONFLICT DO NOTHING;
 
 INSERT INTO onboarding.couriers
-    (id, user_id, fleet_id, name, vehicle_type, status, is_active_in_fleet, created_at)
+    (id, user_id, fleet_id, name, vehicle_type, status, is_active_in_fleet, created_at, city_id)
 SELECT md5('onboarding-driver:' || (driver->>'phone'))::uuid, driver_user.id,
        md5('onboarding-fleet:' || (fleet->>'phone'))::uuid, driver->>'name',
        CASE driver->>'vehicleType' WHEN 'car' THEN 'Car' ELSE 'Motorcycle' END,
-       'Approved', (driver->>'active')::boolean, CURRENT_TIMESTAMP
+       'Approved', (driver->>'active')::boolean, CURRENT_TIMESTAMP, city_row.id
 FROM onboarding_seed, jsonb_array_elements(content->'fleets') fleet,
      jsonb_array_elements(fleet->'drivers') driver
 JOIN identity.users driver_user ON driver_user.phone = driver->>'phone'
+CROSS JOIN (SELECT id FROM geo.cities ORDER BY sort_order, id LIMIT 1) city_row
 ON CONFLICT DO NOTHING;
+
+-- Rows seeded before the city was set: the admin lists hide a partner without a city.
+UPDATE onboarding.fleets SET city_id = (SELECT id FROM geo.cities ORDER BY sort_order, id LIMIT 1)
+WHERE city_id IS NULL AND id IN (
+    SELECT md5('onboarding-fleet:' || (fleet->>'phone'))::uuid
+    FROM onboarding_seed, jsonb_array_elements(content->'fleets') fleet);
+
+UPDATE onboarding.couriers SET city_id = (SELECT id FROM geo.cities ORDER BY sort_order, id LIMIT 1)
+WHERE city_id IS NULL AND id IN (
+    SELECT md5('onboarding-courier:' || (courier->>'phone'))::uuid
+    FROM onboarding_seed, jsonb_array_elements(content->'couriers') courier
+    UNION ALL
+    SELECT md5('onboarding-driver:' || (driver->>'phone'))::uuid
+    FROM onboarding_seed, jsonb_array_elements(content->'fleets') fleet,
+        jsonb_array_elements(fleet->'drivers') driver);
 
 -- One shared placeholder object for every seeded document; put any small PNG at
 -- uploads/dev/seed-document.png in the bucket (e.g. with the AWS CLI) if signed URLs must resolve.
