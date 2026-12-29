@@ -17,6 +17,18 @@ public sealed class NotificationsOptionsTests
         new NotificationsOptionsValidator().Validate(null, options).Succeeded.ShouldBeTrue();
     }
 
+    [Fact]
+    public void The_empty_values_compose_passes_for_unset_push_settings_are_valid()
+    {
+        var options = new NotificationsOptions
+        {
+            Fcm = new NotificationFcmOptions { ProjectId = "", ServiceAccountJson = "" },
+            WebPush = new NotificationWebPushOptions { Subject = "", PublicKey = "", PrivateKey = "" },
+        };
+
+        new NotificationsOptionsValidator().Validate(null, options).Succeeded.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData("RetentionDays", "6")]
     [InlineData("RetentionDays", "366")]
