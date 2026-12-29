@@ -1,9 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Dokoon.Api.IntegrationTests.Dispatch;
 using Dokoon.Api.IntegrationTests.Onboarding;
+using Dokoon.Api.IntegrationTests.Payments;
 using Dokoon.Modules.Ordering.Application.RestaurantOrders;
+using Dokoon.Modules.Ordering.Domain.Orders;
+using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Dokoon.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dokoon.Api.IntegrationTests.Ordering;
@@ -129,6 +134,55 @@ public sealed class CourierRescueTests(ApiStackFixture fx) : IClassFixture<ApiSt
         delivered.StatusCode.ShouldBe(HttpStatusCode.OK);
         var customer = await FulfillmentOrderTestData.CustomerDetailAsync(data.Customer, id, Ct);
         customer.GetProperty("status").GetString().ShouldBe("DELIVERED");
+    }
+
+    [Fact]
+    public async Task Cancel_after_a_failed_rescue_refunds_everything_and_costs_the_restaurant_nothing()
+    {
+        const long difference = 10_000;
+        await new OnboardingTestData(fx).PublishFixtureTermsAsync(Ct);
+        var data = await _data.CheckoutAsync(Ct);
+        var refunds = new RefundTestData(fx);
+        var dispatch = new DispatchOfferTestData(fx);
+        var (placed, payment) = await refunds.PaidOrderAsync(data, Ct);
+        await dispatch.SetProviderAsync(placed.Id, "own");
+        await FulfillmentOrderTestData.ActionAsync(data.Manager, placed.Id, "accept", new { prepMinutes = 20 }, Ct);
+        var debtBefore = await (await data.Manager.GetAsync("/v1/r/debt", Ct)).Content.ReadAsStringAsync(Ct);
+
+        var quoteId = Ids.New().ToString("N");
+        using (var scope = fx.Api.Services.CreateScope())
+        {
+            var quote = new CourierRescueQuoteDto(quoteId, 20_000, 20_000 + difference, difference,
+                OnboardingTestData.PartnerTermsVersion, TimeProvider.System.GetUtcNow().AddMinutes(5));
+            (await scope.ServiceProvider.GetRequiredService<ICourierRescueQuoteStore>()
+                .IssueAsync(new CourierRescueQuote(placed.Id, data.Restaurant.Id, quote), Ct)).IsSuccess.ShouldBeTrue();
+        }
+
+        using var rescued = await ConfirmAsync(data.Manager, placed.Id, new { quoteId, acknowledged = true }, Ids.New().ToString());
+        rescued.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await DispatchOfferTestData.EventuallyAsync(async () => await dispatch.JobCountAsync(placed.Id) == 1);
+        await FulfillmentOrderTestData.ActionAsync(data.Manager, placed.Id, "ready", null, Ct);
+        await DispatchOfferTestData.EventuallyAsync(async () => await dispatch.WaveAsync(placed.Id) > 0);
+        await dispatch.SetSearchExhaustedAsync(placed.Id);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/orders/{placed.Id}/no-courier-choice")
+        {
+            Content = JsonContent.Create(new { choice = "CANCEL" }),
+        };
+        request.Headers.Add("Idempotency-Key", Ids.New().ToString());
+        using var canceled = await data.Customer.SendAsync(request, Ct);
+        canceled.StatusCode.ShouldBe(HttpStatusCode.OK, await canceled.Content.ReadAsStringAsync(Ct));
+
+        var refund = await refunds.WaitForManualRefundAsync(placed.Id, Ct);
+        refund.PaymentId.ShouldBe(payment.Id);
+        refund.AmountToman.ShouldBe(placed.ItemsTotal + placed.DeliveryFee);
+        await using var db = OrderingDbContext.Create(fx.AppConnection);
+        var order = await db.Orders.AsNoTracking().SingleAsync(row => row.Id == placed.Id, Ct);
+        order.Status.ShouldBe(OrderStatus.CanceledByCustomer);
+        order.RejectReasonId.ShouldBeNull();
+        order.CourierRescueDiff.ShouldBe(0);
+        var debtAfter = await (await data.Manager.GetAsync("/v1/r/debt", Ct)).Content.ReadAsStringAsync(Ct);
+        debtAfter.ShouldBe(debtBefore);
     }
 
     private static async Task<HttpResponseMessage> PostWithKeyAsync(HttpClient manager, Guid id, string action)

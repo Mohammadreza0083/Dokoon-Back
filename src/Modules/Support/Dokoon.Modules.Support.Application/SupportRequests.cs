@@ -108,9 +108,13 @@ public sealed class ReasonsHandler(ISupportSettings settings) : IQueryHandler<Re
 
 internal static class Reasons
 {
+    /// <summary>"Order cancel request" in Persian.</summary>
+    public static readonly ReasonDto CancelRequest = new(Ticket.CancelRequest,
+        "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0644\u063A\u0648 \u0633\u0641\u0627\u0631\u0634", true);
+
     public static ReasonDto[] For(string role) => role switch
     {
-        "CUSTOMER" => [new("late", "Late order", true), new("missing_or_wrong", "Missing or wrong item", true),
+        "CUSTOMER" => [CancelRequest, new("late", "Late order", true), new("missing_or_wrong", "Missing or wrong item", true),
             new("quality", "Quality", true), new("payment_refund", "Payment or refund"), new("other", "Other")],
         "RESTAURANT" => [new("order", "Order", true), new("finance", "Finance"), new("menu", "Menu"), new("other", "Other")],
         _ => [new("order", "Order", true), new("earnings", "Earnings"), new("account", "Account"), new("other", "Other")],

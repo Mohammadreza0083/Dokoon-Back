@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 
 namespace Dokoon.BuildingBlocks.Web.Security;
 
@@ -8,6 +9,12 @@ public static class AuthorizationPolicies
 
     /// <summary>Signed in to the customer app.</summary>
     public const string Customer = "customer";
+
+    /// <summary>
+    /// Signed in to the customer app, or a guest who sends no credential at all. A dead session is not a guest:
+    /// it gets 401, so the client renews it instead of silently losing the customer's own answer.
+    /// </summary>
+    public const string CustomerOrGuest = "customer-or-guest";
 
     /// <summary>Signed in to the restaurant app or panel.</summary>
     public const string Restaurant = "restaurant";
@@ -30,5 +37,10 @@ public static class AuthorizationPolicies
         {
             options.AddPolicy(audience, p => p.RequireAuthenticatedUser().RequireClaim(AudienceClaim, audience));
         }
+
+        options.AddPolicy(CustomerOrGuest, p => p.RequireAssertion(context =>
+            context.User.Identity?.IsAuthenticated == true
+                ? context.User.HasClaim(AudienceClaim, Customer)
+                : context.Resource is HttpContext http && !SessionCookie.HasCredential(http.Request)));
     }
 }

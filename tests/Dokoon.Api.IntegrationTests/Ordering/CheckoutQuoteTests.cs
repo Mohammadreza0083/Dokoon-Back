@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Dokoon.BuildingBlocks.Web.Security;
 using Dokoon.SharedKernel;
 
 namespace Dokoon.Api.IntegrationTests.Ordering;
@@ -86,6 +87,61 @@ public sealed class CheckoutQuoteTests(ApiStackFixture fx) : IClassFixture<ApiSt
     }
 
     [Fact]
+    public async Task A_guest_gets_a_price_without_an_address_or_a_quote_id()
+    {
+        var fixture = await _data.CheckoutAsync(Ct);
+        using var guest = fx.Api.Client();
+        using var response = await guest.PostAsJsonAsync(OrderingTestData.QuotePath, GuestDraft(fixture), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = await OrderingTestData.JsonAsync(response, Ct);
+        body.GetProperty("itemsTotal").GetInt64().ShouldBe(200_000);
+        body.GetProperty("total").GetInt64().ShouldBe(200_000);
+        body.TryGetProperty("deliveryFee", out _).ShouldBeFalse();
+        body.TryGetProperty("quoteId", out _).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("Authorization", "Bearer expired-token")]
+    [InlineData("Cookie", "__Host-SESSION=expired-token")]
+    [InlineData("Cookie", "__Host-REFRESH=still-here")]
+    public async Task A_caller_with_a_dead_session_is_told_to_sign_in_again_not_treated_as_a_guest(string header, string value)
+    {
+        var fixture = await _data.CheckoutAsync(Ct);
+        using var client = fx.Api.Client();
+        using var request = new HttpRequestMessage(HttpMethod.Post, OrderingTestData.QuotePath)
+        {
+            Content = JsonContent.Create(GuestDraft(fixture)),
+        };
+        request.Headers.TryAddWithoutValidation(header, value
+            .Replace("__Host-SESSION", SessionCookie.CustomerName, StringComparison.Ordinal)
+            .Replace("__Host-REFRESH", SessionCookie.CustomerRefreshName, StringComparison.Ordinal));
+        request.Headers.TryAddWithoutValidation("Origin", "https://app.loghmechiapp.ir");
+        using var response = await client.SendAsync(request, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Another_apps_session_cannot_quote_and_a_guest_cannot_order()
+    {
+        var fixture = await _data.CheckoutAsync(Ct);
+        using var manager = await fixture.Manager.PostAsJsonAsync(OrderingTestData.QuotePath, GuestDraft(fixture), Ct);
+        using var guest = fx.Api.Client();
+        using var order = await OrderingTestData.PlaceAsync(guest, GuestDraft(fixture), Ct);
+
+        manager.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        order.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    private static object GuestDraft(CheckoutFixture fixture) => new
+    {
+        restaurantId = fixture.Restaurant.Id,
+        lines = new[] { new { foodId = fixture.FoodId, qty = 2, optionIds = Array.Empty<Guid>() } },
+        payMethod = "online",
+    };
+
+    [Fact]
     public async Task A_closed_restaurant_cannot_quote()
     {
         var fixture = await _data.CheckoutAsync(Ct, open: false);
@@ -134,14 +190,14 @@ public sealed class CheckoutQuoteTests(ApiStackFixture fx) : IClassFixture<ApiSt
         await OrderingTestData.ErrorAsync(response, HttpStatusCode.UnprocessableEntity, "OUT_OF_ZONE", Ct);
     }
 
-    [Theory]
-    [InlineData(false, HttpStatusCode.Unauthorized)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
-    public async Task Quote_needs_a_customer_session(bool signedIn, HttpStatusCode status)
+    [Fact]
+    public async Task A_guest_who_sends_someones_address_learns_nothing_from_it()
     {
         var fixture = await _data.CheckoutAsync(Ct);
-        using var client = signedIn ? fixture.Manager : fx.Api.Client();
-        using var response = await client.PostAsJsonAsync(OrderingTestData.QuotePath, fixture.Draft(), Ct);
-        response.StatusCode.ShouldBe(status);
+        using var guest = fx.Api.Client();
+        using var response = await guest.PostAsJsonAsync(OrderingTestData.QuotePath, fixture.Draft(), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OrderingTestData.JsonAsync(response, Ct)).TryGetProperty("deliveryFee", out _).ShouldBeFalse();
     }
 }

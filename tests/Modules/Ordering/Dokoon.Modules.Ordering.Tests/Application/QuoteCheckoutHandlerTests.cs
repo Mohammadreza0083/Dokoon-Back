@@ -134,6 +134,62 @@ public sealed class QuoteCheckoutHandlerTests
         new QuoteCheckoutQueryValidator().Validate(query).IsValid.ShouldBe(valid);
     }
 
+    [Theory]
+    [InlineData("loghmechi", null, 100_000L)]
+    [InlineData("own", 20_000L, 120_000L)]
+    public async Task A_guest_sees_the_delivery_fee_only_when_it_does_not_depend_on_the_address(string courier, long? fee, long total)
+    {
+        var query = await ArrangeGuestAsync(courier);
+
+        var result = (await HandleAsync(query)).Value.ToDto();
+
+        result.ItemsTotal.ShouldBe(100_000);
+        result.DeliveryFee.ShouldBe(fee);
+        result.Total.ShouldBe(total);
+        var delivery = result.FulfillmentOptions.Single(option => option.FulfillmentType == "DELIVERY");
+        delivery.DeliveryFee.ShouldBe(fee);
+        delivery.Total.ShouldBe(total);
+        result.FulfillmentOptions.Single(option => option.FulfillmentType == "PICKUP").DeliveryFee.ShouldBe(0);
+        await _addresses.DidNotReceiveWithAnyArgs().GetOwnedAsync(default, default, Ct);
+    }
+
+    [Fact]
+    public async Task A_guest_promo_code_is_never_evaluated()
+    {
+        var query = await ArrangeGuestAsync("loghmechi");
+        query = query with { Draft = query.Draft with { PromoCode = "WELCOME" } };
+
+        var quote = (await HandleAsync(query)).Value;
+
+        quote.Promo.ShouldBe(new PromotionQuote("err", "PROMO_SIGN_IN_REQUIRED", 0));
+        await _promo.DidNotReceiveWithAnyArgs().EvaluateAsync(default, Arg.Any<PromoContext>(), Ct);
+    }
+
+    [Fact]
+    public async Task A_guest_quote_is_not_stored_and_has_no_id()
+    {
+        var query = await ArrangeGuestAsync("loghmechi");
+        query = query with { Draft = query.Draft with { PromoCode = "WELCOME" } };
+        var quotes = Substitute.For<ICheckoutQuoteStore>();
+        var promoQuotes = Substitute.For<IPromoQuoteState>();
+
+        var result = await new QuoteCheckoutHandler(_catalog, _addresses, _areas, _payment, _promo, promoQuotes: promoQuotes,
+            checkoutQuotes: quotes).Handle(query, Ct);
+
+        result.Value.QuoteId.ShouldBeNull();
+        quotes.ReceivedCalls().ShouldBeEmpty();
+        promoQuotes.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    private async Task<QuoteCheckoutQuery> ArrangeGuestAsync(string courier)
+    {
+        var query = Arrange();
+        var restaurant = await _catalog.GetForCheckoutAsync(query.Draft.RestaurantId, Ct);
+        _catalog.GetForCheckoutAsync(query.Draft.RestaurantId, Ct).Returns(restaurant! with { DefaultCourier = courier });
+        _promo.ClearReceivedCalls();
+        return new QuoteCheckoutQuery(Guid.Empty, query.Draft with { AddressId = Guid.Empty });
+    }
+
     private ValueTask<Result<CheckoutQuote>> HandleAsync(QuoteCheckoutQuery query)
         => new QuoteCheckoutHandler(_catalog, _addresses, _areas, _payment, _promo).Handle(query, Ct);
 

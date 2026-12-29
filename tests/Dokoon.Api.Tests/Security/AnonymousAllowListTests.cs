@@ -1,4 +1,5 @@
 using Dokoon.Api.Tests.Infrastructure;
+using Dokoon.BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,7 @@ public sealed class AnonymousAllowListTests
         ["GET /v1/content/{key}"] = "public static pages",
         ["GET /v1/r/terms"] = "public partner terms before restaurant registration",
         ["POST /v1/partner-requests"] = "rate-limited partner application before sign-in",
+        ["POST /v1/checkout/quote"] = "guest cart price; reads the public menu only, and a dead session still gets 401",
         ["GET /v1/support/info"] = "support contact before sign-in",
         ["GET /v1/r/stream"] = "ticket-authenticated WebSocket",
         ["GET /v1/payments/callback/{provider}"] = "payment gateway return; verified server-side with the gateway before any state change",
@@ -73,7 +75,8 @@ public sealed class AnonymousAllowListTests
         _ = f.CreateClient();
 
         var anonymous = f.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-            .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+            .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null
+                || e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => a.Policy == AuthorizationPolicies.CustomerOrGuest))
             .Select(Describe)
             .Where(d => !d.Contains("/__test/", StringComparison.Ordinal))
             .ToList();

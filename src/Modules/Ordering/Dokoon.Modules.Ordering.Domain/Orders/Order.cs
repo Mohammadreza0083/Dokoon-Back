@@ -104,6 +104,12 @@ public sealed class Order : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    /// <summary>
+    /// The replacement courier will not deliver this order, so the restaurant owes no fee difference for it.
+    /// The requested amount stays in the event log.
+    /// </summary>
+    private void DropCourierRescueCost() => CourierRescueDiff = 0;
+
     public Result ShipOwnCourier(DateTimeOffset now)
     {
         if (!CanShipOwnCourier())
@@ -364,6 +370,7 @@ public sealed class Order : AggregateRoot<Guid>
         Status = OrderStatus.Rejected;
         RejectReasonId = reasonId;
         RejectReasonLabel = label;
+        DropCourierRescueCost();
         ClosedAt = now;
         Raise(new OrderCanceled(Ids.New(), now, Id, RestaurantId, CustomerUserId, ActorRestaurant, reasonId));
         return Result.Success();
@@ -385,6 +392,7 @@ public sealed class Order : AggregateRoot<Guid>
 
         NoCourierChoiceId = decisionId;
         NoCourierChoice = choice;
+        DropCourierRescueCost();
         ReleaseCourier(now);
         if (choice == "CANCEL")
         {
@@ -399,7 +407,6 @@ public sealed class Order : AggregateRoot<Guid>
 
         var fee = DeliveryFee;
         DeliveryFee = 0;
-        CourierRescueDiff = 0;
         Fulfillment = Pickup;
         CourierMode = null;
         if (PayMethod == Cash)
@@ -604,6 +611,7 @@ public sealed class Order : AggregateRoot<Guid>
             ActorAdmin, actorId, now, JsonSerializer.Serialize(new { reason })));
         Status = OrderStatus.CanceledByAdmin;
         CancelReasonId = reasonId;
+        DropCourierRescueCost();
         ClosedAt = now;
         Raise(new OrderCanceled(Ids.New(), now, Id, RestaurantId, CustomerUserId, ActorAdmin, reasonId));
         return Result.Success();

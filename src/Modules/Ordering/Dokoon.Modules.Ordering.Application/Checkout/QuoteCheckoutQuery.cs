@@ -24,7 +24,7 @@ public sealed record CheckoutDraft(Guid RestaurantId, Guid AddressId, IReadOnlyL
 public sealed record CheckoutQuote(PricedCart Cart, PromotionQuote Promo, int EtaMin, int EtaMax,
     IReadOnlyList<string> PayMethods, long MinOrder, long BelowMinBy, string FulfillmentType = "DELIVERY",
     string? DeliveryProvider = null, IReadOnlyList<FulfillmentOptionDto>? FulfillmentOptions = null, string? QuoteId = null,
-    PickupQuoteDto? Pickup = null, double? DeliveryRadiusKm = null)
+    PickupQuoteDto? Pickup = null, double? DeliveryRadiusKm = null, bool DeliveryFeeKnown = true)
 {
     public FulfillmentOptionDto? SelectedOption => FulfillmentOptions?.Single(option => option.FulfillmentType == FulfillmentType);
 
@@ -40,15 +40,16 @@ public sealed record CheckoutQuote(PricedCart Cart, PromotionQuote Promo, int Et
     }
 }
 
+/// <summary>Prices a cart. An empty <paramref name="UserId"/> is a guest (see <see cref="CheckoutEvaluation.IsGuest"/>).</summary>
 public sealed record QuoteCheckoutQuery(Guid UserId, CheckoutDraft Draft) : IQuery<Result<CheckoutQuote>>;
 
 public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckoutQuery>
 {
     public const int MaxNoteLength = 300;
+    public const int MaxGuestLines = 100;
 
     public QuoteCheckoutQueryValidator()
     {
-        RuleFor(query => query.UserId).NotEmpty();
         RuleFor(query => query.Draft).NotNull();
         When(query => query.Draft is not null, () =>
         {
@@ -61,9 +62,12 @@ public sealed class QuoteCheckoutQueryValidator : AbstractValidator<QuoteCheckou
                 .When(query => query.Draft.FulfillmentType == "PICKUP")
                 .WithMessage("A pickup recipient needs a name and a valid mobile number.");
             RuleFor(query => query.Draft.AddressId).NotEmpty()
-                .When(query => query.Draft.SelectedFulfillment != Domain.Orders.Order.Pickup)
+                .When(query => query.Draft.SelectedFulfillment != Domain.Orders.Order.Pickup && !CheckoutEvaluation.IsGuest(query.UserId))
                 .WithMessage("addressId is required for delivery.");
             RuleFor(query => query.Draft.Lines).Must(lines => lines is { Count: >= 1 });
+            RuleFor(query => query.Draft.Lines).Must(lines => lines is not { Count: > MaxGuestLines })
+                .When(query => CheckoutEvaluation.IsGuest(query.UserId))
+                .WithMessage($"A guest cart can have at most {MaxGuestLines} lines.");
             RuleForEach(query => query.Draft.Lines).ChildRules(line =>
             {
                 line.RuleFor(l => l.FoodId).NotEmpty();
@@ -96,7 +100,8 @@ public sealed class QuoteCheckoutHandler(IRestaurantCatalog catalog, ICustomerAd
         }
 
         var quote = evaluated.Value.Quote;
-        if (promoQuotes is not null && !string.IsNullOrWhiteSpace(query.Draft.PromoCode))
+        var guest = CheckoutEvaluation.IsGuest(query.UserId);
+        if (!guest && promoQuotes is not null && !string.IsNullOrWhiteSpace(query.Draft.PromoCode))
         {
             var discount = quote.Promo.Status == "ok" ? (long?)quote.Promo.Discount : null;
             var remembered = await promoQuotes.TryRememberAsync(query.UserId, query.Draft.RestaurantId,
@@ -113,7 +118,8 @@ public sealed class QuoteCheckoutHandler(IRestaurantCatalog catalog, ICustomerAd
             quote = quote with { Pickup = PickupQuoteDto.From(pickup) };
         }
 
-        return checkoutQuotes is null
+        // A guest cannot place an order, so there is no quote to come back to.
+        return guest || checkoutQuotes is null
             ? quote
             : await checkoutQuotes.IssueAsync(query.UserId, query.Draft, quote, cancellationToken);
     }

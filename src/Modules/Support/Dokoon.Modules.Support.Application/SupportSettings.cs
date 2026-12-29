@@ -1,5 +1,6 @@
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Geo.Contracts;
+using Dokoon.Modules.Support.Domain;
 using Dokoon.SharedKernel;
 using FluentValidation;
 using Mediator;
@@ -37,6 +38,19 @@ public sealed record SupportOptions(string? Phone, string? RestaurantPriorityPho
     /// <summary>Without any reason a restaurant could not reject an order, so an empty list means the defaults.</summary>
     public SupportOptions WithUsableRejectReasons()
         => RejectReasons is { Length: > 0 } ? this : this with { RejectReasons = [.. DefaultRejectReasons] };
+
+    /// <summary>
+    /// Lists saved before this reason existed do not have it, and it never makes sense without an order.
+    /// The admin may still rename it or switch it off.
+    /// </summary>
+    public SupportOptions WithCancelRequest()
+    {
+        var own = Reasons["CUSTOMER"];
+        var customer = own.Any(reason => reason.Code == Ticket.CancelRequest)
+            ? own.Select(reason => reason.Code == Ticket.CancelRequest ? reason with { OrderRequired = true } : reason).ToArray()
+            : [global::Dokoon.Modules.Support.Application.Reasons.CancelRequest, .. own];
+        return this with { Reasons = new(Reasons, StringComparer.Ordinal) { ["CUSTOMER"] = customer } };
+    }
 }
 
 public interface ISupportSettings
@@ -143,7 +157,7 @@ public sealed class SaveSettingsHandler(IAdminCityScope scope, IAdminRiskConfirm
         {
             CourierFaq = request.Settings.CourierFaq ?? old.CourierFaq,
             RejectReasons = request.Settings.RejectReasons ?? old.RejectReasons,
-        }).WithUsableRejectReasons();
+        }).WithUsableRejectReasons().WithCancelRequest();
         await settings.SaveAsync(request.ActorUserId, request.Reason.Trim(), saved, cancellationToken);
         return saved;
     }

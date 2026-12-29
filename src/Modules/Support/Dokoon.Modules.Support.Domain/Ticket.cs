@@ -11,6 +11,9 @@ public enum TicketStatus
 
 public sealed class Ticket
 {
+    /// <summary>A customer asks to cancel an order. Food can be ready within minutes, so these lead the queue.</summary>
+    public const string CancelRequest = "cancel_request";
+
     public Guid Id { get; init; } = Ids.New();
     public Guid OwnerId { get; init; }
     public string Role { get; init; } = string.Empty;
