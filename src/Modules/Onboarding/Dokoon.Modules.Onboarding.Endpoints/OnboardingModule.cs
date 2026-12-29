@@ -44,6 +44,9 @@ public sealed class OnboardingModule : IModule
         services.AddScoped<IFleets, Fleets>();
         services.AddScoped<IShebaChangeRequests, ShebaChangeRequests>();
         services.AddScoped<IAdminShebaRequests, AdminShebaRequests>();
+        services.AddScoped<PayoutAccounts>();
+        services.AddScoped<IPayoutAccounts>(sp => sp.GetRequiredService<PayoutAccounts>());
+        services.AddScoped<IPayoutAccountStore>(sp => sp.GetRequiredService<PayoutAccounts>());
         services.AddScoped<IShebaHolderLookup, UnavailableShebaHolderLookup>();
         services.AddScoped<IPartnerStatusQuery, PartnerStatusQuery>();
         services.AddScoped<IFleetManagerQuery, FleetManagerQuery>();
@@ -71,6 +74,7 @@ public sealed class OnboardingModule : IModule
         AdminCourierEndpoints.Map(v1);
         AdminRegistrationEndpoints.Map(v1);
         AdminShebaEndpoints.Map(v1);
+        AdminPayoutAccountEndpoints.Map(v1);
     }
 }
 

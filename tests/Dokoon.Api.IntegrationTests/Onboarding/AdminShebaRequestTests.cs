@@ -20,7 +20,7 @@ using Microsoft.Extensions.Options;
 
 namespace Dokoon.Api.IntegrationTests.Onboarding;
 
-public sealed class AdminShebaRequestTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
+public sealed partial class AdminShebaRequestTests(ApiStackFixture fx) : IClassFixture<ApiStackFixture>
 {
     private const string Path = "/v1/admin/sheba-requests";
     private const string NewAccount = "IR580000000000000098765432";

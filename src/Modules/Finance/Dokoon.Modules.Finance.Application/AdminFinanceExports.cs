@@ -42,7 +42,8 @@ public sealed class ExportSettlementsValidator : AbstractValidator<ExportSettlem
 }
 
 public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissionOrderReads orders, IFrozenStatementStore store,
-    ICourierStatementLedger courierStatements, ICourierStatementBeneficiaries beneficiaries, IAdminAuditLog audit)
+    ICourierStatementLedger courierStatements, ICourierStatementBeneficiaries beneficiaries, IAdminAuditLog audit,
+    IPayoutAccounts accounts)
     : IQueryHandler<ExportCommissionQuery, Result<FinanceExportTable>>,
       IQueryHandler<ExportSettlementsQuery, Result<FinanceExportTable>>
 {
@@ -113,7 +114,8 @@ public sealed class AdminFinanceExportHandler(IAdminCityScope scopes, ICommissio
         var (total, statements) = query.Restaurant
             ? await RestaurantStatementsAsync(cityId, query.Status, search, cancellationToken)
             : await CourierStatementsAsync(cityId, query.Status, search, cancellationToken);
-        var rows = statements.Select(row => query.Restaurant
+        var described = await accounts.DescribeAsync(statements, cancellationToken);
+        var rows = described.Select(row => query.Restaurant
             ? SpreadsheetCells.Row(row.Name, row.Status, row.Commission, row.CashHeld, row.Net, row.HolderName, row.Bank, row.ShebaMasked, row.CourierCommission)
             : SpreadsheetCells.Row(row.Name, row.Status, row.Earned, row.CashInHand, row.Net, row.HolderName, row.Bank, row.ShebaMasked)).ToArray();
 

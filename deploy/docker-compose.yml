@@ -17,6 +17,7 @@ services:
     # Only what the API needs: it never receives the owner or superuser passwords.
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      Finance__PayoutApprovalThreshold: ${Finance__PayoutApprovalThreshold:-50000000}
       Database__ConnectionString: ${Database__ConnectionString:?}
       Redis__ConnectionString: ${Redis__ConnectionString:?}
       Storage__Endpoint: ${Storage__Endpoint:?}
@@ -35,6 +36,10 @@ services:
       Identity__SmsIr__ApiKey: ${Identity__SmsIr__ApiKey:-}
       Identity__SmsIr__TemplateId: ${Identity__SmsIr__TemplateId:-0}
       Identity__SmsIr__AppHashParameterName: ${Identity__SmsIr__AppHashParameterName:-APPHASH}
+      Notifications__Sms__Templates__order_rejected: ${Notifications__Sms__Templates__order_rejected:-}
+      Notifications__Sms__Templates__order_canceled_by_restaurant: ${Notifications__Sms__Templates__order_canceled_by_restaurant:-}
+      Notifications__Sms__Templates__order_expired: ${Notifications__Sms__Templates__order_expired:-}
+      Notifications__Sms__Templates__payment_refunded: ${Notifications__Sms__Templates__payment_refunded:-}
       DataProtection__KeyRingPath: /var/lib/dokoon/keys
       Customers__PushTokenHashKey: ${Customers__PushTokenHashKey:-}
       Identity__TokenHashKey: ${Identity__TokenHashKey:?}

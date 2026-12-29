@@ -35,4 +35,41 @@ public sealed class FrozenRestaurantStatementTests
         statement.ConfirmPaid(actor, "Confirmed bank transfer", FrozenAt).Error.Code.ShouldBe("NOT_PAYABLE");
         statement.PaidAt.ShouldBeNull();
     }
+
+    [Theory]
+    [InlineData(49_999_999, true)]
+    [InlineData(50_000_000, false)]
+    public void Payout_threshold_is_inclusive(long amount, bool paid)
+    {
+        var actor = Ids.New();
+        var statement = FrozenRestaurantStatement.Freeze(Ids.New(), Ids.New(), "Restaurant", actor, FrozenAt,
+            "Period approved", [new FrozenOrder(Ids.New(), amount, 0, amount, 0, 0, 0)], 0);
+
+        statement.ConfirmPaid(actor, "Confirmed bank transfer", FrozenAt).IsSuccess.ShouldBeTrue();
+        (statement.PaidAt is not null).ShouldBe(paid);
+    }
+    [Fact]
+    public void Second_approval_requires_a_distinct_and_eligible_actor_and_preserves_both_reasons()
+    {
+        var first = Ids.New();
+        var second = Ids.New();
+        var statement = FrozenRestaurantStatement.Freeze(Ids.New(), Ids.New(), "Restaurant", first, FrozenAt,
+            "Period approved", [new FrozenOrder(Ids.New(), 50_000_000, 0, 50_000_000, 0, 0, 0)], 0);
+
+        statement.ConfirmPaid(first, "First approval", FrozenAt).IsSuccess.ShouldBeTrue();
+        statement.FirstApprovedBy.ShouldBe(first);
+        statement.FirstApprovedAt.ShouldBe(FrozenAt);
+        statement.ConfirmPaid(first, "Same actor", FrozenAt.AddMinutes(1), validFirstApprover: first)
+            .Error.Code.ShouldBe("SECOND_APPROVER_REQUIRED");
+        statement.PaidAt.ShouldBeNull();
+
+        // Raising the configured threshold must not bypass the existing first approval.
+        statement.ConfirmPaid(second, "Second approval", FrozenAt.AddMinutes(2), 60_000_000, first)
+            .IsSuccess.ShouldBeTrue();
+        statement.PaidBy.ShouldBe(second);
+        statement.FirstApprovedBy.ShouldBe(first);
+        statement.FirstApprovalReason.ShouldBe("First approval");
+        statement.PayoutReason.ShouldBe("Second approval");
+        statement.PaidAt.ShouldBe(FrozenAt.AddMinutes(2));
+    }
 }

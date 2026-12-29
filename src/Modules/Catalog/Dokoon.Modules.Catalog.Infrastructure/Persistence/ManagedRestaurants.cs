@@ -17,6 +17,10 @@ public sealed class ManagedRestaurants(CatalogDbContext db) : IManagedRestaurant
     public Task<bool> HasActiveForManagerAsync(Guid managerUserId, CancellationToken ct)
         => db.Restaurants.AsNoTracking().Apply(new ActiveRestaurant(managerUserId)).AnyAsync(ct);
 
+    public Task<RestaurantManager?> FindManagerAsync(Guid restaurantId, CancellationToken ct)
+        => db.Restaurants.AsNoTracking().Where(restaurant => restaurant.Id == restaurantId)
+            .Select(restaurant => new RestaurantManager(restaurant.ManagerUserId, restaurant.Name)).SingleOrDefaultAsync(ct);
+
     private sealed class OwnedRestaurant : Specification<Restaurant>
     {
         public OwnedRestaurant(Guid managerId) => Where(r => r.ManagerUserId == managerId && r.DeletedAt == null);

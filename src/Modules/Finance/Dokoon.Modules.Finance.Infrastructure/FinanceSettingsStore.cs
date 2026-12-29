@@ -12,6 +12,7 @@ public sealed class FinanceDefaults
 {
     public decimal? DefaultCommissionRate { get; set; }
     public CashDebtDefaults Debt { get; set; } = new();
+    public long PayoutApprovalThreshold { get; set; } = Dokoon.SharedKernel.PayoutApproval.DefaultThreshold;
 }
 
 public sealed class CashDebtDefaults

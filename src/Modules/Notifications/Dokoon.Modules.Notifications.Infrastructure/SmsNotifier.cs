@@ -16,8 +16,7 @@ public sealed class SmsNotifier(ITransactionalSms sms, IUserDirectory users, IOr
     {
         ArgumentNullException.ThrowIfNull(notification);
         if (notification.Audience == NotificationAudience.Restaurant
-            || !options.Value.Sms.Templates.TryGetValue(notification.Kind, out var template)
-            || string.IsNullOrWhiteSpace(template)
+            || options.Value.Sms.ConfiguredTemplate(notification.Kind) is not { } template
             || await users.PhoneOfAsync(notification.RecipientId, ct) is not { Length: > 0 } phone)
         {
             return null;

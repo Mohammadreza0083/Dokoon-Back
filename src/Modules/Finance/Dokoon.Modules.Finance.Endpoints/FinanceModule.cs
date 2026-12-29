@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Dokoon.Modules.Finance.Endpoints;
 
@@ -37,7 +38,9 @@ public sealed class FinanceModule : IModule
             .Validate(options => options.DefaultCommissionRate is >= 0 and <= 100, "Finance:DefaultCommissionRate must be between 0 and 100.")
             .Validate(options => options.Debt.DefaultCap is null or >= 0, "The restaurant debt cap must be nonnegative.")
             .Validate(options => options.Debt.WarnPercent is >= 1 and <= 100, "Finance:Debt:WarnPercent must be between 1 and 100.")
+            .Validate(options => options.PayoutApprovalThreshold > 0, "Finance:PayoutApprovalThreshold must be positive.")
             .ValidateOnStart();
+        services.AddSingleton(sp => new PayoutApprovalPolicy(sp.GetRequiredService<IOptions<FinanceDefaults>>().Value.PayoutApprovalThreshold));
         services.AddScoped<FinanceSettingsStore>();
         services.AddScoped<IFinanceSettingsStore>(sp => sp.GetRequiredService<FinanceSettingsStore>());
         services.AddScoped<IGlobalFinancePolicy>(sp => sp.GetRequiredService<FinanceSettingsStore>());

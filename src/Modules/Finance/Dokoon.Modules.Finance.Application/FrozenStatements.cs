@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Dokoon.BuildingBlocks.Application.Security;
 using Dokoon.Modules.Dispatch.Contracts;
 using Dokoon.Modules.Finance.Domain;
+using Dokoon.Modules.Identity.Contracts;
 using Dokoon.Modules.Onboarding.Contracts;
 using Dokoon.Modules.Ordering.Contracts;
 using Dokoon.SharedKernel;
@@ -9,6 +10,8 @@ using FluentValidation;
 using Mediator;
 
 namespace Dokoon.Modules.Finance.Application;
+
+public sealed record PayoutApprovalPolicy(long Threshold);
 
 public sealed record DebtAccount(Guid RestaurantId, Guid CityId, string Name, long Outstanding,
     DateTimeOffset LastActivityAt, DateTimeOffset? LastOffsetAt);
@@ -47,12 +50,18 @@ public sealed record FrozenStatementDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsFleet = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Earned = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CashInHand = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null, long? CourierCommission = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryCount = null, long? CourierCommission = null,
+    bool RequiresSecondApproval = false, Guid? FirstApprovedBy = null, DateTimeOffset? FirstApprovedAt = null)
 {
-    public string HolderName { get; } = string.Empty;
-    public string Bank { get; } = string.Empty;
-    public string? ShebaMasked { get; }
-    public string BankCopyBlockedReason { get; } = SettlementBankCopy.BlockedReason;
+    public string HolderName { get; init; } = string.Empty;
+    public string Bank { get; init; } = string.Empty;
+    public string? ShebaMasked { get; init; }
+
+    /// <summary>Null when the statement has a verified account and its bank fields can be copied.</summary>
+    public string? BankCopyBlockedReason { get; init; } = SettlementBankCopy.BlockedReason;
+
+    [JsonIgnore]
+    public Guid? PayoutAccountId { get; init; }
 }
 public sealed record FrozenStatementPage(int Page, int PageSize, int Total, IReadOnlyList<FrozenStatementDto> Items);
 
@@ -112,7 +121,8 @@ public sealed class ListFrozenStatementsValidator : AbstractValidator<ListFrozen
 }
 
 public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskConfirmation confirmation, IFrozenStatementStore store,
-    IRestaurantFinanceOrders orders, TimeProvider clock, ICourierStatementLedger courierStatements, ICourierStatementBeneficiaries beneficiaries)
+    IRestaurantFinanceOrders orders, TimeProvider clock, ICourierStatementLedger courierStatements, ICourierStatementBeneficiaries beneficiaries, PayoutApprovalPolicy payoutPolicy, IAdminAuditLog audit,
+    IPayoutAccounts accounts)
     : ICommandHandler<FreezeRestaurantStatementCommand, Result<FrozenStatementDto>>,
       ICommandHandler<ConfirmFrozenStatementPaidCommand, Result<FrozenStatementDto>>,
       IQueryHandler<ListFrozenStatementsQuery, Result<FrozenStatementPage>>
@@ -164,8 +174,10 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         var previousDebt = await store.OutstandingDebtAsync(command.RestaurantId, command.CityId, cancellationToken);
         var statement = FrozenRestaurantStatement.Freeze(command.RestaurantId, command.CityId, name,
             command.ActorUserId, now, command.Reason!.Trim(), rows, previousDebt);
+        statement.UsePayoutAccount(await accounts.CurrentAsync(
+            new PayoutBeneficiary(PayoutBeneficiaryKind.Restaurant, command.RestaurantId), cancellationToken));
         store.Add(statement, rows.Select(order => order.OrderId).ToArray());
-        return ToDto(statement);
+        return await accounts.DescribeAsync(ToDto(statement, payoutPolicy.Threshold), cancellationToken);
     }
 
     public async ValueTask<Result<FrozenStatementDto>> Handle(ConfirmFrozenStatementPaidCommand command,
@@ -189,14 +201,67 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
         var now = clock.GetUtcNow();
         if (statement is null)
         {
+            var prior = await courierStatements.FindAsync(command.Id, scope.CityId, cancellationToken);
+            if (prior is null)
+            {
+                return CommonErrors.NotFound;
+            }
+
+            var account = prior.PayoutAccountId ?? await accounts.CurrentAsync(
+                CourierStatementPresentation.PayoutBeneficiary(prior.BeneficiaryId, prior.IsFleet), cancellationToken);
+            if (account is null && prior is { PaidAt: null, Amount: > 0 })
+            {
+                return SettlementBankCopy.Unavailable;
+            }
+
+            var valid = await ValidFirstApproverAsync(prior.FirstApprovedBy, prior.FirstApprovedAt, prior.CityId, cancellationToken);
             var courier = await courierStatements.ConfirmPaidAsync(command.Id, scope.CityId, command.ActorUserId,
-                now, command.Reason!.Trim(), cancellationToken);
-            return courier.IsFailure ? courier.Error
-                : await CourierStatementPresentation.MapAsync(courier.Value, beneficiaries, cancellationToken);
+                now, command.Reason!.Trim(), cancellationToken, payoutPolicy.Threshold, valid, account);
+            if (courier.IsFailure)
+            {
+                return courier.Error;
+            }
+
+            await AuditApprovalAsync(command, prior.PaidAt, prior.FirstApprovedBy,
+                courier.Value.PaidAt, courier.Value.FirstApprovedBy, cancellationToken);
+            return await accounts.DescribeAsync(
+                await CourierStatementPresentation.MapAsync(courier.Value, beneficiaries, cancellationToken, payoutPolicy.Threshold), cancellationToken);
         }
 
-        var paid = statement.ConfirmPaid(command.ActorUserId, command.Reason!.Trim(), now);
-        return paid.IsSuccess ? ToDto(statement) : paid.Error;
+        // A statement frozen before the account was checked takes the verified account now, never an unchecked one.
+        statement.UsePayoutAccount(statement.PayoutAccountId ?? await accounts.CurrentAsync(
+            new PayoutBeneficiary(PayoutBeneficiaryKind.Restaurant, statement.RestaurantId), cancellationToken));
+        if (statement is { PayoutAccountId: null, PaidAt: null, Net: > 0 })
+        {
+            return SettlementBankCopy.Unavailable;
+        }
+
+        var first = statement.FirstApprovedBy;
+        var alreadyPaid = statement.PaidAt;
+        var validFirst = await ValidFirstApproverAsync(first, statement.FirstApprovedAt, statement.CityId, cancellationToken);
+        var paid = statement.ConfirmPaid(command.ActorUserId, command.Reason!.Trim(), now, payoutPolicy.Threshold, validFirst);
+        if (paid.IsFailure)
+        {
+            return paid.Error;
+        }
+
+        await AuditApprovalAsync(command, alreadyPaid, first, statement.PaidAt, statement.FirstApprovedBy, cancellationToken);
+        return await accounts.DescribeAsync(ToDto(statement, payoutPolicy.Threshold), cancellationToken);
+    }
+
+    private async Task<Guid?> ValidFirstApproverAsync(Guid? first, DateTimeOffset? approvedAt, Guid city, CancellationToken ct)
+        => first is { } admin && approvedAt is { } at && (await scopes.GetAsync(admin, ct))?.Allows(city) == true
+            && !await audit.HasAdminStatusChangedSinceAsync(admin, at, ct) ? admin : null;
+
+    private async Task AuditApprovalAsync(ConfirmFrozenStatementPaidCommand command, DateTimeOffset? previousPaidAt,
+        Guid? previousFirst, DateTimeOffset? paidAt, Guid? first, CancellationToken ct)
+    {
+        var action = previousPaidAt is null && paidAt is not null ? "settlement.payout.confirmed"
+            : previousFirst != first && first == command.ActorUserId ? "settlement.payout.requested" : null;
+        if (action is not null)
+        {
+            await audit.WriteAsync(command.ActorUserId, action, command.Id.ToString("D"), ct);
+        }
     }
 
     public async ValueTask<Result<FrozenStatementPage>> Handle(ListFrozenStatementsQuery query, CancellationToken cancellationToken)
@@ -215,19 +280,28 @@ public sealed class FrozenStatementHandler(IAdminCityScope scopes, IAdminRiskCon
                 query.Page, query.PageSize, cancellationToken);
             var ids = courierPage.Items.Select(CourierStatementPresentation.Beneficiary).Distinct().ToArray();
             var names = await beneficiaries.DisplayNamesAsync(ids, cancellationToken);
-            return new FrozenStatementPage(query.Page, query.PageSize, courierPage.Total,
-                courierPage.Items.Select(row => CourierStatementPresentation.Map(row, names)).ToArray());
+            var couriers = courierPage.Items.Select(row => CourierStatementPresentation.Map(row, names, payoutPolicy.Threshold)).ToArray();
+            return new FrozenStatementPage(query.Page, query.PageSize, courierPage.Total, await accounts.DescribeAsync(couriers, cancellationToken));
         }
 
         var (total, rows) = await store.ListAsync(cityId, query.Status, query.Search?.Trim(),
             (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
-        return new FrozenStatementPage(query.Page, query.PageSize, total, rows.Select(row => ToDto(row)).ToArray());
+        var restaurants = rows.Select(row => ToDto(row, payoutPolicy.Threshold)).ToArray();
+        return new FrozenStatementPage(query.Page, query.PageSize, total, await accounts.DescribeAsync(restaurants, cancellationToken));
     }
 
     internal static FrozenStatementDto ToDto(FrozenRestaurantStatement statement)
+        => ToDto(statement, PayoutApproval.DefaultThreshold);
+
+    private static FrozenStatementDto ToDto(FrozenRestaurantStatement statement, long threshold)
         => new(statement.Id, statement.RestaurantId, statement.CityId, "RESTAURANT", statement.Name,
             statement.FrozenAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             statement.PaidAt is not null ? "PAID" : statement.Net < 0 ? "DEBTOR" : "PENDING", statement.OrderCount, statement.GrossTotal,
             statement.OnlineSales, statement.CashSales, statement.Commission, statement.CourierFees,
-            statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt, CourierCommission: statement.CourierCommission);
+            statement.RestaurantCash, statement.DebtCarriedIn, Math.Max(-statement.Net, 0), statement.Net, statement.PaidAt, CourierCommission: statement.CourierCommission,
+            RequiresSecondApproval: statement.PaidAt is null && PayoutApproval.RequiresSecond(statement.Net, threshold, statement.FirstApprovedBy),
+            FirstApprovedBy: statement.FirstApprovedBy, FirstApprovedAt: statement.FirstApprovedAt)
+        {
+            PayoutAccountId = statement.PayoutAccountId,
+        };
 }
