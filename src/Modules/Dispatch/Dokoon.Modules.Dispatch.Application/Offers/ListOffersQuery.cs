@@ -10,7 +10,14 @@ namespace Dokoon.Modules.Dispatch.Application.Offers;
 public sealed record ListOffersQuery : IQuery<Result<IReadOnlyList<OfferDto>>>;
 
 public sealed record OfferDto(Guid Id, string Rest, string FromArea, string ToArea, double Km, double KmToRest,
-    int Minutes, long Earn, bool Cash, DateTimeOffset ExpiresAt, int Wave = 1);
+    int Minutes, long Earn, bool Cash, DateTimeOffset ExpiresAt, int Wave = 1)
+{
+    /// <summary>Couriers are only offered platform deliveries, so the contract allows a single value here.</summary>
+    public string FulfillmentType { get; } = "DELIVERY";
+
+    /// <summary>See <see cref="FulfillmentType"/>: always the platform fleet.</summary>
+    public string DeliveryProvider { get; } = "LOGHMECHI";
+}
 
 public sealed class ListOffersQueryHandler(
     IDeliveryJobStore jobs, ICourierPresenceStore presence, IOrderDispatchInfo orders, ICurrentUser currentUser,
