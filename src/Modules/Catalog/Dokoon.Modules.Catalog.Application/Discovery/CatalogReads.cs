@@ -29,6 +29,12 @@ public interface ICatalogReads
     Task<FoodRow?> FoodAsync(Guid id, CancellationToken ct);
 }
 
+public interface IFoodDiscounts
+{
+    /// <summary>The highest running percent off per restaurant; restaurants without a discounted food are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> HighestPercentAsync(IReadOnlyCollection<Guid> restaurantIds, DateTimeOffset now, CancellationToken ct);
+}
+
 public interface IDeliveryFeePolicy
 {
     long FeeFor(Restaurant restaurant);

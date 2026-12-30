@@ -104,7 +104,7 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
         var rows = await store.HomeAsync(location.Value, now, cancellationToken);
         var restaurants = rows.TopRated.Concat(rows.Discounted).Concat(rows.New).Select(r => r.Restaurant).ToArray();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, restaurants.Select(r => r.Id), cancellationToken);
-        var highlights = await presentation.HighlightsAsync(restaurants, cancellationToken);
+        var highlights = await presentation.HighlightsAsync(restaurants, now, cancellationToken);
         var tiers = await presentation.CourierFeeTiersAsync(cancellationToken);
         var sections = new List<HomeSectionDto>(3);
         AddSection("top_rated", rows.TopRated);
@@ -145,7 +145,7 @@ public sealed class ExploreHandlers(ICatalogExplore store, CatalogLocationResolv
 
         var restaurants = result.Restaurants.Select(r => r.Restaurant).Concat(result.Foods.Select(f => f.Row.Restaurant)).ToArray();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, restaurants.Select(r => r.Id), cancellationToken);
-        var highlights = await presentation.HighlightsAsync(restaurants, cancellationToken);
+        var highlights = await presentation.HighlightsAsync(restaurants, now, cancellationToken);
         var tiers = await presentation.CourierFeeTiersAsync(cancellationToken);
         return new SearchDto(result.Restaurants.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers)).ToArray(),
             result.Foods.Select(f => new FoodHitDto(CatalogPresentation.Food(f.Row.Food, f.Row.Restaurant.AllowExtras, now),

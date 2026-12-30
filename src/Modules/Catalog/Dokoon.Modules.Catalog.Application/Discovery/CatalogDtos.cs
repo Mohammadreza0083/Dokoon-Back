@@ -5,6 +5,7 @@ using Dokoon.Modules.Catalog.Domain.Restaurants;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Finance.Contracts;
 using Dokoon.Modules.Promotions.Contracts;
+using Dokoon.SharedKernel.Text;
 using Riok.Mapperly.Abstractions;
 
 namespace Dokoon.Modules.Catalog.Application.Discovery;
@@ -81,7 +82,7 @@ public sealed class CatalogOptions
 }
 
 public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites, IRestaurantHighlights? highlights = null,
-    IGlobalFinancePolicy? finance = null, CatalogOptions? options = null)
+    IGlobalFinancePolicy? finance = null, CatalogOptions? options = null, IFoodDiscounts? discounts = null)
 {
     private readonly double _maxDeliveryKm = (options ?? new()).MaxDeliveryKm;
 
@@ -92,10 +93,29 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
         => customerId is { } id ? await favorites.FavoriteIdsAsync(id, restaurantIds.Distinct().ToArray(), ct) : null;
 
 
-    public Task<IReadOnlyDictionary<Guid, RestaurantHighlight>> HighlightsAsync(IEnumerable<Restaurant> restaurants, CancellationToken ct)
-        => highlights is null
-            ? Task.FromResult<IReadOnlyDictionary<Guid, RestaurantHighlight>>(new Dictionary<Guid, RestaurantHighlight>())
-            : highlights.ForRestaurantsAsync(restaurants.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => (Guid?)r.CityId), ct);
+    /// <summary>
+    /// Badges and offers. A restaurant with a discounted food gets "up to X% off", unless the admin wrote a campaign badge for it.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, RestaurantHighlight>> HighlightsAsync(IEnumerable<Restaurant> restaurants, DateTimeOffset now, CancellationToken ct)
+    {
+        var cities = restaurants.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => (Guid?)r.CityId);
+        var result = highlights is null ? [] : new Dictionary<Guid, RestaurantHighlight>(await highlights.ForRestaurantsAsync(cities, ct));
+        if (discounts is null || cities.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (var (id, percent) in await discounts.HighestPercentAsync(cities.Keys, now, ct))
+        {
+            var current = result.GetValueOrDefault(id) ?? new RestaurantHighlight(id, null, null, null);
+            if (current.BadgeText is null)
+            {
+                result[id] = current with { BadgeText = $"\u062A\u0627 {PersianText.FormatToman(percent)}\u066A \u062A\u062E\u0641\u06CC\u0641", BadgeTone = "red" };
+            }
+        }
+
+        return result;
+    }
 
     public RestaurantCardDto Card(Restaurant restaurant, double? distance, DateTimeOffset now, IReadOnlySet<Guid>? saved = null,
         IReadOnlyDictionary<Guid, RestaurantHighlight>? promotions = null, IReadOnlyList<CourierFeeTier>? tiers = null)
@@ -140,6 +160,8 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
             Price = discount?.Price ?? food.Price,
             Rating = Math.Round(food.Rating, 1, MidpointRounding.AwayFromZero),
             OldPrice = discount is null ? null : food.Price,
+            Discount = discount is null ? null : new CustomerFoodDiscountDto(FoodDiscount.PercentOff(food.Price, discount.Price),
+                discount.Label == DiscountLabel.Festival ? "festival" : "special", discount.EndsAt),
             OptionGroups = food.Groups.Where(g => allowExtras || !g.IsExtra).Select(g =>
                 new OptionGroupDto(g.Id, g.Title, g.Required, g.Min, g.Max, g.IsExtra, g.Options.Select(CatalogMapper.Option).ToArray())).ToArray(),
         };

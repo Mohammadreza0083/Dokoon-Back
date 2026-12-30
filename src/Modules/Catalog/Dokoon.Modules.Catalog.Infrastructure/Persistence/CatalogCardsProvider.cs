@@ -66,9 +66,9 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
             : source.Select(r => new RestaurantRow { Restaurant = r, DistanceKm = CatalogSql.DistanceKm(r.Lat, r.Lng, point.Lat, point.Lng) }))
             .ToArrayAsync(ct);
         var saved = await presentation.FavoriteIdsAsync(customerId, rows.Select(r => r.Restaurant.Id), ct);
-        var highlights = await presentation.HighlightsAsync(rows.Select(r => r.Restaurant), ct);
-        var tiers = await presentation.CourierFeeTiersAsync(ct);
         var now = clock.GetUtcNow();
+        var highlights = await presentation.HighlightsAsync(rows.Select(r => r.Restaurant), now, ct);
+        var tiers = await presentation.CourierFeeTiersAsync(ct);
         return rows.ToDictionary(r => r.Restaurant.Id, r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers));
     }
 

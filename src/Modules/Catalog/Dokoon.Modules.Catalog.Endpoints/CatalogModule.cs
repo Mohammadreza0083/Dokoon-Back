@@ -48,6 +48,7 @@ public sealed class CatalogModule : IModule
         services.AddScoped<IAdminDishPhotos, AdminDishPhotos>();
         services.AddScoped<CatalogLocationResolver>();
         services.AddSingleton<IDeliveryFeePolicy, FixedDeliveryFeePolicy>();
+        services.AddScoped<IFoodDiscounts, FoodDiscounts>();
         services.AddScoped<CatalogPresentation>();
         services.AddScoped<CatalogCardsProvider>();
         services.AddScoped<IRestaurantCards>(sp => sp.GetRequiredService<CatalogCardsProvider>());

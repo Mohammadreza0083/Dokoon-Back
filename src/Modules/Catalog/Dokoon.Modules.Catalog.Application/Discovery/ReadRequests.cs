@@ -110,7 +110,7 @@ public sealed class DiscoveryHandlers(ICatalogReads reads, CatalogPresentation p
         var rows = await reads.RestaurantsAsync(criteria, sort, after, query.Limit + 1, now, cancellationToken);
         var page = rows.Take(query.Limit).ToArray();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, page.Select(r => r.Restaurant.Id), cancellationToken);
-        var highlights = await presentation.HighlightsAsync(page.Select(r => r.Restaurant), cancellationToken);
+        var highlights = await presentation.HighlightsAsync(page.Select(r => r.Restaurant), now, cancellationToken);
         var items = page.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers)).ToArray();
         var cursor = rows.Count > query.Limit
             ? ScoreCursorCodec.Encode(new ScorePosition(sort, rows[query.Limit - 1].Score, rows[query.Limit - 1].Restaurant.Id))
@@ -128,7 +128,7 @@ public sealed class DiscoveryHandlers(ICatalogReads reads, CatalogPresentation p
 
         var now = clock.GetUtcNow();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, [row.Restaurant.Id], cancellationToken);
-        var highlights = await presentation.HighlightsAsync([row.Restaurant], cancellationToken);
+        var highlights = await presentation.HighlightsAsync([row.Restaurant], now, cancellationToken);
         return new RestaurantDto(presentation.Card(row.Restaurant, null, now, saved, highlights), row.Restaurant, row.HasMenu, now);
     }
 
