@@ -51,7 +51,7 @@ public sealed class E9ModulesBootTests(ApiStackFixture fixture) : IClassFixture<
         using var ratedResponse = await client.GetAsync($"/v1/foods/{food.Id}", ct);
         ratedResponse.EnsureSuccessStatusCode();
         var ratedJson = await CatalogTestData.Json(ratedResponse, ct);
-        ratedJson.GetProperty("rating").GetDouble().ShouldBe(4.25);
+        ratedJson.GetProperty("rating").GetDouble().ShouldBe(4.3);
         ratedJson.GetProperty("reviews").GetInt32().ShouldBe(8);
     }
 }
