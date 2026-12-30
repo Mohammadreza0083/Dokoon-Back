@@ -43,7 +43,17 @@ public sealed class HomeOptions
 {
     public Dictionary<string, SectionOptions> Sections { get; set; } = new(StringComparer.Ordinal);
 
-    public string Title(string id) => Sections.TryGetValue(id, out var section) ? section.Title : string.Empty;
+    /// <summary>Most popular, discounted, newest. In use until settings name the section.</summary>
+    private static readonly Dictionary<string, string> DefaultTitles = new(StringComparer.Ordinal)
+    {
+        ["top_rated"] = "\u0645\u062D\u0628\u0648\u0628\u200C\u062A\u0631\u06CC\u0646\u200C\u0647\u0627",
+        ["discounted"] = "\u062A\u062E\u0641\u06CC\u0641\u200C\u062F\u0627\u0631\u0647\u0627",
+        ["new"] = "\u062A\u0627\u0632\u0647\u200C\u0647\u0627",
+    };
+
+    public string Title(string id) => Sections.TryGetValue(id, out var section) && !string.IsNullOrWhiteSpace(section.Title)
+        ? section.Title
+        : DefaultTitles.GetValueOrDefault(id, string.Empty);
 
     public sealed class SectionOptions
     {

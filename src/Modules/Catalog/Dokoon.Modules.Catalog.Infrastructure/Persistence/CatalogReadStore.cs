@@ -22,6 +22,13 @@ public sealed class CatalogReadStore(CatalogDbContext db, IOptions<CatalogOption
                 && f.Discount != null && (f.Discount.EndsAt == null || f.Discount.EndsAt > now)));
         }
 
+        if (criteria.Text is { } text)
+        {
+            source = source.Where(r => r.SearchText.Contains(text) || EF.Functions.TrigramsAreSimilar(r.SearchText, text)
+                || db.Foods.Any(f => f.RestaurantId == r.Id && f.DeletedAt == null
+                    && (f.SearchText.Contains(text) || EF.Functions.TrigramsAreSimilar(f.SearchText, text))));
+        }
+
         var point = criteria.Point;
         if (point is not null)
         {

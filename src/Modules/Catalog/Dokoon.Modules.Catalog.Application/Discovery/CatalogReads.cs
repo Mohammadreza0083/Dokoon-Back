@@ -7,7 +7,8 @@ using Dokoon.SharedKernel;
 namespace Dokoon.Modules.Catalog.Application.Discovery;
 
 public sealed record RestaurantCriteria(Guid? CityId, GeoPoint? Point, Guid? Category, bool? OpenNow,
-    bool? HasDiscount, double? MinRating, IReadOnlyList<string> Tags, IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null);
+    bool? HasDiscount, double? MinRating, IReadOnlyList<string> Tags, IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null,
+    string? Text = null);
 
 public sealed record RestaurantRow
 {

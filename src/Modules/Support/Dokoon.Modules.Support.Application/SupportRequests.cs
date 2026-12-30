@@ -112,11 +112,15 @@ internal static class Reasons
     public static readonly ReasonDto CancelRequest = new(Ticket.CancelRequest,
         "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0644\u063A\u0648 \u0633\u0641\u0627\u0631\u0634", true);
 
+    /// <summary>
+    /// Customer: late, incomplete or wrong, food quality, payment and refund. Restaurant: an order, settlement, menu.
+    /// Courier: an order, earnings, account. Every list ends with "other". In use until the admin saves a list.
+    /// </summary>
     public static ReasonDto[] For(string role) => role switch
     {
-        "CUSTOMER" => [CancelRequest, new("late", "Late order", true), new("missing_or_wrong", "Missing or wrong item", true),
-            new("quality", "Quality", true), new("payment_refund", "Payment or refund"), new("other", "Other")],
-        "RESTAURANT" => [new("order", "Order", true), new("finance", "Finance"), new("menu", "Menu"), new("other", "Other")],
-        _ => [new("order", "Order", true), new("earnings", "Earnings"), new("account", "Account"), new("other", "Other")],
+        "CUSTOMER" => [CancelRequest, new("late", "\u0633\u0641\u0627\u0631\u0634 \u062F\u06CC\u0631 \u0631\u0633\u06CC\u062F", true), new("missing_or_wrong", "\u063A\u0630\u0627 \u06A9\u0645 \u06CC\u0627 \u0627\u0634\u062A\u0628\u0627\u0647 \u0628\u0648\u062F", true),
+            new("quality", "\u06A9\u06CC\u0641\u06CC\u062A \u063A\u0630\u0627", true), new("payment_refund", "\u067E\u0631\u062F\u0627\u062E\u062A \u0648 \u0628\u0627\u0632\u06AF\u0634\u062A \u0648\u062C\u0647"), new("other", "\u0633\u0627\u06CC\u0631")],
+        "RESTAURANT" => [new("order", "\u0645\u0634\u06A9\u0644 \u06CC\u06A9 \u0633\u0641\u0627\u0631\u0634", true), new("finance", "\u062A\u0633\u0648\u06CC\u0647 \u0648 \u0645\u0627\u0644\u06CC"), new("menu", "\u0645\u0646\u0648"), new("other", "\u0633\u0627\u06CC\u0631")],
+        _ => [new("order", "\u0645\u0634\u06A9\u0644 \u06CC\u06A9 \u0633\u0641\u0627\u0631\u0634", true), new("earnings", "\u062F\u0631\u0622\u0645\u062F \u0648 \u062A\u0633\u0648\u06CC\u0647"), new("account", "\u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC"), new("other", "\u0633\u0627\u06CC\u0631")],
     };
 }

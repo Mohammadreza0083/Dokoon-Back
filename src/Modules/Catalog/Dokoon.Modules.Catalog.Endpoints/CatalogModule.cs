@@ -40,6 +40,7 @@ public sealed class CatalogModule : IModule
             .Validate(options => double.IsFinite(options.MaxDeliveryKm) && options.MaxDeliveryKm > 0,
                 "Catalog:MaxDeliveryKm must be a positive distance.")
             .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<CatalogOptions>>().Value);
         services.AddScoped<ICatalogReads, CatalogReadStore>();
         services.AddScoped<IRestaurantFinanceScope, RestaurantFinanceScope>();
         services.AddScoped<IAdminRestaurants, AdminRestaurants>();

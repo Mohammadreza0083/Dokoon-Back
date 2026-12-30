@@ -76,7 +76,7 @@ public sealed class CatalogOptions
 public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites, IRestaurantHighlights? highlights = null,
     IGlobalFinancePolicy? finance = null, CatalogOptions? options = null)
 {
-    public double MaxDeliveryKm { get; } = (options ?? new()).MaxDeliveryKm;
+    private readonly double _maxDeliveryKm = (options ?? new()).MaxDeliveryKm;
 
     public async Task<IReadOnlyList<CourierFeeTier>> CourierFeeTiersAsync(CancellationToken ct)
         => finance is null ? [] : (await finance.ReadAsync(ct)).CourierFeeTiers;
@@ -94,11 +94,12 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
         IReadOnlyDictionary<Guid, RestaurantHighlight>? promotions = null, IReadOnlyList<CourierFeeTier>? tiers = null)
     {
         ArgumentNullException.ThrowIfNull(restaurant);
+        var courier = restaurant.EffectiveCourierAt(now);
         var highlight = promotions?.GetValueOrDefault(restaurant.Id);
         return CatalogMapper.Card(restaurant) with
         {
             Rating = Math.Round(restaurant.Rating, 1, MidpointRounding.AwayFromZero),
-            Fee = restaurant.EffectiveCourierAt(now) switch
+            Fee = courier switch
             {
                 "own" => restaurant.OwnCourierFee ?? delivery.FeeFor(restaurant),
                 "loghmechi" when distance is { } away => CourierFeeTier.FeeAt(tiers, away) ?? delivery.FeeFor(restaurant),
@@ -110,7 +111,17 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
             IsFavorite = saved?.Contains(restaurant.Id) == true,
             Badge = highlight is { BadgeText: { } text, BadgeTone: { } tone } ? new RestaurantBadgeDto(text, tone) : null,
             Offer = highlight?.Offer,
+            DeliveryProvider = courier switch { "own" => "RESTAURANT", "loghmechi" => "LOGHMECHI", _ => null },
+            DeliveryAvailable = courier is not null && (distance is null || distance <= DeliveryRadiusKm(restaurant, courier)),
+            PickupAvailable = restaurant.IsVisibleToCustomers,
         };
+    }
+
+    /// <summary>The same reach that the checkout enforces: the restaurant's own radius, otherwise the platform limit.</summary>
+    public double DeliveryRadiusKm(Restaurant restaurant, string? courier)
+    {
+        ArgumentNullException.ThrowIfNull(restaurant);
+        return courier == "own" && restaurant.OwnCourierRadiusKm is { } own ? own : _maxDeliveryKm;
     }
 
     public static FoodDto Food(Food food, bool allowExtras, DateTimeOffset now)
@@ -120,6 +131,7 @@ public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRe
         return CatalogMapper.Food(food) with
         {
             Price = discount?.Price ?? food.Price,
+            Rating = Math.Round(food.Rating, 1, MidpointRounding.AwayFromZero),
             OldPrice = discount is null ? null : food.Price,
             OptionGroups = food.Groups.Where(g => allowExtras || !g.IsExtra).Select(g =>
                 new OptionGroupDto(g.Id, g.Title, g.Required, g.Min, g.Max, g.IsExtra, g.Options.Select(CatalogMapper.Option).ToArray())).ToArray(),

@@ -36,8 +36,7 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
         var platform = await finance.ReadAsync(ct);
         var effectiveCourier = restaurant.EffectiveCourierAt(now);
         var fee = effectiveCourier == "own" && restaurant.OwnCourierFee is { } ownFee ? ownFee : delivery.FeeFor(restaurant);
-        var radius = effectiveCourier == "own" && restaurant.OwnCourierRadiusKm is { } ownRadius
-            ? ownRadius : options.Value.MaxDeliveryKm;
+        var radius = presentation.DeliveryRadiusKm(restaurant, effectiveCourier);
         return new RestaurantCheckoutSnapshot(
             restaurant.Id, restaurant.CityId, restaurant.Location, restaurant.IsOpenAt(now),
             restaurant.AllowCash, restaurant.AllowExtras, fee, restaurant.MinOrder, restaurant.EtaMin,
