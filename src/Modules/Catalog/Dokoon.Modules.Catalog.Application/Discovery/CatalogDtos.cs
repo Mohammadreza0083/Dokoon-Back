@@ -68,9 +68,16 @@ internal static partial class CatalogMapper
     internal static partial OptionItemDto Option(OptionItem option);
 }
 
-public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites, IRestaurantHighlights? highlights = null,
-    IGlobalFinancePolicy? finance = null)
+public sealed class CatalogOptions
 {
+    public double MaxDeliveryKm { get; set; } = 8;
+}
+
+public sealed class CatalogPresentation(IDeliveryFeePolicy delivery, IFavoriteRestaurants favorites, IRestaurantHighlights? highlights = null,
+    IGlobalFinancePolicy? finance = null, CatalogOptions? options = null)
+{
+    public double MaxDeliveryKm { get; } = (options ?? new()).MaxDeliveryKm;
+
     public async Task<IReadOnlyList<CourierFeeTier>> CourierFeeTiersAsync(CancellationToken ct)
         => finance is null ? [] : (await finance.ReadAsync(ct)).CourierFeeTiers;
 

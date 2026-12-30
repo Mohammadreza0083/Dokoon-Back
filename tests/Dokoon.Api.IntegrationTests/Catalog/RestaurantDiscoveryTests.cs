@@ -80,6 +80,9 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
         card.GetProperty("distanceKm").GetDouble().ShouldBeInRange(0.5, 2.0);
         card.TryGetProperty("badge", out _).ShouldBeFalse();
         card.TryGetProperty("offer", out _).ShouldBeFalse();
+        card.GetProperty("deliveryProvider").GetString().ShouldBe("LOGHMECHI");
+        card.GetProperty("deliveryAvailable").GetBoolean().ShouldBeTrue();
+        card.GetProperty("pickupAvailable").GetBoolean().ShouldBeTrue();
     }
 
     [Fact]
@@ -266,6 +269,35 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
 
         Ids(await Get(Near(city, $"&minRating=4&category={pizza.Id}&tags=halal&tags=family"))).ShouldBe([hit.Id.ToString()]);
     }
+
+    [Fact]
+    public async Task Text_search_reads_the_name_the_subtitle_and_live_dish_names_and_keeps_paging()
+    {
+        var city = await _data.CityAsync(Ct);
+        var word = "zq" + Guid.NewGuid().ToString("N")[..10];
+        var byName = await _data.RestaurantAsync(city, Ct, name: "House " + word, configure: r => r.SetRating(4.8, 10));
+        var byDish = await _data.RestaurantAsync(city, Ct, name: "Dish", configure: r => r.SetRating(4.5, 10));
+        var removed = await _data.RestaurantAsync(city, Ct, name: "Removed dish");
+        foreach (var (restaurant, live) in new[] { (byDish, true), (removed, false) })
+        {
+            var category = await _data.CategoryAsync(restaurant.Id, "Main", 1, Ct);
+            var food = await _data.FoodAsync(restaurant.Id, category.Id, "Kebab " + word, 100_000, Ct);
+            if (!live) await _data.UpdateFoodAsync(food.Id, f => f.Delete(DateTimeOffset.UtcNow), Ct);
+        }
+
+        Ids(await Get(Near(city, $"&q={word.ToUpperInvariant()}"))).ShouldBe([byName.Id.ToString(), byDish.Id.ToString()]);
+        Ids(await Get(Near(city, "&q=grill"))).Length.ShouldBe(3);
+        Ids(await Get(Near(city, "&q=%20%20"))).Length.ShouldBe(3);
+        Ids(await Get(Near(city, "&q=nothing" + Guid.NewGuid().ToString("N")))).ShouldBeEmpty();
+        var first = await Get(Near(city, $"&limit=1&q={word}"));
+        Ids(first).ShouldBe([byName.Id.ToString()]);
+        var next = Uri.EscapeDataString(first.GetProperty("nextCursor").GetString()!);
+        Ids(await Get(Near(city, $"&limit=1&q={word}&cursor={next}"))).ShouldBe([byDish.Id.ToString()]);
+    }
+
+    [Fact]
+    public async Task Text_search_longer_than_80_characters_is_422()
+        => (await (await Customer()).GetAsync("/v1/restaurants?q=" + new string('a', 81), Ct)).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
 
     [Theory]
     [InlineData("&minRating=6")]

@@ -29,6 +29,7 @@ public sealed class RestaurantFinanceTests(ApiStackFixture fx) : IClassFixture<A
         report.GetProperty("topFoods")[0].GetProperty("qty").GetInt32().ShouldBe(2);
         var settlements = await manager.GetFromJsonAsync<JsonElement>("/v1/r/settlements", ct);
         settlements.GetArrayLength().ShouldBe(1);
+        settlements[0].GetProperty("title").GetString()!.ShouldMatch("^[\u0600-\u06FF\u200C ]+$");
         settlements[0].GetProperty("cashReceivedByRestaurant").GetInt64().ShouldBe(150_000);
         var gross = settlements[0].GetProperty("grossTotal").GetInt64();
         // The delivery fee (20,000 toman) is outside the restaurant commission since KAN-74.

@@ -56,6 +56,23 @@ public sealed class ContentEndpointTests(ApiStackFixture fx) : IClassFixture<Api
         (await draft.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("NOT_FOUND");
     }
 
+    [Fact]
+    public async Task The_cookies_page_is_404_until_it_is_published()
+    {
+        await using (var clean = ContentDbContext.Create(fx.AppConnection))
+        {
+            await clean.Pages.Where(p => p.Key == ContentKey.Cookies).ExecuteDeleteAsync(Ct);
+        }
+
+        var client = fx.Api.Client();
+        (await client.GetAsync("/v1/content/cookies", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var page = ContentPage.Draft(ContentKey.Cookies, "Cookies", "Cookies body", "1");
+        page.Publish(DateTimeOffset.UtcNow);
+        await SeedAsync(page);
+
+        (await client.GetFromJsonAsync<JsonElement>("/v1/content/cookies", Ct)).GetProperty("body").GetString().ShouldBe("Cookies body");
+    }
+
     [Theory]
     [InlineData("/v1/content/faq")]
     [InlineData("/v1/content/TERMS")]

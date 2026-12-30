@@ -112,11 +112,6 @@ public sealed class CatalogReadStore(CatalogDbContext db, IOptions<CatalogOption
 
 }
 
-public sealed class CatalogOptions
-{
-    public double MaxDeliveryKm { get; set; } = 8;
-}
-
 internal sealed class VisibleRestaurants : Specification<Restaurant>
 {
     public VisibleRestaurants() => Where(r => r.Status == RestaurantStatus.Active && r.DeletedAt == null);

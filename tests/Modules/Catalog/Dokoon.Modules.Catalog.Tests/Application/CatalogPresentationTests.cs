@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Dokoon.Modules.Catalog.Application.Discovery;
+using Dokoon.Modules.Catalog.Domain.Menu;
 using Dokoon.Modules.Catalog.Domain.Restaurants;
 using Dokoon.Modules.Customers.Contracts;
 using Dokoon.Modules.Finance.Contracts;
@@ -44,5 +45,58 @@ public sealed class CatalogPresentationTests
         card.Reviews.ShouldBe(3);
         card.Rating.ShouldBe(3.7, 0.0001, "the public card should show the rating to one decimal place");
         restaurant.Rating.ShouldBe(average, 0.0001);
+    }
+
+    [Fact]
+    public void A_food_rounds_the_rating_like_the_restaurant_card()
+    {
+        var now = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        var food = Food.Create(Ids.New(), new FoodDetails("Pizza", null, 200_000, Ids.New(), null, true), null, null, now).Value;
+        food.SetRating(11.0 / 3, 3);
+
+        CatalogPresentation.Food(food, true, now).Rating.ShouldBe(3.7, 0.0001);
+    }
+
+    [Fact]
+    public void A_card_names_who_delivers_and_whether_the_point_is_in_range()
+    {
+        var now = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        var details = new RestaurantDetails("Kitchen", null, "Test address", GeoPoint.Create(35.7, 51.4).Value, null);
+        var restaurant = Restaurant.Create(Ids.New(), details, Ids.New(), 25_000L, now).Value;
+        restaurant.Activate();
+        var presentation = new CatalogPresentation(new FixedDeliveryFeePolicy(), Substitute.For<IFavoriteRestaurants>(),
+            options: new CatalogOptions { MaxDeliveryKm = 8 });
+        (string?, bool, bool) Read(double? km)
+        {
+            var card = presentation.Card(restaurant, km, now);
+            return (card.DeliveryProvider, card.DeliveryAvailable, card.PickupAvailable);
+        }
+
+        Read(null).ShouldBe(("LOGHMECHI", true, true));
+        Read(8).ShouldBe(("LOGHMECHI", true, true));
+        Read(8.1).ShouldBe(("LOGHMECHI", false, true));
+
+        restaurant.UpdateSettings(true, true, 20, 30, "own", true, 12_000, 3).IsSuccess.ShouldBeTrue();
+        Read(3).ShouldBe(("RESTAURANT", true, true));
+        Read(3.1).ShouldBe(("RESTAURANT", false, true));
+
+        restaurant.SetOwnCourierAvailability(false, now).IsSuccess.ShouldBeTrue();
+        Read(5).ShouldBe(("LOGHMECHI", true, true));
+        restaurant.UpdateSettings(true, true, 20, 30, "own", false).IsSuccess.ShouldBeTrue();
+        Read(1).ShouldBe((null, false, true));
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(presentation.Card(restaurant, 1, now), JsonSerializerOptions.Web));
+        json.RootElement.GetProperty("deliveryProvider").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Theory]
+    [InlineData("top_rated")]
+    [InlineData("discounted")]
+    [InlineData("new")]
+    public void Every_home_section_has_a_persian_title_that_settings_may_replace(string id)
+    {
+        var settings = new HomeOptions();
+        settings.Title(id).ShouldMatch("[\u0600-\u06FF]");
+        settings.Sections[id] = new HomeOptions.SectionOptions { Title = "Custom" };
+        settings.Title(id).ShouldBe("Custom");
     }
 }

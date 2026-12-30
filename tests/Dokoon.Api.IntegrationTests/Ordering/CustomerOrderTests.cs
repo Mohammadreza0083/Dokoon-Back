@@ -6,6 +6,7 @@ using Dokoon.Modules.Catalog.Domain.Menu;
 using Dokoon.Modules.Ordering.Domain.Orders;
 using Dokoon.Modules.Ordering.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Dokoon.Api.IntegrationTests.Ordering;
 
@@ -129,6 +130,20 @@ public sealed class CustomerOrderTests(ApiStackFixture fx) : IClassFixture<ApiSt
         snapshot.GetProperty("id").GetGuid().ShouldBe(option.Id);
         snapshot.GetProperty("title").GetString().ShouldBe(option.Title);
         snapshot.GetProperty("priceDelta").GetInt64().ShouldBe(option.PriceDelta);
+    }
+
+    [Fact]
+    public async Task Restaurant_and_courier_read_the_options_joined_with_a_persian_comma()
+    {
+        var data = await _data.CheckoutAsync(Ct);
+        OrderOption[] options = [new(Dokoon.SharedKernel.Ids.New(), "Cheese", 15_000L), new(Dokoon.SharedKernel.Ids.New(), "Olive", 5_000L)];
+        var order = await PersistedOrderTestData.SeedAsync(fx, data, OrderStatus.Preparing, Now.AddMinutes(-2), Ct, options: options);
+
+        var restaurant = await data.Manager.GetFromJsonAsync<JsonElement>($"/v1/r/orders/{order.Id}", Ct);
+        restaurant.GetProperty("items")[0].GetProperty("optionsText").GetString().ShouldBe("Cheese\u060C Olive");
+        await using var scope = fx.Api.Services.CreateAsyncScope();
+        var dispatch = await scope.ServiceProvider.GetRequiredService<Dokoon.Modules.Ordering.Contracts.IOrderDispatchInfo>().GetAsync(order.Id, Ct);
+        dispatch!.Lines.ShouldHaveSingleItem().OptionsText.ShouldBe("Cheese\u060C Olive");
     }
 
     [Fact]
