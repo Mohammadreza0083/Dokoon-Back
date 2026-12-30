@@ -242,6 +242,29 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
     }
 
     [Fact]
+    public async Task A_restaurant_with_discounted_foods_shows_its_highest_percent_as_a_badge()
+    {
+        var city = await _data.CityAsync(Ct);
+        var deal = await _data.RestaurantAsync(city, Ct, name: "Deal");
+        var plain = await _data.RestaurantAsync(city, Ct, name: "Plain");
+        var category = await _data.CategoryAsync(deal.Id, "Main", 1, Ct);
+        await _data.FoodAsync(deal.Id, category.Id, "Kebab", 200_000, Ct, discount: new DiscountInput(180_000, DiscountLabel.Special, null));
+        await _data.FoodAsync(deal.Id, category.Id, "Stew", 320_000, Ct, discount: new DiscountInput(235_000, DiscountLabel.Festival, null));
+        var ending = await _data.FoodAsync(deal.Id, category.Id, "Ended", 100_000, Ct,
+            discount: new DiscountInput(20_000, DiscountLabel.Special, DateTimeOffset.UtcNow.AddSeconds(2)));
+        var removed = await _data.FoodAsync(deal.Id, category.Id, "Removed", 100_000, Ct, discount: new DiscountInput(20_000, DiscountLabel.Special, null));
+        await _data.UpdateFoodAsync(removed.Id, f => f.Delete(DateTimeOffset.UtcNow), Ct);
+        await Task.Delay(ending.Discount!.EndsAt!.Value - DateTimeOffset.UtcNow + TimeSpan.FromSeconds(1), Ct);
+
+        // 320,000 to 235,000 is 26.56 percent, rounded down like the panel does.
+        var cards = (await Get(Near(city))).GetProperty("items").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!);
+        cards["Deal"].GetProperty("badge").GetProperty("text").GetString().ShouldBe("\u062A\u0627 \u06F2\u06F6\u066A \u062A\u062E\u0641\u06CC\u0641");
+        cards["Deal"].GetProperty("badge").GetProperty("tone").GetString().ShouldBe("red");
+        cards["Plain"].TryGetProperty("badge", out _).ShouldBeFalse();
+        (await Get($"/v1/restaurants/{deal.Id}")).GetProperty("badge").GetProperty("tone").GetString().ShouldBe("red");
+    }
+
+    [Fact]
     public async Task Has_discount_keeps_restaurants_with_an_active_food_discount()
     {
         var city = await _data.CityAsync(Ct);
@@ -413,6 +436,10 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
         var plain = await _data.FoodAsync(r.Id, cat.Id, "Rice", 50_000, Ct);
 
         var body = await Get($"/v1/foods/{food.Id}");
+        var discount = body.GetProperty("discount");
+        discount.GetProperty("percent").GetInt32().ShouldBe(25);
+        discount.GetProperty("label").GetString().ShouldBe("special");
+        discount.GetProperty("endsAt").ValueKind.ShouldBe(JsonValueKind.Null);
         body.GetProperty("price").GetInt64().ShouldBe(150_000);
         body.GetProperty("oldPrice").GetInt64().ShouldBe(200_000);
         body.GetProperty("restaurantId").GetString().ShouldBe(r.Id.ToString());
@@ -422,6 +449,7 @@ public sealed class RestaurantDiscoveryTests(ApiStackFixture fx) : IClassFixture
         var rice = await Get($"/v1/foods/{plain.Id}");
         rice.GetProperty("price").GetInt64().ShouldBe(50_000);
         rice.GetProperty("oldPrice").ValueKind.ShouldBe(JsonValueKind.Null);
+        rice.GetProperty("discount").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Fact]

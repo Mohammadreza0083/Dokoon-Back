@@ -36,6 +36,9 @@ public sealed record MenuCategoryDto(Guid Id, string Title, IReadOnlyList<FoodDt
 public sealed record OptionGroupDto(Guid Id, string Title, bool Required, int Min, int Max, bool IsExtra, IReadOnlyList<OptionItemDto> Options);
 public sealed record OptionItemDto(Guid Id, string Title, long PriceDelta, bool Available);
 
+/// <summary>Label is special or festival. Without an end, EndsAt is null.</summary>
+public sealed record CustomerFoodDiscountDto(int Percent, string Label, DateTimeOffset? EndsAt);
+
 public sealed record FoodDto
 {
     public Guid Id { get; init; }
@@ -44,6 +47,9 @@ public sealed record FoodDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Desc { get; init; }
     public long Price { get; init; }
     public long? OldPrice { get; init; }
+
+    /// <summary>The discount that runs now; null when there is none.</summary>
+    public CustomerFoodDiscountDto? Discount { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ImageUrl { get; init; }
     public bool Available { get; init; }
     public double Rating { get; init; }
@@ -61,6 +67,7 @@ internal static partial class CatalogMapper
     [MapProperty(nameof(Domain.Menu.Food.Description), nameof(FoodDto.Desc))]
     [MapProperty(nameof(Domain.Menu.Food.PhotoUrl), nameof(FoodDto.ImageUrl))]
     [MapProperty(nameof(Domain.Menu.Food.ReviewCount), nameof(FoodDto.Reviews))]
+    [MapperIgnoreTarget(nameof(FoodDto.Discount))]
     internal static partial FoodDto Food(Food food);
 
     [MapProperty(nameof(OptionItem.Name), nameof(OptionItemDto.Title))]

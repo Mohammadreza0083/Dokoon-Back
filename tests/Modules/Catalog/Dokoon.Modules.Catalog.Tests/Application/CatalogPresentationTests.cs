@@ -58,6 +58,18 @@ public sealed class CatalogPresentationTests
     }
 
     [Fact]
+    public void A_food_describes_its_running_discount_until_it_ends()
+    {
+        var now = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        var food = Food.Create(Ids.New(), new FoodDetails("Pizza", null, 320_000, Ids.New(), null, true), null,
+            new DiscountInput(285_000, DiscountLabel.Festival, now.AddHours(1)), now).Value;
+
+        var running = CatalogPresentation.Food(food, true, now).Discount.ShouldNotBeNull();
+        (running.Percent, running.Label, running.EndsAt).ShouldBe((10, "festival", now.AddHours(1)));
+        CatalogPresentation.Food(food, true, now.AddHours(1)).Discount.ShouldBeNull();
+    }
+
+    [Fact]
     public void A_card_names_who_delivers_and_whether_the_point_is_in_range()
     {
         var now = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
