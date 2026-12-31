@@ -9,6 +9,16 @@ namespace Dokoon.Modules.Support.Tests;
 
 public sealed class SupportSettingsTests
 {
+    [Fact]
+    public void Default_ticket_reasons_are_persian_for_every_role()
+    {
+        var reasons = SupportOptions.Defaults().Reasons;
+
+        reasons.Keys.ShouldBe(["CUSTOMER", "RESTAURANT", "COURIER"], ignoreOrder: true);
+        foreach (var reason in reasons.Values.SelectMany(list => list))
+            reason.Label.ShouldMatch("^[\u0600-\u06FF\u200C ]+$", reason.Code);
+    }
+
     [Theory]
     [InlineData(true, "0315550199", "0315550199")]
     [InlineData(true, null, "0215550100")]

@@ -207,7 +207,8 @@ public sealed class RestaurantSettlementReader(IRestaurantCatalog catalog, IRest
         var debtCarriedIn = snapshot.Accounts.Sum(row => row.Outstanding);
         var net = gross - commission - courierFees - cashHeld - courierCommission - courierRescueDiff - debtCarriedIn + debtPayments;
         var account = await payout.ForManagerAsync(managerId, ct);
-        return new RestaurantSettlementDto(openId, "Open settlement", "open", online, cash,
+        // The title is "current period" in Persian.
+        return new RestaurantSettlementDto(openId, "\u062F\u0648\u0631\u0647\u200C\u06CC \u062C\u0627\u0631\u06CC", "open", online, cash,
             gross == 0 ? 0 : Math.Round(weightedRate / gross, 2), commission, gross, courierFees, cashHeld,
             -courierRescueDiff, debtCarriedIn, Math.Max(-net, 0), net, net switch { > 0 => "due", < 0 => "debt", _ => "zero" },
             Math.Max(net, 0), account?.ShebaMasked, null, courierCommission, debtPayments, courierRescueDiff)

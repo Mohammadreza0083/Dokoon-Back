@@ -86,6 +86,9 @@ public sealed record RestaurantOrderActionDto
 
 public static class RestaurantOrderText
 {
+    /// <summary>The option titles of a line, joined with the Persian comma.</summary>
+    public static string Options(IEnumerable<OrderOption> options) => string.Join("\u060C ", options.Select(option => option.Title));
+
     /// <summary>The customer contract status to the restaurant app's short tab names.</summary>
     public static string ToRestaurant(this OrderStatus status) => status switch
     {
@@ -190,7 +193,7 @@ public static class RestaurantOrderMapping
             CustomerPhoneMasked = RestaurantOrderText.MaskPhone(order.RecipientPhone),
             AreaText = RestaurantOrderText.Area(order.Address?.FullText ?? string.Empty),
             Items = order.Lines.Select(line => new RestaurantOrderItemDto(line.Qty, line.Title,
-                string.Join(", ", line.Options.Select(option => option.Title)), line.Total)).ToArray(),
+                RestaurantOrderText.Options(line.Options), line.Total)).ToArray(),
             Note = order.Note,
             FoodsTotal = order.ItemsTotal,
             Payment = order.PayMethod,

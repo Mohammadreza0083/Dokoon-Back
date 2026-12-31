@@ -21,6 +21,13 @@ public record RestaurantCardDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public RestaurantBadgeDto? Badge { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Offer { get; init; }
     public bool IsFavorite { get; init; }
+
+    /// <summary>RESTAURANT or LOGHMECHI; null means nobody delivers right now, so only pickup is possible.</summary>
+    public string? DeliveryProvider { get; init; }
+
+    /// <summary>False without a provider, or when the known customer point is out of its range.</summary>
+    public bool DeliveryAvailable { get; init; }
+    public bool PickupAvailable { get; init; }
 }
 
 public sealed record RestaurantBadgeDto(string Text, string Tone);

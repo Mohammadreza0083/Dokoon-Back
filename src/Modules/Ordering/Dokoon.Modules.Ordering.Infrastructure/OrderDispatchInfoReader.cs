@@ -63,7 +63,7 @@ public sealed class OrderDispatchInfoReader(OrderingDbContext db, IRestaurantCat
             CustomerArea: customerArea,
             Note: order.Note,
             Lines: lines.Select(line => new OrderDispatchLine(LineId(order.Id, line.Key), line.Title, line.Qty,
-                line.Options.Count == 0 ? null : string.Join(", ", line.Options.Select(option => option.Title)))).ToArray(),
+                line.Options.Count == 0 ? null : RestaurantOrderText.Options(line.Options))).ToArray(),
             CashOrder: order.PayMethod == Order.Cash,
             DueToman: order.PayMethod == Order.Cash ? order.Total : 0,
             DeliveryFeeToman: order.DeliveryFee,

@@ -31,7 +31,7 @@ internal static class ContentEndpoints
         v1.MapGet("/content/{key}", async (string key, ISender sender, CancellationToken ct)
                 => (await sender.Send(new GetContentPageQuery(key), ct)).ToHttpResult(TypedResults.Ok))
             .Public("A published content page",
-                "key is about, terms, privacy or partner-terms (exact, lower case). Unpublished partner terms return an empty body.")
+                "key is about, terms, privacy, cookies or partner-terms (exact, lower case). Unpublished partner terms return an empty body.")
             .Produces<PageView>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);

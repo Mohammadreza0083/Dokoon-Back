@@ -19,10 +19,11 @@ internal static class DiscoveryEndpoints
         var catalog = v1.MapGroup("").WithTags("discovery").RequireRateLimiting(RateLimitPolicies.Public);
         catalog.MapGet("/restaurants", async ([AsParameters] RestaurantParameters p, ClaimsPrincipal user, ISender sender, CancellationToken ct)
                 => (await sender.Send(new ListRestaurantsQuery(p.Lat, p.Lng, p.Category, p.Sort, p.OpenNow,
-                    p.HasDiscount, p.MinRating, p.Tags, p.Cursor, p.Limit ?? 20, ExploreEndpoints.OptionalCustomer(user)), ct)).ToHttpResult(TypedResults.Ok))
+                    p.HasDiscount, p.MinRating, p.Tags, p.Cursor, p.Limit ?? 20, ExploreEndpoints.OptionalCustomer(user), p.Q), ct)).ToHttpResult(TypedResults.Ok))
             .AllowAnonymous()
             .AddEndpointFilter(ExploreEndpoints.PrivateResponse)
             .WithSummary("Browse the restaurants that can deliver")
+            .WithDescription("q searches the restaurant name, the subtitle and the dish names (up to 80 characters).")
             .Produces<CursorPage<RestaurantCardDto>>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
@@ -56,5 +57,5 @@ internal static class DiscoveryEndpoints
     }
 
     internal sealed record RestaurantParameters(double? Lat, double? Lng, Guid? Category, string? Sort, bool? OpenNow,
-        bool? HasDiscount, double? MinRating, string[]? Tags, string? Cursor, int? Limit);
+        bool? HasDiscount, double? MinRating, string[]? Tags, string? Cursor, int? Limit, string? Q);
 }

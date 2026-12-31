@@ -36,8 +36,7 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
         var platform = await finance.ReadAsync(ct);
         var effectiveCourier = restaurant.EffectiveCourierAt(now);
         var fee = effectiveCourier == "own" && restaurant.OwnCourierFee is { } ownFee ? ownFee : delivery.FeeFor(restaurant);
-        var radius = effectiveCourier == "own" && restaurant.OwnCourierRadiusKm is { } ownRadius
-            ? ownRadius : options.Value.MaxDeliveryKm;
+        var radius = presentation.DeliveryRadiusKm(restaurant, effectiveCourier);
         return new RestaurantCheckoutSnapshot(
             restaurant.Id, restaurant.CityId, restaurant.Location, restaurant.IsOpenAt(now),
             restaurant.AllowCash, restaurant.AllowExtras, fee, restaurant.MinOrder, restaurant.EtaMin,
@@ -67,9 +66,9 @@ public sealed class CatalogCardsProvider(CatalogDbContext db, CatalogPresentatio
             : source.Select(r => new RestaurantRow { Restaurant = r, DistanceKm = CatalogSql.DistanceKm(r.Lat, r.Lng, point.Lat, point.Lng) }))
             .ToArrayAsync(ct);
         var saved = await presentation.FavoriteIdsAsync(customerId, rows.Select(r => r.Restaurant.Id), ct);
-        var highlights = await presentation.HighlightsAsync(rows.Select(r => r.Restaurant), ct);
-        var tiers = await presentation.CourierFeeTiersAsync(ct);
         var now = clock.GetUtcNow();
+        var highlights = await presentation.HighlightsAsync(rows.Select(r => r.Restaurant), now, ct);
+        var tiers = await presentation.CourierFeeTiersAsync(ct);
         return rows.ToDictionary(r => r.Restaurant.Id, r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers));
     }
 

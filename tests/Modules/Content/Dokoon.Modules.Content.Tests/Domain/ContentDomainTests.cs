@@ -70,6 +70,7 @@ public sealed class ContentPageTests
     [InlineData("about", ContentKey.About)]
     [InlineData("terms", ContentKey.Terms)]
     [InlineData("privacy", ContentKey.Privacy)]
+    [InlineData("cookies", ContentKey.Cookies)]
     public void Wire_keys_parse(string value, ContentKey key)
     {
         ContentKeys.TryParse(value, out var parsed).ShouldBeTrue();

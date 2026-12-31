@@ -3,16 +3,18 @@ using Dokoon.Modules.Catalog.Contracts;
 using Dokoon.Modules.Catalog.Domain;
 using Dokoon.Modules.Geo.Contracts;
 using Dokoon.SharedKernel;
+using Dokoon.SharedKernel.Text;
 using FluentValidation;
 using Mediator;
 
 namespace Dokoon.Modules.Catalog.Application.Discovery;
 
 public sealed record ListRestaurantsQuery(double? Lat, double? Lng, Guid? Category, string? Sort, bool? OpenNow,
-    bool? HasDiscount, double? MinRating, string[]? Tags, string? Cursor, int Limit, Guid? CustomerId)
+    bool? HasDiscount, double? MinRating, string[]? Tags, string? Cursor, int Limit, Guid? CustomerId, string? Q = null)
     : IQuery<Result<CursorPage<RestaurantCardDto>>>
 {
     public const string DefaultSort = "recommended";
+    public const int MaxTextLength = 80;
 }
 
 public sealed record GetRestaurantQuery(Guid Id, Guid? CustomerId) : IQuery<Result<RestaurantDto>>;
@@ -26,6 +28,7 @@ public sealed class ListRestaurantsValidator : AbstractValidator<ListRestaurants
         RuleFor(q => q.Limit).InclusiveBetween(1, PageRequestValidator.MaxLimit);
         RuleFor(q => q.Sort).Must(sort => sort is null or "recommended" or "rating" or "eta" or "fee" or "distance");
         RuleFor(q => q.Lat).Must((q, lat) => ValidLocation(lat, q.Lng) && (q.Sort != "distance" || lat is not null));
+        RuleFor(q => q.Q).MaximumLength(ListRestaurantsQuery.MaxTextLength);
         RuleFor(q => q.MinRating).Must(value => value is null or >= 0 and <= 5);
         RuleFor(q => q.Tags).Must(tags => tags is null || tags.Length <= 5
             && tags.All(tag => tag.Length is >= 1 and <= 40 && tag.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')));
@@ -100,12 +103,14 @@ public sealed class DiscoveryHandlers(ICatalogReads reads, CatalogPresentation p
 
         var now = clock.GetUtcNow();
         var tiers = await presentation.CourierFeeTiersAsync(cancellationToken);
+        var text = PersianText.Normalize(query.Q ?? string.Empty);
         var criteria = new RestaurantCriteria(location.Value.CityId, location.Value.Point, query.Category,
-            query.OpenNow, query.HasDiscount, query.MinRating, query.Tags?.Select(tag => tag.ToLowerInvariant()).ToArray() ?? [], tiers);
+            query.OpenNow, query.HasDiscount, query.MinRating, query.Tags?.Select(tag => tag.ToLowerInvariant()).ToArray() ?? [], tiers,
+            text.Length == 0 ? null : text);
         var rows = await reads.RestaurantsAsync(criteria, sort, after, query.Limit + 1, now, cancellationToken);
         var page = rows.Take(query.Limit).ToArray();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, page.Select(r => r.Restaurant.Id), cancellationToken);
-        var highlights = await presentation.HighlightsAsync(page.Select(r => r.Restaurant), cancellationToken);
+        var highlights = await presentation.HighlightsAsync(page.Select(r => r.Restaurant), now, cancellationToken);
         var items = page.Select(r => presentation.Card(r.Restaurant, r.DistanceKm, now, saved, highlights, tiers)).ToArray();
         var cursor = rows.Count > query.Limit
             ? ScoreCursorCodec.Encode(new ScorePosition(sort, rows[query.Limit - 1].Score, rows[query.Limit - 1].Restaurant.Id))
@@ -123,7 +128,7 @@ public sealed class DiscoveryHandlers(ICatalogReads reads, CatalogPresentation p
 
         var now = clock.GetUtcNow();
         var saved = await presentation.FavoriteIdsAsync(query.CustomerId, [row.Restaurant.Id], cancellationToken);
-        var highlights = await presentation.HighlightsAsync([row.Restaurant], cancellationToken);
+        var highlights = await presentation.HighlightsAsync([row.Restaurant], now, cancellationToken);
         return new RestaurantDto(presentation.Card(row.Restaurant, null, now, saved, highlights), row.Restaurant, row.HasMenu, now);
     }
 

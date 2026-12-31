@@ -141,7 +141,7 @@ public sealed class HomeAndSearchTests(ApiStackFixture fx) : IClassFixture<ApiSt
     }
 
     [Fact]
-    public async Task Home_section_titles_contain_no_persian_text_from_the_server()
+    public async Task Home_sections_have_a_persian_title_from_the_server()
     {
         var city = await _data.CityAsync(Ct);
         await _data.RestaurantAsync(city, Ct);
@@ -149,7 +149,7 @@ public sealed class HomeAndSearchTests(ApiStackFixture fx) : IClassFixture<ApiSt
         var home = await Get(At("/v1/home", city));
 
         foreach (var s in home.GetProperty("sections").EnumerateArray())
-            (s.GetProperty("title").GetString() ?? string.Empty).ShouldNotMatch("[\u0600-\u06FF]");
+            (s.GetProperty("title").GetString() ?? string.Empty).ShouldMatch("[\u0600-\u06FF]");
     }
 
     // ----- /search

@@ -10,8 +10,8 @@ public static class ContentErrors
 /// <summary>Who a data-driven list is for.</summary>
 public enum PartnerAudience { Restaurant, Courier }
 
-/// <summary>The public pages the customer contract names: /content/{about|terms|privacy}.</summary>
-public enum ContentKey { About, Terms, Privacy, PartnerTerms }
+/// <summary>The public pages the customer contract names: /content/{about|terms|privacy|cookies|partner-terms}.</summary>
+public enum ContentKey { About, Terms, Privacy, PartnerTerms, Cookies }
 
 public static class ContentKeys
 {
@@ -28,6 +28,9 @@ public static class ContentKeys
                 return true;
             case "privacy":
                 key = ContentKey.Privacy;
+                return true;
+            case "cookies":
+                key = ContentKey.Cookies;
                 return true;
             case "partner-terms":
                 key = ContentKey.PartnerTerms;

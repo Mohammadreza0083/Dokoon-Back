@@ -7,7 +7,8 @@ using Dokoon.SharedKernel;
 namespace Dokoon.Modules.Catalog.Application.Discovery;
 
 public sealed record RestaurantCriteria(Guid? CityId, GeoPoint? Point, Guid? Category, bool? OpenNow,
-    bool? HasDiscount, double? MinRating, IReadOnlyList<string> Tags, IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null);
+    bool? HasDiscount, double? MinRating, IReadOnlyList<string> Tags, IReadOnlyList<CourierFeeTier>? CourierFeeTiers = null,
+    string? Text = null);
 
 public sealed record RestaurantRow
 {
@@ -26,6 +27,12 @@ public interface ICatalogReads
     Task<RestaurantDetailsRow?> RestaurantAsync(Guid id, CancellationToken ct);
     Task<MenuRows?> MenuAsync(Guid id, CancellationToken ct);
     Task<FoodRow?> FoodAsync(Guid id, CancellationToken ct);
+}
+
+public interface IFoodDiscounts
+{
+    /// <summary>The highest running percent off per restaurant; restaurants without a discounted food are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> HighestPercentAsync(IReadOnlyCollection<Guid> restaurantIds, DateTimeOffset now, CancellationToken ct);
 }
 
 public interface IDeliveryFeePolicy

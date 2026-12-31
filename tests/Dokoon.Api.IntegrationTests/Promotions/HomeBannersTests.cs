@@ -19,6 +19,11 @@ public sealed class HomeBannersTests(ApiStackFixture fx) : IClassFixture<ApiStac
         var data = new PromotionTestData(fx);
         var city = draft.City.CityId;
         var restaurant = draft.Restaurant.Id;
+        // A campaign badge that the admin wrote wins over the automatic discount badge.
+        var catalog = new CatalogTestData(fx);
+        var category = await catalog.CategoryAsync(restaurant, "Deals", 9, ct);
+        await catalog.FoodAsync(restaurant, category.Id, "Deal", 200_000, ct,
+            discount: new Dokoon.Modules.Catalog.Domain.Menu.DiscountInput(150_000, Dokoon.Modules.Catalog.Domain.Menu.DiscountLabel.Special, null));
         await data.CampaignAsync("Homepage", city, restaurant, ct);
         await data.CampaignAsync("Detail only", city, restaurant, ct, home: false, priority: 2);
         await data.CampaignAsync("Expired", city, restaurant, ct, expired: true);

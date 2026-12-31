@@ -117,7 +117,7 @@ public sealed class AdminInboxTests(ApiStackFixture fx) : IClassFixture<ApiStack
         scoped.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
         var detail = await scoped.GetFromJsonAsync<JsonElement>(path, ct);
         detail.GetProperty("status").GetString().ShouldBe("IN_REVIEW");
-        detail.GetProperty("reasonLabel").GetString().ShouldBe("Other");
+        detail.GetProperty("reasonLabel").GetString().ShouldBe("\u0633\u0627\u06CC\u0631");
         detail.GetProperty("updatedAt").GetDateTimeOffset().ShouldBe(detail.GetProperty("createdAt").GetDateTimeOffset());
         var number = detail.GetProperty("number").GetString();
         var listing = await scoped.GetFromJsonAsync<JsonElement>($"/v1/admin/support/tickets?q={number}", ct);
